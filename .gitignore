@@ -1,0 +1,4 @@
+.env
+*.env.local
+/gateway/bin/
+.DS_Store

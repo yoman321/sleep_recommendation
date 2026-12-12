@@ -1,0 +1,13 @@
+DROP TABLE IF EXISTS recommendations;
+DROP TABLE IF EXISTS nights;
+DROP TABLE IF EXISTS manual_logs;
+DROP TABLE IF EXISTS daily_scores;
+DROP TABLE IF EXISTS busy_blocks;
+DROP TABLE IF EXISTS workout_links;
+DROP TABLE IF EXISTS workouts;
+DROP TABLE IF EXISTS sleep_sessions;
+DROP TABLE IF EXISTS raw_payloads;
+DROP TABLE IF EXISTS connections;
+DROP TABLE IF EXISTS users;
+DROP FUNCTION IF EXISTS raw_payloads_append_only();
+DROP FUNCTION IF EXISTS set_updated_at();

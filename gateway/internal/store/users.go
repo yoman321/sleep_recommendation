@@ -1,0 +1,107 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type User struct {
+	UpsertMeta
+	ID                      string          `db:"id" json:"id"`
+	DisplayName             string          `db:"display_name" json:"display_name"`
+	Timezone                string          `db:"timezone" json:"timezone"`
+	PrepMinutes             int32           `db:"prep_minutes" json:"prep_minutes"`
+	DefaultSleepNeedMinutes int32           `db:"default_sleep_need_minutes" json:"default_sleep_need_minutes"`
+	Settings                json.RawMessage `db:"settings" json:"settings"`
+	CreatedAt               time.Time       `db:"created_at" json:"created_at"`
+	UpdatedAt               time.Time       `db:"updated_at" json:"updated_at"`
+}
+
+// UserInput creates or replaces a user. Omitted optional fields take their defaults.
+type UserInput struct {
+	DisplayName             string          `json:"display_name"`
+	Timezone                string          `json:"timezone"`
+	PrepMinutes             *int32          `json:"prep_minutes"`
+	DefaultSleepNeedMinutes *int32          `json:"default_sleep_need_minutes"`
+	Settings                json.RawMessage `json:"settings"`
+}
+
+func (in *UserInput) Normalize() error {
+	in.DisplayName = strings.TrimSpace(in.DisplayName)
+	if in.Timezone == "" {
+		in.Timezone = "UTC"
+	}
+	if err := validTZ("timezone", in.Timezone); err != nil {
+		return err
+	}
+	if in.PrepMinutes == nil {
+		in.PrepMinutes = ptr[int32](60)
+	} else if *in.PrepMinutes < 0 || *in.PrepMinutes > 600 {
+		return invalid("prep_minutes", "must be between 0 and 600")
+	}
+	if in.DefaultSleepNeedMinutes == nil {
+		in.DefaultSleepNeedMinutes = ptr[int32](480)
+	} else if *in.DefaultSleepNeedMinutes < 180 || *in.DefaultSleepNeedMinutes > 900 {
+		return invalid("default_sleep_need_minutes", "must be between 180 and 900")
+	}
+	return jsonObject("settings", &in.Settings)
+}
+
+func (in UserInput) args() pgx.NamedArgs {
+	return pgx.NamedArgs{
+		"display_name":               in.DisplayName,
+		"timezone":                   in.Timezone,
+		"prep_minutes":               in.PrepMinutes,
+		"default_sleep_need_minutes": in.DefaultSleepNeedMinutes,
+		"settings":                   jsonOrEmpty(in.Settings),
+	}
+}
+
+const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, created_at, updated_at`
+
+// Users is the one table not scoped under a user, so it has its own small store.
+type Users struct{ pool *pgxpool.Pool }
+
+func (u *Users) Create(ctx context.Context, in UserInput) (User, error) {
+	return queryOne[User](ctx, u.pool, `
+		INSERT INTO users (display_name, timezone, prep_minutes, default_sleep_need_minutes, settings)
+		VALUES (@display_name, @timezone, @prep_minutes, @default_sleep_need_minutes, @settings::jsonb)
+		RETURNING `+userCols, in.args())
+}
+
+func (u *Users) List(ctx context.Context, limit int) ([]User, error) {
+	if limit <= 0 {
+		limit = DefaultLimit
+	}
+	if limit > MaxLimit {
+		limit = MaxLimit
+	}
+	return queryMany[User](ctx, u.pool,
+		`SELECT `+userCols+` FROM users ORDER BY created_at LIMIT @limit`, pgx.NamedArgs{"limit": limit})
+}
+
+func (u *Users) Get(ctx context.Context, id string) (User, error) {
+	return queryOne[User](ctx, u.pool, `SELECT `+userCols+` FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+}
+
+func (u *Users) Update(ctx context.Context, id string, in UserInput) (User, error) {
+	args := in.args()
+	args["id"] = id
+	return queryOne[User](ctx, u.pool, `
+		UPDATE users SET display_name = @display_name, timezone = @timezone, prep_minutes = @prep_minutes,
+			default_sleep_need_minutes = @default_sleep_need_minutes, settings = @settings::jsonb
+		WHERE id = @id
+		RETURNING `+userCols, args)
+}
+
+// Delete removes the user and, through ON DELETE CASCADE, every row that belongs to them.
+func (u *Users) Delete(ctx context.Context, id string) error {
+	return execOne(ctx, u.pool, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+}
+
+func ptr[T any](v T) *T { return &v }
