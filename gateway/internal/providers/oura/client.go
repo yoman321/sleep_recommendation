@@ -1,6 +1,6 @@
 // Package oura reads a person's data from the Oura API v2: HTTP calls,
-// pagination, retries, and token refresh under a row lock
-// (plans/oura-ingest.md, "Client" and "Token refresh").
+// pagination, retries, and token refresh under a row lock, and the sync that
+// stores it (plans/oura-ingest.md, "Client", "Token refresh" and "Sync").
 package oura
 
 import (
@@ -254,30 +254,10 @@ func (s *Session) List(ctx context.Context, dataType string, query url.Values) (
 		if next != "" {
 			q.Set("next_token", next)
 		}
-		u := s.c.base + url.PathEscape(dataType) + "?" + q.Encode()
-
-		status, body, err := s.get(ctx, dataType, u)
+		body, err := s.fetch(ctx, dataType, q)
 		if err != nil {
 			return nil, err
 		}
-		if status == http.StatusUnauthorized && !missingScopes(body) {
-			if s.fresh {
-				return nil, s.c.revoke(ctx, s.userID)
-			}
-			access, _, err := s.c.token(ctx, s.userID, s.access)
-			if err != nil {
-				return nil, err
-			}
-			s.access, s.fresh = access, true
-			continue // the same page, once more
-		}
-		if status == http.StatusUnauthorized || status == http.StatusForbidden {
-			return nil, &ScopeError{DataType: dataType, Status: status, Scopes: scopesIn(body)}
-		}
-		if status != http.StatusOK {
-			return nil, &StatusError{DataType: dataType, Status: status}
-		}
-		s.fresh = false
 
 		var p struct {
 			Data      []json.RawMessage `json:"data"`
@@ -295,6 +275,54 @@ func (s *Session) List(ctx context.Context, dataType string, query url.Values) (
 			return nil, fmt.Errorf("oura %s: next_token repeats", dataType)
 		}
 		next = *p.NextToken
+	}
+}
+
+// One fetches an endpoint that answers with one bare document rather than a
+// list (personal_info), with no query. It returns the body as received, and
+// handles errors, retries and refresh as List does.
+func (s *Session) One(ctx context.Context, dataType string) (json.RawMessage, error) {
+	body, err := s.fetch(ctx, dataType, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !json.Valid(body) {
+		return nil, fmt.Errorf("oura %s: reply is not JSON", dataType)
+	}
+	return body, nil
+}
+
+// fetch sends one request for /v2/usercollection/{dataType}?q and returns
+// the 200 body. It refreshes once on a token 401 and asks again.
+func (s *Session) fetch(ctx context.Context, dataType string, q url.Values) ([]byte, error) {
+	u := s.c.base + url.PathEscape(dataType)
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	for {
+		status, body, err := s.get(ctx, dataType, u)
+		if err != nil {
+			return nil, err
+		}
+		if status == http.StatusUnauthorized && !missingScopes(body) {
+			if s.fresh {
+				return nil, s.c.revoke(ctx, s.userID)
+			}
+			access, _, err := s.c.token(ctx, s.userID, s.access)
+			if err != nil {
+				return nil, err
+			}
+			s.access, s.fresh = access, true
+			continue // the same request, once more
+		}
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			return nil, &ScopeError{DataType: dataType, Status: status, Scopes: scopesIn(body)}
+		}
+		if status != http.StatusOK {
+			return nil, &StatusError{DataType: dataType, Status: status}
+		}
+		s.fresh = false
+		return body, nil
 	}
 }
 

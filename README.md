@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, and connecting an Oura account through OAuth (tokens stored sealed). No Oura data sync, webhooks, scheduler, Python worker or LLM yet. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and a by-hand Oura sync of all 19 Oura data types. Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. It has only run against a fake Oura so far, not real Oura. Not yet: webhooks, a scheduler, the Python worker and the LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -20,6 +20,8 @@ gateway/                  Go service
   internal/api/           HTTP routes, JSON errors, request logging
   internal/store/         table specs, models, input validation, generic CRUD
   internal/auth/          token sealing (AES-256-GCM), OAuth state, PKCE and code exchange
+  internal/providers/oura/ Oura client (paging, retries, refresh), the table of 19 data types, the sync
+  internal/normalize/     pure maps from provider documents to store inputs
   internal/db/            Postgres pool (UTC everywhere) and the migration runner
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
@@ -82,6 +84,7 @@ All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any of
 | `GET`, `PUT`, `DELETE /v1/users/{userID}/{resource}/{id}` | Read, replace, delete one row |
 | `GET /v1/users/{userID}/connections/oura/authorize` | Open in a browser. Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Unknown user: 404. |
 | `GET /v1/oauth/oura/callback?code=&state=` | Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
+| `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
 
 | Resource | Natural key (upsert) | Filtered on |
 | --- | --- | --- |
@@ -103,13 +106,37 @@ curl -s -X POST localhost:8080/v1/users/$USER_ID/workouts -H 'Content-Type: appl
   "tz": "America/Toronto", "strain": 10.8 }'
 ```
 
-Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors (409 `oura_not_connected` or `oura_reconnect_needed`) will also carry an `action_url`, the authorize route above. No route returns them yet: the sync route comes in a later phase.
+### Read the Oura data with SQL
+
+There are no read routes for it yet. Use `psql`:
+
+```sql
+-- Latest version of every Oura document (all 17 document types), with the day it belongs to.
+SELECT resource_type, external_id, day, body
+FROM provider_documents
+WHERE user_id = '<user id>' AND provider = 'oura' AND resource_type = 'daily_spo2'
+ORDER BY day;
+
+-- How many documents of each type.
+SELECT resource_type, count(*) FROM provider_documents
+WHERE user_id = '<user id>' GROUP BY 1 ORDER BY 1;
+
+-- Heart rate (metric heart_rate, attrs {"context": ...}) and ring battery (ring_battery, attrs {"charging", "in_charger"}).
+SELECT ts, value, attrs FROM time_series
+WHERE user_id = '<user id>' AND source = 'oura' AND metric = 'heart_rate'
+  AND ts >= '2026-11-01' AND ts < '2026-11-02'
+ORDER BY ts;
+```
+
+`provider_documents` is a view over `raw_payloads`: one row per document, its newest version. `day` comes from the document's `day`, or `start_day` (`enhanced_tag`, `rest_mode_period`); it is null for `personal_info` and `ring_configuration`. `raw_payloads` itself keeps every version. `time_series` has one row per `(source, metric, ts)`, in UTC. Sleep, workouts and daily scores are also in `sleep_sessions`, `workouts` and `daily_scores`, and readable through the API.
+
+Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.
 
 ## Design rules this follows
 
 - **Safe to run twice.** Core rows are keyed by the provider's own ID, `(user_id, source, source_id)`, and a repeated create updates the row instead of duplicating it.
 - **UTC everywhere.** Timestamps are `timestamptz`, the database session runs in UTC and the API returns UTC. Each event keeps the person's time zone at that moment in `tz` (an IANA name, or a fixed offset when that is all a provider gives).
-- **Raw layer is append-only.** `raw_payloads` refuses updates at the database level. Nothing writes to it yet; the fetchers will.
+- **Raw layer is append-only.** `raw_payloads` refuses updates at the database level. The Oura sync appends a row only when a document's content changed.
 - **Least data.** `busy_blocks` has start, end and time zone only: there is no column for a title, attendees or a location.
 
 ## Privacy
