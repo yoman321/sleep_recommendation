@@ -37,6 +37,7 @@ type Store struct {
 	OAuthStates *OAuthStates
 	TimeSeries  *TimeSeries
 	Tokens      *Tokens
+	SyncState   *SyncState
 }
 
 func New(pool *pgxpool.Pool) *Store {
@@ -56,6 +57,7 @@ func New(pool *pgxpool.Pool) *Store {
 		OAuthStates: &OAuthStates{pool: pool},
 		TimeSeries:  &TimeSeries{pool: pool},
 		Tokens:      &Tokens{pool: pool},
+		SyncState:   &SyncState{pool: pool},
 	}
 }
 
@@ -123,6 +125,8 @@ type Resource[In Input, Out Row] struct {
 	getSQL    string
 	updateSQL string
 	deleteSQL string
+	// deleteBySourceSQL is set only for tables keyed by (user_id, source, source_id).
+	deleteBySourceSQL string
 }
 
 func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[In, Out] {
@@ -145,6 +149,11 @@ func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[I
 	// xmax is 0 for a freshly inserted row and non-zero for one updated by ON CONFLICT.
 	create += fmt.Sprintf(" RETURNING %s, (xmax = 0) AS inserted", s.selectCols)
 
+	deleteBySource := ""
+	if s.conflict == "user_id, source, source_id" {
+		deleteBySource = fmt.Sprintf("DELETE FROM %s WHERE user_id = @user_id AND source = @source AND source_id = @source_id", s.table)
+	}
+
 	return &Resource[In, Out]{
 		pool:      pool,
 		spec:      s,
@@ -160,6 +169,8 @@ func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[I
 		updateSQL: fmt.Sprintf("UPDATE %s SET %s WHERE user_id = @user_id AND id = @id RETURNING %s",
 			s.table, strings.Join(sets, ", "), s.selectCols),
 		deleteSQL: fmt.Sprintf("DELETE FROM %s WHERE user_id = @user_id AND id = @id", s.table),
+
+		deleteBySourceSQL: deleteBySource,
 	}
 }
 
@@ -202,6 +213,20 @@ func (r *Resource[In, Out]) Update(ctx context.Context, userID, id string, in In
 
 func (r *Resource[In, Out]) Delete(ctx context.Context, userID, id string) error {
 	return execOne(ctx, r.pool, r.deleteSQL, pgx.NamedArgs{"user_id": userID, "id": id})
+}
+
+// DeleteBySource deletes the row with this natural key, for a provider that
+// reports a document as deleted. The bool is true when a row was deleted.
+// Only for tables keyed by (user_id, source, source_id).
+func (r *Resource[In, Out]) DeleteBySource(ctx context.Context, userID, source, sourceID string) (bool, error) {
+	if r.deleteBySourceSQL == "" {
+		return false, fmt.Errorf("%s is not keyed by source and source_id", r.spec.table)
+	}
+	tag, err := r.pool.Exec(ctx, r.deleteBySourceSQL, pgx.NamedArgs{"user_id": userID, "source": source, "source_id": sourceID})
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // --- query helpers ---------------------------------------------------------

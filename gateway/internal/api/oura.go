@@ -4,18 +4,21 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"sleepplanner/gateway/internal/auth"
+	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
 )
 
-// Oura connect (plans/oura-ingest.md, phase 2):
+// Oura connect and sync (plans/oura-ingest.md, phases 2 and 4):
 //
-//	GET /v1/users/{userID}/connections/oura/authorize   302 to Oura's allow screen
-//	GET /v1/oauth/oura/callback?code=&state=            Oura sends the person back here
+//	GET  /v1/users/{userID}/connections/oura/authorize          302 to Oura's allow screen
+//	GET  /v1/oauth/oura/callback?code=&state=                   Oura sends the person back here
+//	POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=   runs a sync now
 
 // ouraRequestedScopes is every Oura scope except email: an email address says
 // nothing about sleep, and it identifies the person.
@@ -42,6 +45,11 @@ var ouraPermissionErrors = map[ouraPermission]struct{ code, message string }{
 	ouraReconnectNeeded: {"oura_reconnect_needed",
 		"Something went wrong with your Oura connection. Check that this app still has access in your Oura account, then connect again."},
 }
+
+// ouraMissingScopesNotice is the notice on a sync that worked while some
+// Oura data is not shared: the code, and the message around the scope list.
+var ouraMissingScopesNotice = struct{ code, before, after string }{"oura_missing_scopes",
+	"Some Oura data is not shared: ", ". Connect again and allow all items to share it."}
 
 // ouraAuthorizePath is the action_url of every Oura permission error.
 func ouraAuthorizePath(userID string) string {
@@ -88,6 +96,7 @@ func (s *Server) requireOuraConnection(w http.ResponseWriter, r *http.Request, u
 func (s *Server) mountOura() {
 	s.mux.HandleFunc("GET /v1/users/{userID}/connections/oura/authorize", s.ouraAuthorize)
 	s.mux.HandleFunc("GET /v1/oauth/oura/callback", s.ouraCallback)
+	s.mux.HandleFunc("POST /v1/users/{userID}/connections/oura/sync", s.ouraSync)
 }
 
 // ouraConfigured is false without the client credentials or the token key:
@@ -233,4 +242,150 @@ func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, conn)
+}
+
+// ouraSyncDays is the default range: to = today in the user's zone, from = to minus this.
+const ouraSyncDays = 180
+
+// ouraNotice tells the person some Oura data is not shared, and how to fix it.
+type ouraNotice struct {
+	Code          string   `json:"code"`
+	Message       string   `json:"message"`
+	ActionURL     string   `json:"action_url"`
+	MissingScopes []string `json:"missing_scopes"`
+}
+
+type ouraSyncResponse struct {
+	Notice *ouraNotice                `json:"notice,omitempty"`
+	Types  map[string]oura.TypeReport `json:"types"`
+}
+
+// ouraSync runs one sync and returns a report per type: 200, or 502 when any
+// type failed. A missing scope alone is not a failure: the 200 then carries a
+// notice, built from connections.missing_scopes.
+func (s *Server) ouraSync(w http.ResponseWriter, r *http.Request) {
+	if !s.ouraConfigured(w) {
+		return
+	}
+	userID, ok := pathUUID(w, r, "userID")
+	if !ok {
+		return
+	}
+	user, err := s.store.Users.Get(r.Context(), userID)
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	from, to, types, err := parseOuraSyncQuery(r.URL.Query(), user.Timezone, time.Now())
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	if !s.requireOuraConnection(w, r, userID) {
+		return
+	}
+
+	client := oura.NewClient(oura.Config{
+		APIURL:     s.cfg.Oura.APIURL,
+		OAuth:      s.ouraClient(),
+		Sealer:     s.cfg.Sealer,
+		Store:      s.store,
+		UseSandbox: s.cfg.Oura.UseSandbox,
+	})
+	report, err := client.Sync(r.Context(), userID, from, to, types)
+	switch {
+	case errors.Is(err, oura.ErrReconnectNeeded):
+		writeOuraPermissionError(w, userID, ouraReconnectNeeded)
+		return
+	case errors.Is(err, oura.ErrNotConnected): // the row changed after the check above
+		writeOuraPermissionError(w, userID, ouraNotConnected)
+		return
+	case err != nil:
+		internalError(w, r, err)
+		return
+	}
+
+	missing, err := s.store.SyncState.MissingScopes(r.Context(), userID, "oura")
+	if err != nil {
+		writeStoreError(w, r, err)
+		return
+	}
+	body := ouraSyncResponse{Types: report}
+	if len(missing) > 0 {
+		n := ouraMissingScopesNotice
+		body.Notice = &ouraNotice{
+			Code:          n.code,
+			Message:       n.before + strings.Join(missing, ", ") + n.after,
+			ActionURL:     ouraAuthorizePath(userID),
+			MissingScopes: missing,
+		}
+	}
+	status := http.StatusOK
+	for _, t := range report {
+		if t.Status == oura.StatusFailed {
+			status = http.StatusBadGateway
+		}
+	}
+	writeJSON(w, status, body)
+}
+
+// parseOuraSyncQuery reads ?from=&to=&types=. Dates are YYYY-MM-DD. Defaults:
+// to = today in the user's zone, from = to minus 180 days. types is a comma
+// list of Oura type names; absent means every type. Errors are
+// *store.ValidationError naming the parameter.
+func parseOuraSyncQuery(q url.Values, userTZ string, now time.Time) (from, to string, types []string, err error) {
+	toDay := now.In(zoneOf(userTZ))
+	if v := q.Get("to"); v != "" {
+		if toDay, err = time.Parse(time.DateOnly, v); err != nil {
+			return "", "", nil, &store.ValidationError{Field: "to", Message: "must be a date in YYYY-MM-DD form"}
+		}
+	}
+	fromDay := toDay.AddDate(0, 0, -ouraSyncDays)
+	if v := q.Get("from"); v != "" {
+		if fromDay, err = time.Parse(time.DateOnly, v); err != nil {
+			return "", "", nil, &store.ValidationError{Field: "from", Message: "must be a date in YYYY-MM-DD form"}
+		}
+	}
+	from, to = fromDay.Format(time.DateOnly), toDay.Format(time.DateOnly)
+	if from > to {
+		return "", "", nil, &store.ValidationError{Field: "from", Message: "must not be after to"}
+	}
+
+	if q.Has("types") {
+		for _, name := range strings.Split(q.Get("types"), ",") {
+			name = strings.TrimSpace(name)
+			if name == "" || slices.Contains(types, name) {
+				continue
+			}
+			if _, ok := oura.LookupType(name); !ok {
+				return "", "", nil, &store.ValidationError{Field: "types", Message: "must be a comma list of: " + ouraTypeNames()}
+			}
+			types = append(types, name)
+		}
+		if len(types) == 0 {
+			return "", "", nil, &store.ValidationError{Field: "types", Message: "must name at least one of: " + ouraTypeNames()}
+		}
+	}
+	return from, to, types, nil
+}
+
+func ouraTypeNames() string {
+	names := make([]string, len(oura.DataTypes))
+	for i, t := range oura.DataTypes {
+		names[i] = t.Name
+	}
+	return strings.Join(names, ", ")
+}
+
+// zoneOf turns a user's timezone (an IANA name, or an offset such as -05:00)
+// into a location. Anything else gives UTC; users.timezone is checked on write.
+func zoneOf(tz string) *time.Location {
+	if loc, err := time.LoadLocation(tz); err == nil && tz != "Local" {
+		return loc
+	}
+	if t, err := time.Parse("-07:00", tz); err == nil {
+		_, off := t.Zone()
+		return time.FixedZone(tz, off)
+	}
+	return time.UTC
 }

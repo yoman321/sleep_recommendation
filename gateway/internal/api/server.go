@@ -15,9 +15,10 @@
 //	resources: connections, sleep-sessions, workouts, busy-blocks, daily-scores,
 //	           manual-logs, nights, recommendations
 //
-//	Oura connect (oura.go):
+//	Oura connect and sync (oura.go):
 //	GET    /v1/users/{userID}/connections/oura/authorize   302 to Oura's allow screen
 //	GET    /v1/oauth/oura/callback                         stores the connection and its sealed tokens
+//	POST   /v1/users/{userID}/connections/oura/sync        fetches Oura data now, ?from=&to=&types=
 package api
 
 import (

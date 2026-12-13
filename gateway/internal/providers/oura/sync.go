@@ -1,0 +1,315 @@
+package oura
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"sleepplanner/gateway/internal/normalize"
+	"sleepplanner/gateway/internal/store"
+)
+
+// Per-type sync status (plans/oura-ingest.md, "Routes").
+const (
+	StatusOK           = "ok"
+	StatusSkippedScope = "skipped_scope" // Oura refused the type for a missing scope
+	StatusFailed       = "failed"        // any other refusal or error
+)
+
+// TypeReport is one type's result in a sync.
+//
+// fetched counts documents (or samples) received. inserted counts new typed
+// rows. updated counts typed rows written again from a document whose raw
+// version changed, so a repeat run reports 0. deleted counts typed rows
+// removed by type=deleted. raw_appended counts new raw rows. rejected counts
+// documents that failed Normalize() (their raw row is still written).
+//
+// Raw-only types (ShapeRaw) have no typed row: inserted and updated stay 0.
+// Sample types (ShapeSamples) have no raw row: raw_appended stays 0, and
+// inserted and updated count new and changed time_series rows.
+type TypeReport struct {
+	Status      string `json:"status"`
+	Fetched     int    `json:"fetched"`
+	Inserted    int    `json:"inserted"`
+	Updated     int    `json:"updated"`
+	Deleted     int    `json:"deleted"`
+	RawAppended int    `json:"raw_appended"`
+	Rejected    int    `json:"rejected"`
+}
+
+// Sync fetches the named types (every type in DataTypes when names is empty)
+// for one user over from..to (YYYY-MM-DD), in DataTypes order, one type at a
+// time. Each document goes to raw_payloads first, appended only when its hash
+// changed, then to its typed table if it has one. Samples go to time_series
+// only, fetched in windows of at most 7 days.
+//
+// A type refused for a missing scope is skipped_scope, and its scopes (or its
+// own name, when Oura names none) are added to connections.missing_scopes.
+// Any other refusal or error marks that type failed. Either way the sync moves
+// on. last_synced_at is set when at least one type is ok.
+//
+// ErrReconnectNeeded and ErrNotConnected stop the whole sync and are returned
+// with no report; last_synced_at is then left alone.
+func (c *Client) Sync(ctx context.Context, userID, from, to string, names []string) (map[string]TypeReport, error) {
+	var types []DataType
+	for _, t := range DataTypes {
+		if len(names) == 0 || slices.Contains(names, t.Name) {
+			types = append(types, t)
+		}
+	}
+	report := make(map[string]TypeReport, len(types))
+
+	sess, err := c.Start(ctx, userID)
+	if errors.Is(err, ErrReconnectNeeded) || errors.Is(err, ErrNotConnected) {
+		return nil, err
+	}
+	if err != nil {
+		// No token to use, so no type can sync. The client's errors carry no body or token.
+		slog.Warn("oura sync could not start", "err", err)
+		for _, t := range types {
+			report[t.Name] = TypeReport{Status: StatusFailed}
+		}
+		return report, nil
+	}
+
+	anyOK := false
+	for _, t := range types {
+		r, err := c.syncType(ctx, sess, userID, t, from, to)
+		if err != nil {
+			return nil, err
+		}
+		report[t.Name] = r
+		anyOK = anyOK || r.Status == StatusOK
+	}
+	if anyOK {
+		if err := c.cfg.Store.SyncState.MarkSynced(ctx, userID, "oura", c.cfg.Now()); err != nil {
+			return nil, fmt.Errorf("set last_synced_at: %w", err)
+		}
+	}
+	return report, nil
+}
+
+// syncType fetches and writes one type. It returns an error only for
+// ErrReconnectNeeded or ErrNotConnected; every other problem is in the report.
+func (c *Client) syncType(ctx context.Context, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
+	if t.Shape == ShapeSamples {
+		return c.syncSamples(ctx, s, userID, t, from, to)
+	}
+	var docs []json.RawMessage
+	var err error
+	if t.Single {
+		var doc json.RawMessage
+		if doc, err = s.One(ctx, t.Path); err == nil {
+			docs = []json.RawMessage{doc}
+		}
+	} else {
+		q := url.Values{}
+		if t.Query == QueryDates {
+			q.Set("start_date", from)
+			q.Set("end_date", to)
+		}
+		docs, err = s.List(ctx, t.Path, q)
+	}
+	if err != nil {
+		status, err := c.refused(ctx, userID, t, err)
+		return TypeReport{Status: status}, err
+	}
+
+	r := TypeReport{Status: StatusOK, Fetched: len(docs)}
+	for _, doc := range docs {
+		if err := c.writeDoc(ctx, userID, t, doc, &r); err != nil {
+			slog.Warn("oura sync: write failed", "type", t.Name, storeErrAttr(err))
+			r.Status = StatusFailed
+			return r, nil
+		}
+	}
+	return r, nil
+}
+
+// refused turns a fetch error into the type's status: skipped_scope for a
+// missing scope (recorded in connections.missing_scopes), failed for anything
+// else. ErrReconnectNeeded and ErrNotConnected are returned, to stop the sync.
+func (c *Client) refused(ctx context.Context, userID string, t DataType, err error) (string, error) {
+	var se *ScopeError
+	switch {
+	case errors.Is(err, ErrReconnectNeeded) || errors.Is(err, ErrNotConnected):
+		return "", err
+	case errors.As(err, &se):
+		missing := se.Scopes
+		if len(missing) == 0 {
+			missing = []string{t.Name} // plan, A9: Oura named no scope
+		}
+		if err := c.cfg.Store.SyncState.AddMissingScopes(ctx, userID, "oura", missing); err != nil {
+			slog.Warn("oura sync: record missing scopes failed", "type", t.Name, storeErrAttr(err))
+			return StatusFailed, nil
+		}
+		return StatusSkippedScope, nil
+	default:
+		// The client's errors name the type and status only, never a body.
+		slog.Warn("oura sync: type failed", "type", t.Name, "err", err)
+		return StatusFailed, nil
+	}
+}
+
+// sampleWindow is the most one sample request asks for (plan, "Client").
+const sampleWindow = 7 * 24 * time.Hour
+
+// sampleWindows splits from..to (YYYY-MM-DD) into windows of at most
+// sampleWindow that touch end to start. The dates are the person's days, but
+// the sync does not know their zone, so the range runs from from's midnight
+// in the earliest zone (UTC+14) to the midnight after to in the latest zone
+// (UTC-12). That covers their days in any zone; the overlap is harmless,
+// because samples are upserted on their instant.
+func sampleWindows(from, to string) ([][2]time.Time, error) {
+	f, err := time.Parse(time.DateOnly, from)
+	if err != nil {
+		return nil, err
+	}
+	l, err := time.Parse(time.DateOnly, to)
+	if err != nil {
+		return nil, err
+	}
+	start, end := f.Add(-14*time.Hour), l.AddDate(0, 0, 1).Add(12*time.Hour)
+	var ws [][2]time.Time
+	for s := start; s.Before(end); s = s.Add(sampleWindow) {
+		e := s.Add(sampleWindow)
+		if e.After(end) {
+			e = end
+		}
+		ws = append(ws, [2]time.Time{s, e})
+	}
+	return ws, nil
+}
+
+// syncSamples fetches a sample type window by window and upserts each
+// window's samples into time_series in one batch. Nothing goes to
+// raw_payloads. A window that fails marks the type failed, and the next
+// window is still fetched, so one bad window loses only itself. A missing
+// scope stops the type at once; a database error stops it too.
+func (c *Client) syncSamples(ctx context.Context, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
+	ws, err := sampleWindows(from, to)
+	if err != nil {
+		slog.Warn("oura sync: bad range", "type", t.Name) // the route checks the dates, so this is a bug
+		return TypeReport{Status: StatusFailed}, nil
+	}
+	r := TypeReport{Status: StatusOK}
+	for _, w := range ws {
+		docs, err := s.List(ctx, t.Path, url.Values{
+			"start_datetime": {w[0].Format(time.RFC3339)},
+			"end_datetime":   {w[1].Format(time.RFC3339)},
+		})
+		if err != nil {
+			status, err := c.refused(ctx, userID, t, err)
+			if err != nil {
+				return TypeReport{}, err
+			}
+			r.Status = status
+			if status == StatusSkippedScope {
+				return r, nil
+			}
+			continue
+		}
+		r.Fetched += len(docs)
+		samples := make([]store.Sample, 0, len(docs))
+		for _, doc := range docs {
+			sample, err := normalize.OuraSample(t.Name, doc)
+			if rejected(t.Name, err) {
+				r.Rejected++
+				continue
+			}
+			if err != nil {
+				slog.Warn("oura sync: sample type unknown", "type", t.Name) // a bug in types.go
+				r.Status = StatusFailed
+				return r, nil
+			}
+			samples = append(samples, sample)
+		}
+		ins, upd, err := c.cfg.Store.TimeSeries.Upsert(ctx, userID, samples)
+		if err != nil {
+			slog.Warn("oura sync: write failed", "type", t.Name, storeErrAttr(err))
+			r.Status = StatusFailed
+			return r, nil
+		}
+		r.Inserted += ins
+		r.Updated += upd
+	}
+	return r, nil
+}
+
+// writeDoc writes one document: raw first, then typed. A document that fails
+// the checks is counted as rejected and is not an error.
+func (c *Client) writeDoc(ctx context.Context, userID string, t DataType, doc json.RawMessage, r *TypeReport) error {
+	var head struct {
+		ID *string `json:"id"`
+	}
+	_ = json.Unmarshal(doc, &head) // a document that is not an object is rejected by Append
+	added, err := c.cfg.Store.RawPayloads.Append(ctx, userID, store.RawPayloadInput{
+		Provider: "oura", ResourceType: t.Name, ExternalID: head.ID, Body: doc,
+	})
+	if rejected(t.Name, err) {
+		r.Rejected++
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if added {
+		r.RawAppended++
+	}
+	if t.Shape != ShapeTyped {
+		return nil
+	}
+
+	res, err := t.typed(ctx, c.cfg.Store, userID, doc)
+	if rejected(t.Name, err) {
+		r.Rejected++
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	switch res {
+	case typedInserted:
+		r.Inserted++
+	case typedExisting:
+		// Written every time, so a crash between raw and typed heals on the
+		// next run; counted only when the document really changed.
+		if added {
+			r.Updated++
+		}
+	case typedDeleted:
+		r.Deleted++
+	}
+	return nil
+}
+
+// rejected reports whether err is a document that failed the checks. It logs
+// the type and the field name only, never a value.
+func rejected(dataType string, err error) bool {
+	var ve *store.ValidationError
+	if !errors.As(err, &ve) {
+		return false
+	}
+	slog.Info("oura document rejected", "type", dataType, "field", ve.Field)
+	return true
+}
+
+// storeErrAttr describes a database error for the log without its text,
+// which can quote a value being written.
+func storeErrAttr(err error) slog.Attr {
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		return slog.String("sqlstate", pe.Code)
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return slog.String("err", err.Error())
+	}
+	return slog.String("err_type", fmt.Sprintf("%T", err))
+}
