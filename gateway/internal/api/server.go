@@ -14,6 +14,10 @@
 //
 //	resources: connections, sleep-sessions, workouts, busy-blocks, daily-scores,
 //	           manual-logs, nights, recommendations
+//
+//	Oura connect (oura.go):
+//	GET    /v1/users/{userID}/connections/oura/authorize   302 to Oura's allow screen
+//	GET    /v1/oauth/oura/callback                         stores the connection and its sealed tokens
 package api
 
 import (
@@ -21,16 +25,42 @@ import (
 	"net/http"
 	"time"
 
+	"sleepplanner/gateway/internal/auth"
 	"sleepplanner/gateway/internal/store"
 )
 
 type Server struct {
 	store *store.Store
+	cfg   Config
 	mux   *http.ServeMux
 }
 
+// Config is what the server needs beyond the store. The zero value serves
+// everything except the Oura routes, which then answer 503 not_configured.
+type Config struct {
+	Sealer *auth.Sealer // nil when TOKEN_ENC_KEY is unset
+	Oura   OuraConfig
+}
+
+// OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty
+// ClientID or ClientSecret means Oura is not configured.
+type OuraConfig struct {
+	ClientID     string
+	ClientSecret string
+	RedirectURL  string // where Oura sends the person back: .../v1/oauth/oura/callback
+	AuthURL      string // base of the authorize URL, e.g. https://cloud.ouraring.com
+	APIURL       string // base of the token URL and the API, e.g. https://api.ouraring.com
+	UseSandbox   bool   // OURA_USE_SANDBOX: the client calls /v2/sandbox/usercollection/...
+}
+
+// NewServer serves the API with no Oura settings and no token sealer.
 func NewServer(s *store.Store) http.Handler {
-	srv := &Server{store: s, mux: http.NewServeMux()}
+	return NewServerWithConfig(s, Config{})
+}
+
+// NewServerWithConfig serves the API with the given settings.
+func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
+	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux()}
 	srv.routes()
 	return withMiddleware(srv.mux)
 }
@@ -47,6 +77,7 @@ func (s *Server) routes() {
 	mount(s.mux, "manual-logs", s.store.ManualLogs)
 	mount(s.mux, "nights", s.store.Nights)
 	mount(s.mux, "recommendations", s.store.Recommendations)
+	s.mountOura()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

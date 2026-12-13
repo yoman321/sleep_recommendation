@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema and the Go gateway's basic CRUD API over every core table. No provider OAuth, webhooks, fetchers, scheduler, Python worker or LLM yet. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, and connecting an Oura account through OAuth (tokens stored sealed). No Oura data sync, webhooks, scheduler, Python worker or LLM yet. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -19,6 +19,7 @@ gateway/                  Go service
   cmd/gateway/            entry point: serve, or `migrate` / `migrate down`
   internal/api/           HTTP routes, JSON errors, request logging
   internal/store/         table specs, models, input validation, generic CRUD
+  internal/auth/          token sealing (AES-256-GCM), OAuth state, PKCE and code exchange
   internal/db/            Postgres pool (UTC everywhere) and the migration runner
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
@@ -61,6 +62,10 @@ curl -s localhost:8080/healthz
 make smoke
 ```
 
+**`TOKEN_ENC_KEY`** is the key that seals OAuth tokens before they are stored. Make one with `openssl rand -base64 32` and put it in `.env`. It must be base64 of exactly 32 bytes, or the gateway stops at start with an error naming the var. Leave it empty if you don't need provider connections yet: the gateway still starts.
+
+**Oura.** Register an app at `https://cloud.ouraring.com/oauth/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
+
 `make setup` makes `.env` from `.env.example` if it's missing and downloads Go modules. `make test-unit` runs the unit tests only. `make test-full` also runs the database tests, and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, so pointing them at the dev database is safe. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
 ## API
@@ -75,6 +80,8 @@ All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any of
 | `POST /v1/users/{userID}/{resource}` | Create, or update the existing row with the same natural key (201 when new, 200 when updated) |
 | `GET /v1/users/{userID}/{resource}` | List, newest first. `?from=&to=` (date or RFC 3339, half-open `[from, to)`) and `?limit=` (default 100, max 1000) |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}/{resource}/{id}` | Read, replace, delete one row |
+| `GET /v1/users/{userID}/connections/oura/authorize` | Open in a browser. Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Unknown user: 404. |
+| `GET /v1/oauth/oura/callback?code=&state=` | Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
 
 | Resource | Natural key (upsert) | Filtered on |
 | --- | --- | --- |
@@ -96,7 +103,7 @@ curl -s -X POST localhost:8080/v1/users/$USER_ID/workouts -H 'Content-Type: appl
   "tz": "America/Toronto", "strain": 10.8 }'
 ```
 
-Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly.
+Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors (409 `oura_not_connected` or `oura_reconnect_needed`) will also carry an `action_url`, the authorize route above. No route returns them yet: the sync route comes in a later phase.
 
 ## Design rules this follows
 
@@ -109,7 +116,7 @@ Errors look like `{"error": {"code": "invalid", "message": "must be after start_
 
 Health data and work calendars are both sensitive, so these hold from the first version:
 
-- OAuth tokens will be stored encrypted (AES-GCM, key from the environment). The API never returns them; a connection only reports `has_tokens`.
+- OAuth tokens are stored only encrypted (AES-256-GCM, key from `TOKEN_ENC_KEY`). The API never returns them; a connection only reports `has_tokens`.
 - Request logs record the route pattern, status and duration only: no bodies, IDs or health values.
 - Deleting a user deletes every row they own, raw payloads included.
 - Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
