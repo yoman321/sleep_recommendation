@@ -32,6 +32,11 @@ type Store struct {
 	ManualLogs      *Resource[ManualLogInput, ManualLog]
 	Nights          *Resource[NightInput, Night]
 	Recommendations *Resource[RecommendationInput, Recommendation]
+
+	RawPayloads *RawPayloads
+	OAuthStates *OAuthStates
+	TimeSeries  *TimeSeries
+	Tokens      *Tokens
 }
 
 func New(pool *pgxpool.Pool) *Store {
@@ -46,6 +51,11 @@ func New(pool *pgxpool.Pool) *Store {
 		ManualLogs:      newResource[ManualLogInput, ManualLog](pool, manualLogsSpec),
 		Nights:          newResource[NightInput, Night](pool, nightsSpec),
 		Recommendations: newResource[RecommendationInput, Recommendation](pool, recommendationsSpec),
+
+		RawPayloads: &RawPayloads{pool: pool},
+		OAuthStates: &OAuthStates{pool: pool},
+		TimeSeries:  &TimeSeries{pool: pool},
+		Tokens:      &Tokens{pool: pool},
 	}
 }
 

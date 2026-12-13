@@ -27,6 +27,8 @@ type errorDetail struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Field   string `json:"field,omitempty"`
+	// ActionURL is set only when the person must act, e.g. connect Oura again.
+	ActionURL string `json:"action_url,omitempty"`
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
