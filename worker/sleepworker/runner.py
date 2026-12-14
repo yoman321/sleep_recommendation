@@ -173,3 +173,20 @@ def _json(obj):
 
 def _ms(t0) -> int:
     return int((time.monotonic() - t0) * 1000)
+
+
+# --- Plans (plans/sleep-plan.md) ---------------------------------------------
+
+
+def read_plan_inputs(conn, uid, night: dt.date):
+    """The person's nights before `night`, their rested ratings, and their zone.
+
+    Returns (nights_rows, ratings, timezone): rows as {"day", "labels", "flags"},
+    ratings as {"occurred_at", "tz", "value"}."""
+    rows = [{"day": d, "labels": lab, "flags": fl} for d, lab, fl in conn.execute(
+        "SELECT day, labels, flags FROM nights WHERE user_id = %s AND day < %s ORDER BY day", (uid, night))]
+    ratings = [{"occurred_at": t, "tz": tz, "value": v} for t, tz, v in conn.execute(
+        "SELECT occurred_at, tz, value FROM manual_logs WHERE user_id = %s AND kind = 'rested_rating' "
+        "AND value IS NOT NULL", (uid,))]
+    tz = conn.execute("SELECT timezone FROM users WHERE id = %s", (uid,)).fetchone()[0]
+    return rows, ratings, tz
