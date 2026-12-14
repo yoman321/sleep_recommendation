@@ -61,3 +61,29 @@ Nine findings from kept sources were also cut for length (weaker moderator resul
 ## Later change, same day
 
 The user decided an LLM will read these rows, after pandas filters them. So every `findings.csv` row was rewritten to stand alone: full plain sentences, abbreviations spelled out, units in words, and `caveats` naming who the finding applies to and its main limit. A `recommendation` column was added at the end (63 of 80 rows have one; the rest give no clear action). Numbers, sources and evidence levels did not change.
+
+## Second batch, 2026-12-14 (F081 to F138, 38 new sources)
+
+Added to fill gaps found in review. Same checks as above: PubMed search, abstract read, metadata pulled from PubMed `esummary` by script (title, first author, year, DOI).
+
+| Topic | factor | New findings |
+| --- | --- | --- |
+| Wearable accuracy (Oura, Apple Watch, Fitbit, Whoop, Garmin, Polar) | `wearable_accuracy` | 19 |
+| Warning signs and when to see a doctor | `referral` | 10 |
+| Chronotype, social jetlag, regularity | `chronotype`, `regularity` | 9 |
+| Sleep need by age (NSF bands) | `duration` | 6, plus age limits filled on F042 and F043 |
+| Jet lag | `jet_lag` | 5 |
+| Shift work | `shift_work` | 6 |
+| Wind-down | `wind_down` | 3 |
+
+Searches (PubMed): "Oura ring polysomnography"; "consumer sleep tracking devices polysomnography Chinoy"; "Oura ring heart rate variability electrocardiography"; "consumer wearable sleep tracker polysomnography meta-analysis"; "Kapur ... diagnostic testing adult obstructive sleep apnea"; "Nagappa STOP-Bang validation meta-analysis"; "USPSTF screening obstructive sleep apnea 2022"; "Qaseem ... chronic insomnia"; "Riemann European Insomnia Guideline 2023"; "social jetlag meta-analysis"; "chronotype depressive symptoms meta-analysis"; "Knutson chronotype ... UK Biobank"; "Herxheimer melatonin jet lag Cochrane"; "Burgess preflight adjustment eastward travel"; "Slanger / Liira shift work Cochrane"; "Garde schedule night shift work"; "bedtime routine duration sleep adults trial"; "pre-sleep routine wind-down period sleep onset randomized" (no hits); "progressive muscle relaxation sleep quality meta-analysis".
+
+Left out: Benjafield 2019 global sleep apnea prevalence (PMID 31300334; a base rate, no action, funded by ResMed); Roenneberg 2012 social jetlag and obesity (no numbers in abstract; Bouman 2023 meta-analysis used instead); Donato 2026 relaxation meta-analysis (overlaps Li 2026); Spiegelhalder 2026 and Morin 2015 insomnia reviews (narrative, no action beyond the guidelines); Chee 2027 World Sleep Society wearable data standard (about data format, not accuracy); Roach 2019 jet lag review (no abstract).
+
+Gaps:
+- **Wind-down length**: no trial in adults tests how long a wind-down should be. Rows cover a child bedtime routine trial and relaxation practice only.
+- **Chronic insomnia thresholds** (nights per week, months) were not confirmed from an open source; no row gives them.
+- **Sleep apnea signs list** in the Kapur 2017 full text and the **routine length** in Mindell 2009 were not read: PMC pages served a bot check to the fetch tool, and the browser pane was not allowed on PMC. The STOP-Bang items come from the Chung 2016 abstract instead.
+- **NSF age limits** come from the NSF public page (thensf.org, read 2026-12-14), not the paper (publisher page answered 403). That page merges young adults and adults (18 to 64).
+- **Wearable studies are mostly small, healthy and often funded by or linked to Oura** (Svensson, Altini, Kinnunen, Robbins); caveats say so. Accuracy in people with sleep disorders, darker skin or obesity is not well covered.
+- `pandas` is not installed here, so the files were checked with the standard-library script in README, not with `pd.read_csv`.

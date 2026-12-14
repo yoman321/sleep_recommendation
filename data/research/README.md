@@ -4,8 +4,8 @@ Published findings on what helps people sleep well, as two CSV tables. Python an
 
 Each `findings.csv` row is written to make sense on its own, with no other row or file: the text columns are plain sentences, abbreviations are spelled out ("REM sleep (rapid eye movement sleep, when most dreaming happens)"), units are written in words ("minutes", "hours before bedtime", "milligrams (mg)"), and `caveats` says who the finding applies to and its main limit.
 
-- `sources.csv`: one row per paper or guideline (50 rows).
-- `findings.csv`: one row per finding (80 rows), joined to `sources.csv` on `source_id`.
+- `sources.csv`: one row per paper or guideline (88 rows).
+- `findings.csv`: one row per finding (138 rows), joined to `sources.csv` on `source_id`.
 - `NOTES.md`: searches run, how sources were checked, and sources left out.
 
 Plain CSV, UTF-8, comma-separated, one header row. A blank cell means the source did not give the value. It never means zero.
@@ -49,7 +49,7 @@ prompt_text = "\n\n".join(as_text(r) for r in rows.itertuples())
 | `first_author` | First author, PubMed style (surname and initials). |
 | `year` | Publication year in PubMed (print issue year). |
 | `journal` | Journal name, written out. |
-| `study_type` | `meta-analysis`, `systematic review`, `scoping review`, `narrative review`, `consensus statement`, `guideline`, `RCT`, `controlled trial`, `crossover trial`, `within-subject experiment`, `cohort`, `case-control` or `cross-sectional`. |
+| `study_type` | `meta-analysis`, `systematic review`, `scoping review`, `narrative review`, `consensus statement`, `guideline`, `RCT`, `controlled trial`, `crossover trial`, `within-subject experiment`, `cohort`, `case-control`, `cross-sectional` or `validation study` (a device compared with a medical reference test). |
 | `n` | Number of participants, as the abstract states it. Blank if the abstract does not give one total (common for meta-analyses that give only a count of studies; that count is in `population`). |
 | `population` | Who was studied, in short. |
 | `doi` | DOI, without `https://doi.org/`. |
@@ -63,12 +63,12 @@ prompt_text = "\n\n".join(as_text(r) for r in rows.itertuples())
 | --- | --- |
 | `finding_id` | `F001`, `F002`, ... Unique. |
 | `source_id` | The source it comes from. Every value exists in `sources.csv`. |
-| `factor` | Topic: `caffeine`, `exercise`, `alcohol`, `light`, `screens`, `regularity`, `duration`, `naps`, `meals`, `temperature`, `wind_down`, `latency`, `recovery`. |
+| `factor` | Topic: `caffeine`, `exercise`, `alcohol`, `light`, `screens`, `regularity`, `duration`, `naps`, `meals`, `temperature`, `wind_down`, `latency`, `recovery`, `wearable_accuracy`, `referral`, `chronotype`, `jet_lag`, `shift_work`. For `wearable_accuracy` rows, `direction` describes measurement error: `no clear effect` means the device agreed with the medical test, `worsens` means it was off. |
 | `exposure` | What was done or compared, as a full plain sentence, with dose, timing and comparison when known. |
 | `outcome` | What was measured, in plain words with any term explained, for example "Sleep onset latency (time to fall asleep)." |
 | `direction` | Effect of the exposure on the outcome: `improves`, `worsens` or `no clear effect`. "Worsens" means worse for the person (for example longer latency, less sleep, higher risk). |
 | `effect_size` | The number the source reports, exposure minus comparison, signed. Negative means the outcome went down (for example `-45` minutes of total sleep). For ratios (`odds ratio`, `relative risk`, `hazard ratio`) it is the ratio itself. Blank when the abstract gives no number. |
-| `effect_unit` | Unit of `effect_size`, in words: `minutes`, `percent`, `percentage points`, `lux`, `standardized mean difference`, `Hedges g (standardized effect size)`, `odds ratio`, `relative risk`, `hazard ratio`. Blank when `effect_size` is blank. |
+| `effect_unit` | Unit of `effect_size`, in words: `minutes`, `percent`, `percentage points`, `lux`, `standardized mean difference`, `Hedges g (standardized effect size)`, `odds ratio`, `relative risk`, `hazard ratio`, `hours`, `beats per minute`, `milliseconds`, `points on a sleepiness scale`, `kilograms per square meter (body mass index units)`. Blank when `effect_size` is blank. |
 | `ci_low`, `ci_high` | 95% confidence interval of `effect_size`, low end first. Blank when not reported. |
 | `param_name` | The engine setting this finding informs, blank if none. See the list below. |
 | `param_low`, `param_high` | The value or range the source supports for that setting. One end may be blank: `param_low` alone means "at least", `param_high` alone means "at most". |
@@ -96,6 +96,8 @@ prompt_text = "\n\n".join(as_text(r) for r in rows.itertuples())
 | `warm_bath_before_bed_h` | Hours before bedtime for a warm bath or shower. |
 | `wake_duration_threshold_h` | Hours awake per day past which attention lapses rise. |
 | `recovery_days_per_h_debt` | Days of extended sleep needed to repay one hour of sleep debt. |
+| `preflight_shift_h_per_day` | Hours per day to move sleep earlier before an eastward flight. |
+| `shift_interval_min_h` | Fewest hours between the end of one work shift and the start of the next. |
 
 ## Evidence level rule
 
