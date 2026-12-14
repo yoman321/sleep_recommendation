@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-14 (Python worker: `oura-nights` phases 1 to 3 and `sleep-plan` phases 1 to 4 built, on branch `claude/upbeat-panini-634f88`)_
+_Last updated: 2026-12-14 (Python worker: `oura-nights` phases 1 to 4 and `sleep-plan` phases 1 to 4 built, on branch `claude/upbeat-panini-634f88`, PR #5)_
 
 ## Where things stand
 
@@ -8,7 +8,7 @@ The Go gateway is in place: schema, migrations, CRUD over every core table, Oura
 
 New on this branch, the **Python worker** in `worker/` (package `sleepworker`):
 
-- **Nights** (`plans/oura-nights.md`, frozen 2026-12-14): one `nights` row per night with labels, flags and 28-day baselines, logged in `label_runs`. Phases 1 to 3 built. **Phase 4 (Go read routes R1 to R3, gates G2 to G4) is not built**: the user chose "build part 1 phases 1 to 3, then part 2". Phase 5 (real run) needs a human.
+- **Nights** (`plans/oura-nights.md`, frozen 2026-12-14): one `nights` row per night with labels, flags and 28-day baselines, logged in `label_runs`. Phases 1 to 4 built. Phase 4, the Go read routes R1 to R3 (`gateway/internal/api/reads.go`, `gateway/internal/store/reads.go`), was built last, after the sleep plan, at the user's request. Phase 5 (real run) needs a human.
 - **Tonight's plan** (`plans/sleep-plan.md`, frozen 2026-12-14): one rule plan per person per evening in `recommendations`, logged in `plan_runs`. Phases 1 to 4 built. No model is called (S4): every plan is a rule plan, `fallback_reason` `no_model_configured`. Phase 5 (real run) needs a human and the research PR merged.
 
 How it went: the user asked the grade session of `plans/sleep-plan.md` to take over ("freeze the plan now and start building, I overwrite the command"), overriding the one-role-per-session rule. The same session froze both plans, wrote every gate, saw it fail, then built. Answers the user gave (2026-12-14): build part 1 then part 2; R2 add UTC copies of plan times; R5 loosest research limits; every other finding (both plans) gets its smallest fix. The fixes are in the plan bodies, marked "(Review n)"; each plan's "Arbitration" note at the end says so.
@@ -19,7 +19,7 @@ Neither plan has been run against the real database `sleep_planner`. The worker 
 
 `make test-full` exit 0: Go `ok` in all 6 packages; pytest 93 passed, 1 skipped (P2b: waits for `data/research/findings.csv`). `make test-unit` 80 passed, 14 skipped (database tests). `make vet`, `make lint`, `make build` exit 0.
 
-Each gate was seen failing before its build: the Go migration gates on the missing migration (`schema_migrations = [... 0003]`, `[... 0004]`), the Python gates on the missing modules or functions, then on their asserts. Extra checks, with throwaway changes, not kept:
+G2 to G4 (`gateway/internal/api/nights_read_test.go`) first failed with 404 `no such route`, then passed. Each gate was seen failing before its build: the Go migration gates on the missing migration (`schema_migrations = [... 0003]`, `[... 0004]`), the Python gates on the missing modules or functions, then on their asserts. Extra checks, with throwaway changes, not kept:
 
 - W6 fails when `input_range` reads sessions from only 5 days back.
 - W15 cannot pass without the label lock: it waits for two lock waiters.
@@ -39,6 +39,7 @@ Each gate was seen failing before its build: the Go migration gates on the missi
 9. **An LLM plan's `confidence`** is the rule plan's (same facts). An LLM plan that passes has `engine.checks` = `engine.llm_checks`.
 10. **Migration round trips**: `gateway/internal/db/migrate_copy_test.go` `migrationsUpTo(t, "NNNN")`. G21 now uses it for `0003`; G1 (`0004`) and P15 (`0005`) too.
 11. **Research fixture** (`worker/tests/fixtures/research/`): 13 real findings (F001, F005 to F008, F010, F014, F016, F021, F028, F029, F042, F044) and their 9 sources, copied from branch `claude/sleep-research-4f312b`.
+12. **Read routes (phase 4)**: `labels.refs` is decoded in Go, not cast in SQL, so a non-UUID entry is simply skipped (Review 17). R3's allowed types come from `oura.DataTypes` (all but `ShapeSamples`), passed into `store.DocumentQuery.Types`, so the store does not import `oura`. `from`/`to` on R3 are cast to a date in UTC.
 
 ## Gate APIs to keep
 
@@ -99,4 +100,4 @@ Then, in another terminal:
 set -a; . ./.env; set +a; psql "$DATABASE_URL" -c "SELECT kind, from_day, to_day, outcome, nights_written, started_at FROM label_runs ORDER BY started_at DESC LIMIT 5"
 ```
 
-What to see: one `full` row, `ok`, then about one `recent` row an hour with `nights_written` mostly 0. After 15:00 local, one `plan_runs` row `ok` and one `recommendations` row for tomorrow, `rules-1`, `low`, bedtime near 00:30. After that: `oura-nights` phase 4 (Go read routes) needs a build session.
+What to see: one `full` row, `ok`, then about one `recent` row an hour with `nights_written` mostly 0. After 15:00 local, one `plan_runs` row `ok` and one `recommendations` row for tomorrow, `rules-1`, `low`, bedtime near 00:30. Then `GET /v1/users/{id}/nights/2026-12-07/detail` should show 1 main sleep and 1 fragment.

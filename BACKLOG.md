@@ -7,7 +7,6 @@ Work not yet started. Roughly in build-plan order.
 - Scheduled sync: `plans/oura-scheduled-sync.md` (frozen). Phases 1 to 4 built and green. Phase 5, a real run against the user's ring for a day, needs a human. See `handoff.md`.
 - Frontend: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
-- Oura nights phase 4, the Go read routes (night detail, time series, provider documents): `plans/oura-nights.md` R1 to R3, gates G2 to G4. Not built yet (the user chose to build phases 1 to 3, then the sleep plan).
 - Oura nights phase 5 and sleep plan phase 5: real runs on the user's data. Need a human, and the research PR merged for the plans.
 - Whoop in: same shape as Oura.
 - Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
