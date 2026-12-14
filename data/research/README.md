@@ -1,6 +1,8 @@
 # Sleep research data
 
-Published findings on what helps people sleep well, as two CSV tables. The recommendation engine's LLM reads them to explain and justify its defaults (bedtime, caffeine and workout cutoffs and the rest). Every row points to a paper or guideline that was checked against PubMed or Crossref.
+Published findings on what helps people sleep well, as two CSV tables. Python and pandas filter the rows; an LLM in the recommendation engine then reads them to make and explain its recommendations (bedtime, caffeine and workout cutoffs and the rest). Every row points to a paper or guideline that was checked against PubMed or Crossref.
+
+Each `findings.csv` row is written to make sense on its own, with no other row or file: the text columns are plain sentences, abbreviations are spelled out ("REM sleep (rapid eye movement sleep, when most dreaming happens)"), units are written in words ("minutes", "hours before bedtime", "milligrams (mg)"), and `caveats` says who the finding applies to and its main limit.
 
 - `sources.csv`: one row per paper or guideline (50 rows).
 - `findings.csv`: one row per finding (80 rows), joined to `sources.csv` on `source_id`.
@@ -12,6 +14,31 @@ Plain CSV, UTF-8, comma-separated, one header row. A blank cell means the source
 import pandas as pd
 df = pd.read_csv("data/research/findings.csv").merge(pd.read_csv("data/research/sources.csv"), on="source_id", how="left")
 ```
+
+Filter, then turn the rows into prompt text. This uses only pandas (`to_markdown` would need the extra `tabulate` package):
+
+```python
+rows = df[df["factor"].isin(["caffeine", "exercise"]) & df["evidence_level"].isin(["high", "moderate"])]
+
+def as_text(r):
+    lines = [
+        f"Finding {r.finding_id} ({r.factor}, evidence {r.evidence_level}): {r.summary}",
+        f"What was done: {r.exposure}",
+        f"What was measured: {r.outcome} Direction: {r.direction}.",
+    ]
+    if pd.notna(r.effect_size):
+        ci = f" (95% interval {r.ci_low} to {r.ci_high})" if pd.notna(r.ci_low) else ""
+        lines.append(f"Effect: {r.effect_size} {r.effect_unit}{ci}.")
+    if pd.notna(r.recommendation):
+        lines.append(f"Suggested action: {r.recommendation}")
+    lines.append(f"Limits: {r.caveats}")
+    lines.append(f"Source: {r.first_author} ({r.year}), {r.title}. {r.journal}. {r.study_type}. DOI {r.doi}.")
+    return "\n".join(lines)
+
+prompt_text = "\n\n".join(as_text(r) for r in rows.itertuples())
+```
+
+`rows.to_csv(index=False)` also gives plain text that an LLM reads well, if one table is preferred.
 
 ## sources.csv
 
@@ -37,18 +64,19 @@ df = pd.read_csv("data/research/findings.csv").merge(pd.read_csv("data/research/
 | `finding_id` | `F001`, `F002`, ... Unique. |
 | `source_id` | The source it comes from. Every value exists in `sources.csv`. |
 | `factor` | Topic: `caffeine`, `exercise`, `alcohol`, `light`, `screens`, `regularity`, `duration`, `naps`, `meals`, `temperature`, `wind_down`, `latency`, `recovery`. |
-| `exposure` | What was done or compared, in plain words, with dose and timing when known. |
-| `outcome` | What was measured (total sleep time, sleep onset latency, sleep efficiency, REM, HRV, mortality, ...). |
+| `exposure` | What was done or compared, as a full plain sentence, with dose, timing and comparison when known. |
+| `outcome` | What was measured, in plain words with any term explained, for example "Sleep onset latency (time to fall asleep)." |
 | `direction` | Effect of the exposure on the outcome: `improves`, `worsens` or `no clear effect`. "Worsens" means worse for the person (for example longer latency, less sleep, higher risk). |
 | `effect_size` | The number the source reports, exposure minus comparison, signed. Negative means the outcome went down (for example `-45` minutes of total sleep). For ratios (`odds ratio`, `relative risk`, `hazard ratio`) it is the ratio itself. Blank when the abstract gives no number. |
-| `effect_unit` | Unit of `effect_size`: `min`, `%`, `percentage points`, `lux`, `SMD`, `Hedges g`, `odds ratio`, `relative risk`, `hazard ratio`. Blank when `effect_size` is blank. |
+| `effect_unit` | Unit of `effect_size`, in words: `minutes`, `percent`, `percentage points`, `lux`, `standardized mean difference`, `Hedges g (standardized effect size)`, `odds ratio`, `relative risk`, `hazard ratio`. Blank when `effect_size` is blank. |
 | `ci_low`, `ci_high` | 95% confidence interval of `effect_size`, low end first. Blank when not reported. |
 | `param_name` | The engine setting this finding informs, blank if none. See the list below. |
 | `param_low`, `param_high` | The value or range the source supports for that setting. One end may be blank: `param_low` alone means "at least", `param_high` alone means "at most". |
-| `param_unit` | Unit of the setting (`h`, `min`, `°C`, `lux melanopic EDI`, `days`, `h before bedtime`). |
+| `param_unit` | Unit of the setting, in words, for example `hours before bedtime`, `hours of sleep per night`, `minutes`, `degrees Celsius`. |
 | `evidence_level` | `high`, `moderate` or `low`, by the rule below. |
-| `summary` | One or two sentences in our own words. Not quoted from the paper. |
-| `caveats` | Limits that matter when using the row: population, design, what was not checked. |
+| `summary` | One or two plain sentences in our own words, readable without the other columns. Not quoted from the paper. |
+| `caveats` | Who the finding applies to (age, sex, health, number of people) and its main limit (design, size, what was not checked). |
+| `recommendation` | One plain sentence: what a person should do, as far as this finding supports it. Blank when the finding gives no clear action. Findings can disagree (for example the caffeine cutoffs for different doses); keep the dose, timing and evidence level in view when combining them. |
 
 ### Engine settings (`param_name`)
 
@@ -57,8 +85,8 @@ df = pd.read_csv("data/research/findings.csv").merge(pd.read_csv("data/research/
 | `caffeine_cutoff_h` | Hours between the last caffeine and bedtime. Depends on dose; read `exposure`. |
 | `workout_cutoff_h` | Hours between the end of a workout and bedtime (or sleep onset). Depends on intensity. |
 | `evening_dim_light_start_h` | Hours before bedtime to start keeping light low. |
-| `evening_light_max_lux` | Highest evening light level at the eye (melanopic EDI). |
-| `bedroom_light_max_lux` | Highest light level in the bedroom during sleep (melanopic EDI). |
+| `evening_light_max_lux` | Highest evening light level at the eye, as melanopic equivalent daylight illuminance (light weighted for its effect on the body clock). |
+| `bedroom_light_max_lux` | Highest light level in the bedroom during sleep, as melanopic equivalent daylight illuminance. |
 | `sleep_need_default_h` | Default nightly sleep need before personal data exists. Depends on age. |
 | `long_latency_flag_min` | Average minutes to fall asleep that marks a likely problem. |
 | `nap_cutoff_h` | Hours before bedtime after which a nap is "late". |

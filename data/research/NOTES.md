@@ -57,3 +57,7 @@ Nine findings from kept sources were also cut for length (weaker moderator resul
 - **Paywalled numbers left blank**: NSF sleep quality cut-offs (Ohayon 2017, publisher page answered 403 and only the abstract loaded), minutes saved by a warm bath (Haghayegh 2019), NSF age-band cut-offs (Hirshkowitz 2015), normative values by age (Ohayon 2004).
 - **Sample size not in the abstract**, left blank: Drake 2013, Chang 2015, Kitamura 2016, Baniassadi 2023, and most meta-analyses (study counts are in `population`).
 - A fetch tool could not read jcsm.aasm.org (404) or Elsevier pages (redirect stub). The AASM statements were read on PMC instead; Minor 2022 on cell.com.
+
+## Later change, same day
+
+The user decided an LLM will read these rows, after pandas filters them. So every `findings.csv` row was rewritten to stand alone: full plain sentences, abbreviations spelled out, units in words, and `caveats` naming who the finding applies to and its main limit. A `recommendation` column was added at the end (63 of 80 rows have one; the rest give no clear action). Numbers, sources and evidence levels did not change.
