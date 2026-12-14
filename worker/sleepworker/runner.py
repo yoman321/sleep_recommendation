@@ -10,12 +10,13 @@ import datetime as dt
 import json
 import logging
 import time
+from dataclasses import dataclass
 
 import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import nights, schedule
+from . import facts, nights, plan_schedule, planner, prompt, schedule
 
 log = logging.getLogger("sleepworker")
 
@@ -190,3 +191,98 @@ def read_plan_inputs(conn, uid, night: dt.date):
         "AND value IS NOT NULL", (uid,))]
     tz = conn.execute("SELECT timezone FROM users WHERE id = %s", (uid,)).fetchone()[0]
     return rows, ratings, tz
+
+
+PLAN_LOCK = 7402219  # planLockClass
+
+
+@dataclass(frozen=True)
+class PlanSetup:
+    """What the plan step loads once at start: research, rules, the column legend, PLAN_AT_LOCAL."""
+    research: pd.DataFrame
+    rules: object
+    legend: dict
+    plan_at: dt.time
+
+
+def plan_due(conn, now: dt.datetime, pl, *, setup: PlanSetup, after_due_check=None) -> None:
+    """Make tonight's plan for every person who is due, one at a time."""
+    users = conn.execute(
+        "SELECT u.id, u.timezone FROM users u WHERE EXISTS (SELECT 1 FROM nights n WHERE n.user_id = u.id) ORDER BY u.id"
+    ).fetchall()
+    for uid, tz in users:
+        night = plan_schedule.candidate_night(tz, now)
+        if plan_schedule.due_night(tz, now, setup.plan_at, _plan_runs(conn, uid, night)) is None:
+            continue
+        _plan_person(conn, uid, tz, night, now, pl, setup, after_due_check)
+
+
+def _plan_runs(conn, uid, night):
+    return conn.execute("SELECT outcome, started_at FROM plan_runs WHERE user_id = %s AND night = %s",
+                        (uid, night)).fetchall()
+
+
+def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_check) -> None:
+    t0 = time.monotonic()
+    conn.execute("SELECT pg_advisory_lock(%s, hashtext(%s::text))", (PLAN_LOCK, str(uid)))
+    try:
+        try:
+            with conn.transaction():
+                if plan_schedule.due_night(tz, now, setup.plan_at, _plan_runs(conn, uid, night)) != night:
+                    raise _NotDue
+                if after_due_check is not None:
+                    after_due_check()
+                outcome = _make_and_store(conn, uid, night, now, pl, setup, t0)
+        except _NotDue:
+            log.debug("plan attempt skipped: made by another worker")
+            return
+        except Exception as e:  # noqa: BLE001 - any failure leaves no plan and is logged
+            log.warning("plan attempt could not finish", extra={
+                "error": type(e).__name__, "sqlstate": getattr(e, "sqlstate", None)})
+            _plan_run_row(conn, uid, night, "failed", "error", None, now, t0)
+            outcome = {"outcome": "failed", "engine_kind": None, "fallback_reason": None}
+        level = logging.INFO if outcome["outcome"] == "ok" else logging.WARNING
+        log.log(level, "plan attempt", extra={**outcome, "duration_ms": _ms(t0)})
+    finally:
+        # The failed row above is written before the lock is let go (plans/sleep-plan.md, Review R27).
+        try:
+            conn.execute("SELECT pg_advisory_unlock(%s, hashtext(%s::text))", (PLAN_LOCK, str(uid)))
+        except psycopg.Error:
+            pass
+
+
+def _make_and_store(conn, uid, night, now, pl, setup: PlanSetup, t0) -> dict:
+    rows, ratings, _ = read_plan_inputs(conn, uid, night)
+    f = facts.compute_facts(rows, ratings, night, setup.rules)
+    reason = facts.no_plan_reason(f, setup.rules)
+    if reason:
+        _plan_run_row(conn, uid, night, "skipped", reason, None, now, t0)
+        return {"outcome": "skipped", "reason": reason, "engine_kind": None, "fallback_reason": None}
+    text = prompt.build_prompt(night=night, tz=tz_of(conn, uid), plan_time=now, facts=f, nights_rows=rows,
+                               research=setup.research, legend=setup.legend)
+    out = planner.make_plan(pl, prompt_text=text, night=night, tz=tz_of(conn, uid), plan_time=now, facts=f,
+                            rules=setup.rules, research=setup.research)
+    if out["plan"] is None:
+        _plan_run_row(conn, uid, night, "skipped", out["skip_reason"], out["engine_version"], now, t0)
+        return {"outcome": "skipped", "reason": out["skip_reason"], "engine_kind": None, "fallback_reason": None}
+    plan = out["plan"]
+    conn.execute(
+        "INSERT INTO recommendations (user_id, night, engine_version, plan, confidence, explanation, "
+        "explanation_source) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (uid, night, out["engine_version"], _json(plan), out["confidence"], plan["explanation"],
+         out["explanation_source"]),
+    )
+    _plan_run_row(conn, uid, night, "ok", None, out["engine_version"], now, t0)
+    return {"outcome": "ok", "engine_kind": plan["engine"]["kind"], "fallback_reason": plan["engine"]["fallback_reason"]}
+
+
+def tz_of(conn, uid) -> str:
+    return conn.execute("SELECT timezone FROM users WHERE id = %s", (uid,)).fetchone()[0]
+
+
+def _plan_run_row(conn, uid, night, outcome, reason, engine_version, now, t0):
+    conn.execute(
+        "INSERT INTO plan_runs (user_id, night, outcome, reason, engine_version, started_at, finished_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (uid, night, outcome, reason, engine_version, now, now + dt.timedelta(seconds=time.monotonic() - t0)),
+    )

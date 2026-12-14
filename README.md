@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). Not yet: webhooks and the LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -184,6 +184,25 @@ FROM label_runs WHERE user_id = '<user id>' ORDER BY started_at DESC LIMIT 20;
 SELECT day, labels->>'total_sleep_minutes' AS asleep, labels->>'main_sleep_start_local_time' AS bed,
        flags->>'usable_for_baseline' AS usable, flags->'unusable_reasons' AS why_not
 FROM nights WHERE user_id = '<user id>' ORDER BY day DESC LIMIT 14;
+```
+
+### The worker makes tonight's plan
+
+After its night builds, each worker pass also makes **one plan for tonight** per person (`plans/sleep-plan.md`): when to be in bed, when to start winding down, the last time for caffeine and the last time to finish a hard workout, each with its reasons. It goes into `recommendations`, readable at `GET /v1/users/{id}/recommendations`.
+
+- It is made once, at or after **`PLAN_AT_LOCAL`** (default `15:00`) in the person's own zone, for the night ahead (the wake date). An evening the worker missed gets no plan. A plan is never changed; a re-plan would add a row.
+- No LLM is chosen yet, so every plan is a **rule plan**: wake at the person's usual wake time (median of their usable nights in the last 28 days), bedtime = wake − sleep need (8 h from research, or their own once 10 nights are rated rested) − time to fall asleep, cutoffs from the rules file `worker/rules/rules-1.toml`. Each number in that file cites a research finding, checked against `RESEARCH_DIR` at start. Nothing leaves the machine.
+- Every plan passes 9 checks before it is stored. It needs at least 7 usable nights in the last 28 days; with fewer, no plan (`plan_runs` says `skipped`, `not_enough_nights`).
+- If `RESEARCH_DIR` (default `data/research`) or `RULES_FILE` (default `worker/rules/rules-1.toml`) cannot be read, the worker logs one ERROR line and makes no plans; night builds go on. The research files come from their own pull request.
+
+Each attempt logs one JSON line (`outcome`, `engine_kind`, `fallback_reason`, `duration_ms`) and is one row in `plan_runs`:
+
+```sql
+SELECT night, outcome, reason, engine_version, started_at FROM plan_runs
+WHERE user_id = '<user id>' ORDER BY started_at DESC LIMIT 14;
+
+SELECT night, confidence, explanation, plan->>'bedtime_target_local' AS bed, plan->'engine'->>'fallback_reason' AS why_rules
+FROM recommendations WHERE user_id = '<user id>' ORDER BY created_at DESC LIMIT 7;
 ```
 
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.

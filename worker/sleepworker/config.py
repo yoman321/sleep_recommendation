@@ -26,3 +26,8 @@ def research_dir() -> Path:
 
 def rules_file() -> Path:
     return _path("RULES_FILE", "worker/rules/rules-1.toml")
+
+
+def plan_at_local() -> str:
+    """PLAN_AT_LOCAL, HH:MM: when tonight's plan is made, in each person's own zone."""
+    return os.environ.get("PLAN_AT_LOCAL", "")
