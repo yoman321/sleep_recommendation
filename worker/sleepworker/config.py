@@ -1,6 +1,7 @@
 """Worker settings, read from the environment (the Makefile loads .env)."""
 
 import os
+from pathlib import Path
 
 
 def database_url() -> str:
@@ -8,3 +9,20 @@ def database_url() -> str:
     if not url:
         raise SystemExit("DATABASE_URL is not set")
     return url
+
+
+# The repo root: the parent of worker/. Relative paths below resolve from it.
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _path(var: str, default: str) -> Path:
+    p = Path(os.environ.get(var) or default)
+    return p if p.is_absolute() else REPO_ROOT / p
+
+
+def research_dir() -> Path:
+    return _path("RESEARCH_DIR", "data/research")
+
+
+def rules_file() -> Path:
+    return _path("RULES_FILE", "worker/rules/rules-1.toml")
