@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. Not yet: webhooks, the Python worker and the LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). Not yet: webhooks and the LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -164,6 +164,26 @@ GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 3;
 -- Has the import been kept?
 SELECT status, imported_at, last_synced_at FROM connections
 WHERE user_id = '<user id>' AND provider = 'oura';
+```
+
+### The worker builds nights
+
+`make worker-run` starts the Python worker (`make worker-once` runs one pass and exits). It reads `DATABASE_URL` from `.env`, the same database as the gateway. It looks once a minute for who is due, and builds one `nights` row per night for each person with Oura sleep data (`plans/oura-nights.md`):
+
+- A person's first build, a new label version, a fresh Oura import, or a change to their earliest sleep day gives a **full** build: every night from their first Oura sleep day. After that, a **recent** build every hour redoes the last 14 nights.
+- A night's date is the wake date (Oura's `day`). Its `labels` and `flags` are defined, one sentence each, in [docs/label-spec.md](docs/label-spec.md). Bad data is flagged, never deleted: `flags.usable_for_baseline` says whether a night counts in the 28-day baselines, and `flags.unusable_reasons` says why not.
+- A build is all or nothing. A failed build leaves `nights` as it was and tries again an hour later. A night whose values did not change is not rewritten (`updated_at` stays).
+- Ctrl-C (or SIGTERM) stops it; a build cut that way leaves nothing.
+
+Each build logs one JSON line: `kind`, `outcome`, `duration_ms`, `nights_written`. No user id, date or health value. Each build is one row in `label_runs`:
+
+```sql
+SELECT kind, label_version, from_day, to_day, outcome, nights_written, started_at
+FROM label_runs WHERE user_id = '<user id>' ORDER BY started_at DESC LIMIT 20;
+
+SELECT day, labels->>'total_sleep_minutes' AS asleep, labels->>'main_sleep_start_local_time' AS bed,
+       flags->>'usable_for_baseline' AS usable, flags->'unusable_reasons' AS why_not
+FROM nights WHERE user_id = '<user id>' ORDER BY day DESC LIMIT 14;
 ```
 
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.
