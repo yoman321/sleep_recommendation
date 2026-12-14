@@ -14,6 +14,7 @@ BACKLOG.md                work not yet started
 handoff.md                where the work stands, next step
 plans/                    one spec per feature (made by plan sessions)
 docs/gotchas.md           known issues, symptom → fix
+data/research/            published sleep findings as CSV, for the recommendation engine
 db/migrations/            SQL migrations shared by the gateway and (later) the worker
 gateway/                  Go service
   cmd/gateway/            entry point: serve, or `migrate` / `migrate down`
