@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type User struct {
@@ -65,10 +64,10 @@ func (in UserInput) args() pgx.NamedArgs {
 const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, created_at, updated_at`
 
 // Users is the one table not scoped under a user, so it has its own small store.
-type Users struct{ pool *pgxpool.Pool }
+type Users struct{ db dbtx }
 
 func (u *Users) Create(ctx context.Context, in UserInput) (User, error) {
-	return queryOne[User](ctx, u.pool, `
+	return queryOne[User](ctx, u.db, `
 		INSERT INTO users (display_name, timezone, prep_minutes, default_sleep_need_minutes, settings)
 		VALUES (@display_name, @timezone, @prep_minutes, @default_sleep_need_minutes, @settings::jsonb)
 		RETURNING `+userCols, in.args())
@@ -81,18 +80,18 @@ func (u *Users) List(ctx context.Context, limit int) ([]User, error) {
 	if limit > MaxLimit {
 		limit = MaxLimit
 	}
-	return queryMany[User](ctx, u.pool,
+	return queryMany[User](ctx, u.db,
 		`SELECT `+userCols+` FROM users ORDER BY created_at LIMIT @limit`, pgx.NamedArgs{"limit": limit})
 }
 
 func (u *Users) Get(ctx context.Context, id string) (User, error) {
-	return queryOne[User](ctx, u.pool, `SELECT `+userCols+` FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+	return queryOne[User](ctx, u.db, `SELECT `+userCols+` FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
 }
 
 func (u *Users) Update(ctx context.Context, id string, in UserInput) (User, error) {
 	args := in.args()
 	args["id"] = id
-	return queryOne[User](ctx, u.pool, `
+	return queryOne[User](ctx, u.db, `
 		UPDATE users SET display_name = @display_name, timezone = @timezone, prep_minutes = @prep_minutes,
 			default_sleep_need_minutes = @default_sleep_need_minutes, settings = @settings::jsonb
 		WHERE id = @id
@@ -101,7 +100,7 @@ func (u *Users) Update(ctx context.Context, id string, in UserInput) (User, erro
 
 // Delete removes the user and, through ON DELETE CASCADE, every row that belongs to them.
 func (u *Users) Delete(ctx context.Context, id string) error {
-	return execOne(ctx, u.pool, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+	return execOne(ctx, u.db, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
 }
 
 func ptr[T any](v T) *T { return &v }

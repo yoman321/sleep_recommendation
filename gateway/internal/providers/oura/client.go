@@ -67,7 +67,7 @@ const (
 )
 
 // knownScopes are the Oura scope names a "Missing Scopes" detail may name.
-var knownScopes = []string{"email", "personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health"}
+var knownScopes = []string{"email", "personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health", "ring_configuration", "stress"}
 
 // Config is what a Client needs. Sleep and Now are injected so tests count
 // waits and move the clock without really waiting.
@@ -75,7 +75,7 @@ type Config struct {
 	APIURL string       // base of the API, e.g. https://api.ouraring.com
 	OAuth  *auth.Client // Oura's OAuth app; its TokenURL is used for refresh
 	Sealer *auth.Sealer
-	Store  *store.Store
+	Store  *store.Store                                     // the pool's, never one from InTx: token writes commit on their own
 	HTTP   *http.Client                                     // nil: a default with a timeout
 	Sleep  func(ctx context.Context, d time.Duration) error // nil: a real wait that ends early if ctx ends
 	Now    func() time.Time                                 // nil: time.Now

@@ -28,7 +28,7 @@ import (
 // GET /v2/usercollection/... for data. Nothing here touches the network, and
 // no test really waits: the client's Sleep is a recorder.
 
-var allScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health"}
+var allScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health", "ring_configuration", "stress"}
 
 const (
 	fakeClientID       = "fixture-client-id-3f9a"
@@ -241,7 +241,7 @@ type env struct {
 }
 
 // newEnv connects a fresh user to the fake Oura through Tokens.Connect, with
-// all 8 scopes and the given token expiry.
+// all 10 scopes and the given token expiry.
 func newEnv(t *testing.T, expiresAt time.Time) *env {
 	t.Helper()
 	dbURL := os.Getenv("TEST_DATABASE_URL")

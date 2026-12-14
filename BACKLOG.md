@@ -2,9 +2,9 @@
 
 Work not yet started. Roughly in build-plan order.
 
-- Oura in (Week 1): `plans/oura-ingest.md` (frozen). Phases 1 to 5 built and green. Phase 6 (real data, needs a human) not started.
+- Oura in (Week 1): `plans/oura-ingest.md` (frozen). Phases 1 to 6 done. Real ring synced 2026-12-13, all 19 types ok. See `handoff.md` "Phase 6 results".
 - Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after API auth.
-- Scheduled sync for connected accounts.
+- Scheduled sync: `plans/oura-scheduled-sync.md` (frozen). Phases 1 to 4 built and green. Phase 5, a real run against the user's ring for a day, needs a human. See `handoff.md`.
 - Frontend: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
 - API routes to read Oura data beyond the typed tables (`provider_documents`, `time_series`). Decide with the LLM plan.
@@ -27,6 +27,7 @@ Work not yet started. Roughly in build-plan order.
 - `PUT`/`POST /v1/users/{userID}/connections` can still set an `oura` row to `status=active` by hand, with no tokens. The plan's permission checks (phase 3 and 4) should treat "active but no tokens" as not connected, or the generic route should refuse it.
 - The authorize route is a plain GET with no auth, so anyone who can reach localhost can start a connect for any user id. Fine while the API stays on localhost; fix with API auth.
 - `internalError` in `gateway/internal/api/respond.go` logs `r.URL.Path`, which holds user ids (seen as `path=/v1/users/<uuid>/...`). `AGENTS.md` says logs hold the route pattern, never ids. Log `r.Pattern` instead. Found while writing the phase 3 gates.
-- An Oura refresh holds a database transaction (one pool connection) open across the HTTP call to the token URL, up to its 15 s timeout. The plan asks for this (row lock), and it is fine for one person. With many users syncing at once it could use up the pool. Revisit with the scheduler.
-- A sync's 5xx and 429 retries really wait (1 s, 2 s, or `Retry-After` up to 60 s), inside the HTTP request. A sync with many failing types can take minutes, and the caller's HTTP timeout may cut it off. Fine while it runs by hand; revisit with the scheduler. Found while building phase 4.
-- A sync that stops with 409 `oura_reconnect_needed` part way through keeps the rows it already wrote but does not set `last_synced_at`. Decide whether a partial sync should count. Found while building phase 4.
+- An Oura refresh holds a database transaction (one pool connection) open across the HTTP call to the token URL, up to its 15 s timeout. The plan asks for this (row lock), and it is fine for one person. With many users syncing at once it could use up the pool. Still open: the scheduler (2026-12-13) runs one person at a time, so it holds at most one such connection. Revisit when runs go parallel.
+- A sync's 5xx and 429 retries really wait (1 s, 2 s, or `Retry-After` up to 60 s), inside the HTTP request. A sync with many failing types can take minutes, and the caller's HTTP timeout may cut it off. Found while building phase 4. Still open for the hand route: the scheduler (2026-12-13) has no HTTP caller, so there the waits are harmless, under its 10-minute run limit.
+- In `syncSamples` (`gateway/internal/providers/oura/sync.go`), a sample window that fails (status `failed`) and a later window refused for a missing scope leave the type `skipped_scope`. The failure is lost, so the run is kept with the windows that worked, not undone as D5 of `plans/oura-scheduled-sync.md` wants. Rare (a 5xx, then a scope refusal, in one type). Fix: keep `failed` once set. No gate covers it. Found while building scheduled-sync phase 2.
+- Two gateways on one database: an undone run (`failed`, `discarded`) writes its `sync_runs` row after its rollback, so after the per-person lock is let go. In that gap a second gateway can take the lock, find the person still due, and run them again. The plan puts the row there on purpose, and accepts one gateway (A8). G18 covers only a kept run. Fix if two gateways ever run: undo the data to a savepoint inside the run's transaction, then add the row and commit, so the lock is held until the row is in. Found while building scheduled-sync phase 4.

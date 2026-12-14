@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // SealedTokens are a connection's OAuth tokens as stored: already sealed by
@@ -19,13 +18,13 @@ type SealedTokens struct {
 
 // Tokens reads and writes the token columns of connections. It only ever sees
 // sealed bytes, so nothing here can put a plain-text token in the database.
-type Tokens struct{ pool *pgxpool.Pool }
+type Tokens struct{ db dbtx }
 
 // Get returns the sealed tokens of the user's connection to provider.
 // ErrNotFound when there is no such connection. Nil fields mean no token is stored.
 func (t *Tokens) Get(ctx context.Context, userID, provider string) (SealedTokens, error) {
 	var out SealedTokens
-	err := t.pool.QueryRow(ctx, `
+	err := t.db.QueryRow(ctx, `
 		SELECT access_token_enc, refresh_token_enc, token_expires_at
 		FROM connections WHERE user_id = @user_id AND provider = @provider`,
 		pgx.NamedArgs{"user_id": userID, "provider": provider},
@@ -40,7 +39,8 @@ func (t *Tokens) Get(ctx context.Context, userID, provider string) (SealedTokens
 // never ends up active without its tokens. It creates or updates the user's
 // connection to provider with status active, the granted scopes, the refused
 // ones (replacing any earlier list), and the sealed tokens. external_user_id
-// and last_synced_at are kept on a reconnect. Returns the public Connection.
+// and last_synced_at are kept on a reconnect. imported_at is null afterwards,
+// so the scheduler's next run is a full import. Returns the public Connection.
 func (t *Tokens) Connect(ctx context.Context, userID, provider string, scopes, missingScopes []string, in SealedTokens) (Connection, error) {
 	if err := oneOf("provider", provider, "oura", "whoop", "gcal", "msgraph"); err != nil {
 		return Connection{}, err
@@ -51,7 +51,7 @@ func (t *Tokens) Connect(ctx context.Context, userID, provider string, scopes, m
 	if missingScopes == nil {
 		missingScopes = []string{}
 	}
-	return queryOne[Connection](ctx, t.pool, `
+	return queryOne[Connection](ctx, t.db, `
 		INSERT INTO connections (user_id, provider, status, scopes, missing_scopes,
 			access_token_enc, refresh_token_enc, token_expires_at)
 		VALUES (@user_id, @provider, 'active', @scopes::text[], @missing_scopes::text[],
@@ -59,7 +59,7 @@ func (t *Tokens) Connect(ctx context.Context, userID, provider string, scopes, m
 		ON CONFLICT (user_id, provider) DO UPDATE SET
 			status = EXCLUDED.status, scopes = EXCLUDED.scopes, missing_scopes = EXCLUDED.missing_scopes,
 			access_token_enc = EXCLUDED.access_token_enc, refresh_token_enc = EXCLUDED.refresh_token_enc,
-			token_expires_at = EXCLUDED.token_expires_at
+			token_expires_at = EXCLUDED.token_expires_at, imported_at = NULL
 		RETURNING `+connectionsSpec.selectCols+`, (xmax = 0) AS inserted`,
 		pgx.NamedArgs{
 			"user_id": userID, "provider": provider, "scopes": scopes, "missing_scopes": missingScopes,
@@ -70,7 +70,7 @@ func (t *Tokens) Connect(ctx context.Context, userID, provider string, scopes, m
 // Save replaces the sealed tokens and their expiry on an existing connection.
 // ErrNotFound when the user has no connection to provider.
 func (t *Tokens) Save(ctx context.Context, userID, provider string, in SealedTokens) error {
-	return execOne(ctx, t.pool, `
+	return execOne(ctx, t.db, `
 		UPDATE connections
 		SET access_token_enc = @access, refresh_token_enc = @refresh, token_expires_at = @expires_at
 		WHERE user_id = @user_id AND provider = @provider`,
@@ -101,7 +101,7 @@ type TokenUpdate struct {
 // fn's error. ErrNotFound when there is no such connection.
 func (t *Tokens) Locked(ctx context.Context, userID, provider string, fn func(TokenRow) (TokenUpdate, error)) error {
 	var fnErr error
-	err := pgx.BeginFunc(ctx, t.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, t.db, func(tx pgx.Tx) error {
 		var row TokenRow
 		err := tx.QueryRow(ctx, `
 			SELECT status, access_token_enc, refresh_token_enc, token_expires_at

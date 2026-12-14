@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // RawPayloadInput is one provider document, as received.
@@ -33,7 +32,7 @@ func (in *RawPayloadInput) normalize() error {
 }
 
 // RawPayloads appends to raw_payloads. It never updates or deletes: the table is append-only.
-type RawPayloads struct{ pool *pgxpool.Pool }
+type RawPayloads struct{ db dbtx }
 
 // rawLockClass keys the per-document advisory lock in Append. The two-key form
 // never clashes with the migration runner's one-key lock.
@@ -60,7 +59,7 @@ func (r *RawPayloads) Append(ctx context.Context, userID string, in RawPayloadIn
 	}
 
 	var added bool
-	err := pgx.BeginFunc(ctx, r.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
 		// Two syncs of the same user at once must not both append the same new version.
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(@class::int,
 			hashtext(@user_id::text || '/' || @provider || '/' || @resource_type || '/' || coalesce(@external_id::text, '')))`,

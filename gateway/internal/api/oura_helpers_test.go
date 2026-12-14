@@ -28,8 +28,9 @@ import (
 // Helpers for the Oura connect gates (plans/oura-ingest.md, phase 2).
 // Fake Oura runs on httptest servers. Nothing here touches the network.
 
-// The 8 scopes the plan asks for. Never "email".
-var ouraScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health"}
+// The 10 scopes the gateway asks for (user, 2026-12-13: the plan's 8 plus
+// ring_configuration and stress). Never "email".
+var ouraScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health", "ring_configuration", "stress"}
 
 const (
 	fixtureClientID    = "fixture-client-id-7c1e"

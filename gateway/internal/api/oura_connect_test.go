@@ -75,8 +75,8 @@ func TestOuraAuthorize(t *testing.T) {
 		}
 
 		scopes := strings.Fields(q.Get("scope"))
-		if len(scopes) != 8 || !slices.Equal(sortedCopy(scopes), sortedCopy(ouraScopes)) {
-			t.Errorf("scope = %q (%d scopes), want exactly the 8 %v", q.Get("scope"), len(scopes), ouraScopes)
+		if len(scopes) != 10 || !slices.Equal(sortedCopy(scopes), sortedCopy(ouraScopes)) {
+			t.Errorf("scope = %q (%d scopes), want exactly the 10 %v", q.Get("scope"), len(scopes), ouraScopes)
 		}
 		if slices.Contains(scopes, "email") {
 			t.Errorf("scope asks for email: %q", q.Get("scope"))
@@ -182,7 +182,7 @@ func TestOuraCallback(t *testing.T) {
 				got.Status, got.HasTokens, got.Provider, got.UserID, uid)
 		}
 		if !slices.Equal(sortedCopy(got.Scopes), sortedCopy(ouraScopes)) {
-			t.Errorf("scopes = %v, want the 8 granted %v", got.Scopes, ouraScopes)
+			t.Errorf("scopes = %v, want the 10 granted %v", got.Scopes, ouraScopes)
 		}
 		exp, err := time.Parse(time.RFC3339, got.TokenExpiresAt)
 		lo := before.Add(fixtureExpiresIn*time.Second - 2*time.Second)
@@ -216,7 +216,7 @@ func TestOuraCallback(t *testing.T) {
 			t.Errorf("stored status = %q, want active", dbStatus)
 		}
 		if len(missing) != 0 {
-			t.Errorf("missing_scopes = %v after all 8 were granted, want empty", missing)
+			t.Errorf("missing_scopes = %v after all 10 were granted, want empty", missing)
 		}
 		for _, tok := range []struct {
 			name   string
@@ -316,7 +316,7 @@ func TestOuraCallback(t *testing.T) {
 		}
 	})
 
-	t.Run("7 of 8 scopes granted", func(t *testing.T) {
+	t.Run("9 of 10 scopes granted", func(t *testing.T) {
 		uid := env.newUser(t)
 		state, verifier := env.saveState(t, uid, 10*time.Minute)
 		code := "fixture-code-" + uuid.NewString()
@@ -330,7 +330,7 @@ func TestOuraCallback(t *testing.T) {
 		var got callbackResult
 		_ = json.Unmarshal(body, &got)
 		if !slices.Equal(sortedCopy(got.Scopes), sortedCopy(granted)) {
-			t.Errorf("scopes = %v, want the 7 granted %v", got.Scopes, granted)
+			t.Errorf("scopes = %v, want the 9 granted %v", got.Scopes, granted)
 		}
 		var missing []string
 		if err := env.st.Pool.QueryRow(context.Background(),

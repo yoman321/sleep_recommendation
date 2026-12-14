@@ -13,15 +13,33 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // ErrNotFound is returned when a row does not exist (or belongs to another user).
 var ErrNotFound = errors.New("not found")
 
+// dbtx is what the tables run their SQL on: the pool, or one transaction.
+// Both *pgxpool.Pool and pgx.Tx have these methods. Begin on a transaction
+// opens a savepoint, so pgx.BeginFunc works the same on either.
+type dbtx interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
+	Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+var (
+	_ dbtx = (*pgxpool.Pool)(nil)
+	_ dbtx = pgx.Tx(nil)
+)
+
 // Store holds one Resource per user-owned table, plus users.
 type Store struct {
+	// Pool is always the pool, even in a Store from InTx. Its tables use db.
 	Pool *pgxpool.Pool
+	db   dbtx
 
 	Users           *Users
 	Connections     *Resource[ConnectionInput, Connection]
@@ -38,27 +56,43 @@ type Store struct {
 	TimeSeries  *TimeSeries
 	Tokens      *Tokens
 	SyncState   *SyncState
+	SyncRuns    *SyncRuns
 }
 
 func New(pool *pgxpool.Pool) *Store {
+	return newStore(pool, pool)
+}
+
+func newStore(pool *pgxpool.Pool, db dbtx) *Store {
 	return &Store{
 		Pool:            pool,
-		Users:           &Users{pool: pool},
-		Connections:     newResource[ConnectionInput, Connection](pool, connectionsSpec),
-		SleepSessions:   newResource[SleepSessionInput, SleepSession](pool, sleepSessionsSpec),
-		Workouts:        newResource[WorkoutInput, Workout](pool, workoutsSpec),
-		BusyBlocks:      newResource[BusyBlockInput, BusyBlock](pool, busyBlocksSpec),
-		DailyScores:     newResource[DailyScoreInput, DailyScore](pool, dailyScoresSpec),
-		ManualLogs:      newResource[ManualLogInput, ManualLog](pool, manualLogsSpec),
-		Nights:          newResource[NightInput, Night](pool, nightsSpec),
-		Recommendations: newResource[RecommendationInput, Recommendation](pool, recommendationsSpec),
+		db:              db,
+		Users:           &Users{db: db},
+		Connections:     newResource[ConnectionInput, Connection](db, connectionsSpec),
+		SleepSessions:   newResource[SleepSessionInput, SleepSession](db, sleepSessionsSpec),
+		Workouts:        newResource[WorkoutInput, Workout](db, workoutsSpec),
+		BusyBlocks:      newResource[BusyBlockInput, BusyBlock](db, busyBlocksSpec),
+		DailyScores:     newResource[DailyScoreInput, DailyScore](db, dailyScoresSpec),
+		ManualLogs:      newResource[ManualLogInput, ManualLog](db, manualLogsSpec),
+		Nights:          newResource[NightInput, Night](db, nightsSpec),
+		Recommendations: newResource[RecommendationInput, Recommendation](db, recommendationsSpec),
 
-		RawPayloads: &RawPayloads{pool: pool},
-		OAuthStates: &OAuthStates{pool: pool},
-		TimeSeries:  &TimeSeries{pool: pool},
-		Tokens:      &Tokens{pool: pool},
-		SyncState:   &SyncState{pool: pool},
+		RawPayloads: &RawPayloads{db: db},
+		OAuthStates: &OAuthStates{db: db},
+		TimeSeries:  &TimeSeries{db: db},
+		Tokens:      &Tokens{db: db},
+		SyncState:   &SyncState{db: db},
+		SyncRuns:    &SyncRuns{db: db},
 	}
+}
+
+// InTx runs fn with a Store whose tables all write inside one transaction.
+// fn returning an error, or a panic, rolls it all back; otherwise it commits.
+// Called on a Store that is already in a transaction, it opens a savepoint.
+func (s *Store) InTx(ctx context.Context, fn func(tx *Store) error) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		return fn(newStore(s.Pool, tx))
+	})
 }
 
 // ListFilter narrows a list to a half-open time range [From, To) on the table's
@@ -118,7 +152,7 @@ type tableSpec struct {
 
 // Resource implements CRUD for one user-owned table.
 type Resource[In Input, Out Row] struct {
-	pool      *pgxpool.Pool
+	db        dbtx
 	spec      tableSpec
 	createSQL string
 	listSQL   string
@@ -129,7 +163,7 @@ type Resource[In Input, Out Row] struct {
 	deleteBySourceSQL string
 }
 
-func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[In, Out] {
+func newResource[In Input, Out Row](db dbtx, s tableSpec) *Resource[In, Out] {
 	names := make([]string, len(s.writeCols))
 	params := make([]string, len(s.writeCols))
 	sets := make([]string, len(s.writeCols))
@@ -155,7 +189,7 @@ func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[I
 	}
 
 	return &Resource[In, Out]{
-		pool:      pool,
+		db:        db,
 		spec:      s,
 		createSQL: create,
 		listSQL: fmt.Sprintf(`SELECT %[1]s FROM %[2]s
@@ -179,7 +213,7 @@ func newResource[In Input, Out Row](pool *pgxpool.Pool, s tableSpec) *Resource[I
 func (r *Resource[In, Out]) Create(ctx context.Context, userID string, in In) (Out, bool, error) {
 	args := in.Args()
 	args["user_id"] = userID
-	out, err := queryOne[Out](ctx, r.pool, r.createSQL, args)
+	out, err := queryOne[Out](ctx, r.db, r.createSQL, args)
 	if err != nil {
 		return out, false, err
 	}
@@ -194,13 +228,13 @@ func (r *Resource[In, Out]) List(ctx context.Context, userID string, f ListFilte
 	if limit > MaxLimit {
 		limit = MaxLimit
 	}
-	return queryMany[Out](ctx, r.pool, r.listSQL, pgx.NamedArgs{
+	return queryMany[Out](ctx, r.db, r.listSQL, pgx.NamedArgs{
 		"user_id": userID, "from": f.From, "to": f.To, "limit": limit,
 	})
 }
 
 func (r *Resource[In, Out]) Get(ctx context.Context, userID, id string) (Out, error) {
-	return queryOne[Out](ctx, r.pool, r.getSQL, pgx.NamedArgs{"user_id": userID, "id": id})
+	return queryOne[Out](ctx, r.db, r.getSQL, pgx.NamedArgs{"user_id": userID, "id": id})
 }
 
 // Update replaces every writable column of the row with the given input.
@@ -208,11 +242,11 @@ func (r *Resource[In, Out]) Update(ctx context.Context, userID, id string, in In
 	args := in.Args()
 	args["user_id"] = userID
 	args["id"] = id
-	return queryOne[Out](ctx, r.pool, r.updateSQL, args)
+	return queryOne[Out](ctx, r.db, r.updateSQL, args)
 }
 
 func (r *Resource[In, Out]) Delete(ctx context.Context, userID, id string) error {
-	return execOne(ctx, r.pool, r.deleteSQL, pgx.NamedArgs{"user_id": userID, "id": id})
+	return execOne(ctx, r.db, r.deleteSQL, pgx.NamedArgs{"user_id": userID, "id": id})
 }
 
 // DeleteBySource deletes the row with this natural key, for a provider that
@@ -222,7 +256,7 @@ func (r *Resource[In, Out]) DeleteBySource(ctx context.Context, userID, source, 
 	if r.deleteBySourceSQL == "" {
 		return false, fmt.Errorf("%s is not keyed by source and source_id", r.spec.table)
 	}
-	tag, err := r.pool.Exec(ctx, r.deleteBySourceSQL, pgx.NamedArgs{"user_id": userID, "source": source, "source_id": sourceID})
+	tag, err := r.db.Exec(ctx, r.deleteBySourceSQL, pgx.NamedArgs{"user_id": userID, "source": source, "source_id": sourceID})
 	if err != nil {
 		return false, err
 	}
@@ -231,8 +265,8 @@ func (r *Resource[In, Out]) DeleteBySource(ctx context.Context, userID, source, 
 
 // --- query helpers ---------------------------------------------------------
 
-func queryOne[T any](ctx context.Context, pool *pgxpool.Pool, sql string, args pgx.NamedArgs) (T, error) {
-	rows, err := pool.Query(ctx, sql, args)
+func queryOne[T any](ctx context.Context, db dbtx, sql string, args pgx.NamedArgs) (T, error) {
+	rows, err := db.Query(ctx, sql, args)
 	if err != nil {
 		var zero T
 		return zero, err
@@ -244,8 +278,8 @@ func queryOne[T any](ctx context.Context, pool *pgxpool.Pool, sql string, args p
 	return out, err
 }
 
-func queryMany[T any](ctx context.Context, pool *pgxpool.Pool, sql string, args pgx.NamedArgs) ([]T, error) {
-	rows, err := pool.Query(ctx, sql, args)
+func queryMany[T any](ctx context.Context, db dbtx, sql string, args pgx.NamedArgs) ([]T, error) {
+	rows, err := db.Query(ctx, sql, args)
 	if err != nil {
 		return nil, err
 	}
@@ -259,8 +293,8 @@ func queryMany[T any](ctx context.Context, pool *pgxpool.Pool, sql string, args 
 	return out, nil
 }
 
-func execOne(ctx context.Context, pool *pgxpool.Pool, sql string, args pgx.NamedArgs) error {
-	tag, err := pool.Exec(ctx, sql, args)
+func execOne(ctx context.Context, db dbtx, sql string, args pgx.NamedArgs) error {
+	tag, err := db.Exec(ctx, sql, args)
 	if err != nil {
 		return err
 	}
