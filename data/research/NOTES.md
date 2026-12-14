@@ -64,7 +64,7 @@ The user decided an LLM will read these rows, after pandas filters them. So ever
 
 ## Second batch, 2026-12-14 (F081 to F138, 38 new sources)
 
-Added to fill gaps found in review. Same checks as above: PubMed search, abstract read, metadata pulled from PubMed `esummary` by script (title, first author, year, DOI).
+Added to fill gaps found in review. Same checks as above: PubMed search, abstract read, metadata pulled from PubMed `esummary` by script (title, first author, year, DOI). All 38 new DOIs answered at doi.org with a redirect. Both files load with `pd.read_csv` and every `source_id` joins.
 
 | Topic | factor | New findings |
 | --- | --- | --- |
@@ -86,4 +86,3 @@ Gaps:
 - **Sleep apnea signs list** in the Kapur 2017 full text and the **routine length** in Mindell 2009 were not read: PMC pages served a bot check to the fetch tool, and the browser pane was not allowed on PMC. The STOP-Bang items come from the Chung 2016 abstract instead.
 - **NSF age limits** come from the NSF public page (thensf.org, read 2026-12-14), not the paper (publisher page answered 403). That page merges young adults and adults (18 to 64).
 - **Wearable studies are mostly small, healthy and often funded by or linked to Oura** (Svensson, Altini, Kinnunen, Robbins); caveats say so. Accuracy in people with sleep disorders, darker skin or obesity is not well covered.
-- `pandas` is not installed here, so the files were checked with the standard-library script in README, not with `pd.read_csv`.
