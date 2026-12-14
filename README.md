@@ -14,7 +14,7 @@ BACKLOG.md                work not yet started
 handoff.md                where the work stands, next step
 plans/                    one spec per feature (made by plan sessions)
 docs/gotchas.md           known issues, symptom → fix
-db/migrations/            SQL migrations shared by the gateway and (later) the worker
+db/migrations/            SQL migrations shared by the gateway and the worker (the gateway runs them)
 gateway/                  Go service
   cmd/gateway/            entry point: serve, or `migrate` / `migrate down`
   internal/api/           HTTP routes, JSON errors, request logging
@@ -26,6 +26,7 @@ gateway/                  Go service
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
 scripts/smoke.sh          curl walkthrough of every endpoint
+worker/                   Python worker (plans/oura-nights.md): sleepworker package, tests, requirements.txt
 ```
 
 ## Run it locally
@@ -54,6 +55,8 @@ make run
 
 **With a Homebrew Postgres instead:** create a database (`createdb sleep_planner`), set `DATABASE_URL` in `.env` to point at it (for example `postgres://localhost:5432/sleep_planner?sslmode=disable`), and `TEST_DATABASE_URL` at a second one (`createdb sleep_planner_test`) so tests never share a database with real Oura data, then `make migrate` and `make run`.
 
+**The Python worker** needs Python 3.12 or newer. `make setup` (or `make worker-setup`) makes `worker/.venv` and installs `worker/requirements.txt` from wheels only (`--only-binary=:all:`): psycopg, pandas and pytest, each pinned. The worker never runs migrations; the gateway does.
+
 Then check it:
 
 ```bash
@@ -68,7 +71,7 @@ make smoke
 
 **Oura.** Register an app at `https://developer.ouraring.com/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
 
-`make setup` makes `.env` from `.env.example` if it's missing and downloads Go modules. `make test-unit` runs the unit tests only. `make test-full` also runs the database tests, and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
+`make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules and makes the worker venv. `make test-unit` runs the unit tests only (Go and the worker's pytest). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
 ## API
 

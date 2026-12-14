@@ -144,6 +144,8 @@ func checkUp(t *testing.T, pool *pgxpool.Pool, step string) {
 func TestMigration0003RoundTrip(t *testing.T) {
 	pool := scratchDB(t)
 	ctx := context.Background()
+	// Only 0001 to 0003: with later migrations present, down would undo the newest.
+	migrationsDir := migrationsUpTo(t, "0003")
 
 	if err := db.MigrateUp(ctx, pool, migrationsDir); err != nil {
 		t.Fatalf("first up: %v", err)
