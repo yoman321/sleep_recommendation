@@ -89,7 +89,7 @@ func seedOura(t *testing.T, st *store.Store, userID string) {
 func countRows(t *testing.T, st *store.Store, table, userID string) int {
 	t.Helper()
 	var n int
-	// table comes from cascadeTables, never from input.
+	// table comes from the tests themselves, never from input.
 	if err := st.Pool.QueryRow(context.Background(),
 		"SELECT count(*) FROM "+table+" WHERE user_id = $1", userID).Scan(&n); err != nil {
 		t.Fatalf("count %s: %v", table, err)
@@ -149,5 +149,52 @@ func TestDeleteUserCascadesOuraRows(t *testing.T) {
 		if n := countRows(t, st, table, kept.ID); n != 1 {
 			t.Errorf("after delete: %s has %d rows for the other user, want 1", table, n)
 		}
+	}
+}
+
+// G20 (plans/oura-scheduled-sync.md): deleting a user deletes their sync_runs
+// rows, and nobody else's. The rows go in with plain SQL, in the plan's
+// columns, so this gate does not lean on the SyncRuns API.
+func TestDeleteUserCascadesSyncRuns(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+
+	gone := newUser(t, st, "g20-deleted")
+	kept := newUser(t, st, "g20-kept")
+	t.Cleanup(func() {
+		_ = st.Users.Delete(context.Background(), gone.ID)
+		_ = st.Users.Delete(context.Background(), kept.ID)
+	})
+
+	addRun := func(userID, kind, outcome string, failed []string) {
+		t.Helper()
+		if _, err := st.Pool.Exec(ctx, `
+			INSERT INTO sync_runs (user_id, provider, kind, from_day, to_day, outcome, failed_types, started_at, finished_at)
+			VALUES ($1, 'oura', $2, '2026-06-16', '2026-12-13', $3, $4, '2026-12-13T15:00:00Z', '2026-12-13T15:01:00Z')`,
+			userID, kind, outcome, failed); err != nil {
+			t.Fatalf("insert sync_runs row: %v", err)
+		}
+	}
+	addRun(gone.ID, "import", "failed", []string{"daily_stress"})
+	addRun(gone.ID, "import", "partial", []string{"daily_stress"})
+	addRun(gone.ID, "hourly", "ok", []string{})
+	addRun(kept.ID, "import", "ok", []string{})
+
+	if n := countRows(t, st, "sync_runs", gone.ID); n != 3 {
+		t.Fatalf("before delete: sync_runs has %d rows for the user to delete, want 3", n)
+	}
+	if n := countRows(t, st, "sync_runs", kept.ID); n != 1 {
+		t.Fatalf("before delete: sync_runs has %d rows for the other user, want 1", n)
+	}
+
+	if err := st.Users.Delete(ctx, gone.ID); err != nil {
+		t.Fatalf("Users.Delete: %v", err)
+	}
+
+	if n := countRows(t, st, "sync_runs", gone.ID); n != 0 {
+		t.Errorf("after delete: sync_runs has %d rows for the deleted user, want 0", n)
+	}
+	if n := countRows(t, st, "sync_runs", kept.ID); n != 1 {
+		t.Errorf("after delete: sync_runs has %d rows for the other user, want 1", n)
 	}
 }

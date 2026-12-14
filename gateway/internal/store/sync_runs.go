@@ -1,0 +1,146 @@
+package store
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// SyncRun is one scheduled sync run, as logged in sync_runs. Days are YYYY-MM-DD.
+// FailedTypes holds provider type names only, never values.
+type SyncRun struct {
+	UserID      string
+	Provider    string
+	Kind        string // import, daily, hourly
+	FromDay     string
+	ToDay       string
+	Outcome     string // ok, partial, failed, discarded
+	FailedTypes []string
+	StartedAt   time.Time
+	FinishedAt  time.Time
+}
+
+func (r *SyncRun) normalize() error {
+	if err := required("user_id", r.UserID); err != nil {
+		return err
+	}
+	if err := oneOf("provider", r.Provider, "oura", "whoop", "gcal", "msgraph"); err != nil {
+		return err
+	}
+	if err := oneOf("kind", r.Kind, "import", "daily", "hourly"); err != nil {
+		return err
+	}
+	if err := oneOf("outcome", r.Outcome, "ok", "partial", "failed", "discarded"); err != nil {
+		return err
+	}
+	if err := validDay("from_day", r.FromDay); err != nil {
+		return err
+	}
+	if err := validDay("to_day", r.ToDay); err != nil {
+		return err
+	}
+	if r.FromDay > r.ToDay { // YYYY-MM-DD sorts as text
+		return invalid("from_day", "must not be after to_day")
+	}
+	if r.StartedAt.IsZero() {
+		return invalid("started_at", "is required")
+	}
+	if r.FinishedAt.IsZero() {
+		return invalid("finished_at", "is required")
+	}
+	r.StartedAt, r.FinishedAt = r.StartedAt.UTC(), r.FinishedAt.UTC()
+	if r.FailedTypes == nil {
+		r.FailedTypes = []string{}
+	}
+	return nil
+}
+
+// SyncPerson is what the scheduler needs to pick one person's next run: their
+// zone, their connection's imported_at, and a summary of their sync_runs rows.
+// "Kept" runs are those with outcome ok or partial.
+type SyncPerson struct {
+	UserID      string     `db:"user_id"`
+	TZ          string     `db:"tz"`           // users.timezone
+	ImportedAt  *time.Time `db:"imported_at"`  // connections.imported_at
+	LastStarted *time.Time `db:"last_started"` // newest run, any outcome
+	LastOutcome string     `db:"last_outcome"` // "" when there is no run
+	LastSweep   *time.Time `db:"last_sweep"`   // newest kept import or daily run
+	Anchor      *string    `db:"anchor"`       // to_day of the newest kept run
+	FailStreak  int        `db:"fail_streak"`  // newest runs in a row that are failed
+}
+
+// SyncRuns writes and reads sync_runs. Rows are written once, never updated.
+type SyncRuns struct{ db dbtx }
+
+// syncLockClass keys the per-person sync lock. It differs from rawLockClass,
+// and the two-key form never clashes with the migration runner's one-key lock.
+const syncLockClass = 7_402_217
+
+// LockPerson waits for, then takes, the user's sync lock: a second sync for
+// the same person waits until the first one's transaction ends. Call it first
+// in a Store from InTx; the lock is held until that transaction commits or
+// rolls back. On the pool it would be let go at once.
+func (s *SyncRuns) LockPerson(ctx context.Context, userID string) error {
+	_, err := s.db.Exec(ctx, `SELECT pg_advisory_xact_lock(@class::int, hashtext(@user_id::text))`,
+		pgx.NamedArgs{"class": syncLockClass, "user_id": userID})
+	return err
+}
+
+// Add inserts one run.
+func (s *SyncRuns) Add(ctx context.Context, r SyncRun) error {
+	if err := r.normalize(); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx, `
+		INSERT INTO sync_runs (user_id, provider, kind, from_day, to_day, outcome, failed_types, started_at, finished_at)
+		VALUES (@user_id, @provider, @kind, @from_day::date, @to_day::date, @outcome, @failed_types::text[], @started_at, @finished_at)`,
+		pgx.NamedArgs{
+			"user_id": r.UserID, "provider": r.Provider, "kind": r.Kind,
+			"from_day": r.FromDay, "to_day": r.ToDay, "outcome": r.Outcome, "failed_types": r.FailedTypes,
+			"started_at": r.StartedAt, "finished_at": r.FinishedAt,
+		})
+	return err
+}
+
+// syncPersonSQL lists connections to @provider that are active and hold an
+// access token, each with its SyncPerson summary. Runs are ordered by
+// (started_at, id) so two runs with the same start still have one newest.
+// FailStreak counts the newest rows before the first one that is not failed.
+const syncPersonSQL = `
+	SELECT c.user_id, u.timezone AS tz, c.imported_at,
+		last.started_at AS last_started, coalesce(last.outcome, '') AS last_outcome,
+		(SELECT max(r.started_at) FROM sync_runs r
+		 WHERE r.user_id = c.user_id AND r.provider = c.provider
+		   AND r.kind IN ('import', 'daily') AND r.outcome IN ('ok', 'partial')) AS last_sweep,
+		(SELECT r.to_day::text FROM sync_runs r
+		 WHERE r.user_id = c.user_id AND r.provider = c.provider AND r.outcome IN ('ok', 'partial')
+		 ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS anchor,
+		(SELECT count(*) FROM (
+			SELECT count(*) FILTER (WHERE r.outcome <> 'failed')
+				OVER (ORDER BY r.started_at DESC, r.id DESC) AS not_failed_so_far
+			FROM sync_runs r WHERE r.user_id = c.user_id AND r.provider = c.provider) w
+		 WHERE w.not_failed_so_far = 0) AS fail_streak
+	FROM connections c
+	JOIN users u ON u.id = c.user_id
+	LEFT JOIN LATERAL (
+		SELECT r.started_at, r.outcome FROM sync_runs r
+		WHERE r.user_id = c.user_id AND r.provider = c.provider
+		ORDER BY r.started_at DESC, r.id DESC LIMIT 1) last ON true
+	WHERE c.provider = @provider AND c.status = 'active' AND c.access_token_enc IS NOT NULL`
+
+// Due lists every person whose connection to provider is active and holds an
+// access token, oldest last run first (never run first). Connections that are
+// pending, error or revoked, or have no token, are not listed.
+func (s *SyncRuns) Due(ctx context.Context, provider string) ([]SyncPerson, error) {
+	return queryMany[SyncPerson](ctx, s.db, syncPersonSQL+`
+		ORDER BY last_started ASC NULLS FIRST, c.user_id`,
+		pgx.NamedArgs{"provider": provider})
+}
+
+// State is Due for one person. ErrNotFound when their connection to provider
+// is missing, not active, or has no access token.
+func (s *SyncRuns) State(ctx context.Context, userID, provider string) (SyncPerson, error) {
+	return queryOne[SyncPerson](ctx, s.db, syncPersonSQL+` AND c.user_id = @user_id`,
+		pgx.NamedArgs{"provider": provider, "user_id": userID})
+}

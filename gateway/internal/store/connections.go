@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Connection is a user's link to one provider. Tokens are never part of it:
@@ -80,16 +79,17 @@ var connectionsSpec = tableSpec{
 }
 
 // SyncState reads and writes what a provider sync records on a connection:
-// the scopes found refused, and when it last finished. Kept apart from the
-// public Connection, which shows neither missing_scopes nor tokens.
-type SyncState struct{ pool *pgxpool.Pool }
+// the scopes found refused, when it last finished, and when the scheduler's
+// import was kept. Kept apart from the public Connection, which shows neither
+// missing_scopes nor tokens.
+type SyncState struct{ db dbtx }
 
 // MissingScopes returns the scopes recorded as refused on the user's
 // connection to provider, in the order they were found.
 // ErrNotFound when there is no such connection.
 func (s *SyncState) MissingScopes(ctx context.Context, userID, provider string) ([]string, error) {
 	var out []string
-	err := s.pool.QueryRow(ctx, `SELECT missing_scopes FROM connections WHERE user_id = @user_id AND provider = @provider`,
+	err := s.db.QueryRow(ctx, `SELECT missing_scopes FROM connections WHERE user_id = @user_id AND provider = @provider`,
 		pgx.NamedArgs{"user_id": userID, "provider": provider}).Scan(&out)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -100,7 +100,7 @@ func (s *SyncState) MissingScopes(ctx context.Context, userID, provider string) 
 // AddMissingScopes appends the scopes not yet recorded, keeping their order.
 // ErrNotFound when there is no such connection.
 func (s *SyncState) AddMissingScopes(ctx context.Context, userID, provider string, scopes []string) error {
-	return execOne(ctx, s.pool, `
+	return execOne(ctx, s.db, `
 		UPDATE connections SET missing_scopes = missing_scopes || ARRAY(
 			SELECT sc FROM unnest(@scopes::text[]) WITH ORDINALITY AS u(sc, i)
 			WHERE NOT sc = ANY(missing_scopes)
@@ -109,8 +109,15 @@ func (s *SyncState) AddMissingScopes(ctx context.Context, userID, provider strin
 		pgx.NamedArgs{"user_id": userID, "provider": provider, "scopes": scopes})
 }
 
+// ImportFinished sets imported_at: the scheduler's import was kept.
+// ErrNotFound when there is no such connection.
+func (s *SyncState) ImportFinished(ctx context.Context, userID, provider string, at time.Time) error {
+	return execOne(ctx, s.db, `UPDATE connections SET imported_at = @at WHERE user_id = @user_id AND provider = @provider`,
+		pgx.NamedArgs{"user_id": userID, "provider": provider, "at": at.UTC()})
+}
+
 // MarkSynced sets last_synced_at. ErrNotFound when there is no such connection.
 func (s *SyncState) MarkSynced(ctx context.Context, userID, provider string, at time.Time) error {
-	return execOne(ctx, s.pool, `UPDATE connections SET last_synced_at = @at WHERE user_id = @user_id AND provider = @provider`,
+	return execOne(ctx, s.db, `UPDATE connections SET last_synced_at = @at WHERE user_id = @user_id AND provider = @provider`,
 		pgx.NamedArgs{"user_id": userID, "provider": provider, "at": at.UTC()})
 }

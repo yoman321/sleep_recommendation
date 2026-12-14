@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and a by-hand Oura sync of all 19 Oura data types. Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. It has only run against a fake Oura so far, not real Oura. Not yet: webhooks, a scheduler, the Python worker and the LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. Not yet: webhooks, the Python worker and the LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -20,7 +20,7 @@ gateway/                  Go service
   internal/api/           HTTP routes, JSON errors, request logging
   internal/store/         table specs, models, input validation, generic CRUD
   internal/auth/          token sealing (AES-256-GCM), OAuth state, PKCE and code exchange
-  internal/providers/oura/ Oura client (paging, retries, refresh), the table of 19 data types, the sync
+  internal/providers/oura/ Oura client (paging, retries, refresh), the table of 19 data types, the sync, the hourly scheduler
   internal/normalize/     pure maps from provider documents to store inputs
   internal/db/            Postgres pool (UTC everywhere) and the migration runner
   Dockerfile
@@ -52,7 +52,7 @@ make run
 
 **Everything in Docker:** `make up` builds the gateway image and starts both containers; the gateway applies migrations on start. `make down` stops them, keeping data.
 
-**With a Homebrew Postgres instead:** create a database (`createdb sleep_planner`), set `DATABASE_URL` and `TEST_DATABASE_URL` in `.env` to point at it (for example `postgres://localhost:5432/sleep_planner?sslmode=disable`), then `make migrate` and `make run`.
+**With a Homebrew Postgres instead:** create a database (`createdb sleep_planner`), set `DATABASE_URL` in `.env` to point at it (for example `postgres://localhost:5432/sleep_planner?sslmode=disable`), and `TEST_DATABASE_URL` at a second one (`createdb sleep_planner_test`) so tests never share a database with real Oura data, then `make migrate` and `make run`.
 
 Then check it:
 
@@ -66,9 +66,9 @@ make smoke
 
 **`TOKEN_ENC_KEY`** is the key that seals OAuth tokens before they are stored. Make one with `openssl rand -base64 32` and put it in `.env`. It must be base64 of exactly 32 bytes, or the gateway stops at start with an error naming the var. Leave it empty if you don't need provider connections yet: the gateway still starts.
 
-**Oura.** Register an app at `https://cloud.ouraring.com/oauth/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
+**Oura.** Register an app at `https://developer.ouraring.com/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
 
-`make setup` makes `.env` from `.env.example` if it's missing and downloads Go modules. `make test-unit` runs the unit tests only. `make test-full` also runs the database tests, and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, so pointing them at the dev database is safe. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
+`make setup` makes `.env` from `.env.example` if it's missing and downloads Go modules. `make test-unit` runs the unit tests only. `make test-full` also runs the database tests, and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
 ## API
 
@@ -129,6 +129,39 @@ ORDER BY ts;
 ```
 
 `provider_documents` is a view over `raw_payloads`: one row per document, its newest version. `day` comes from the document's `day`, or `start_day` (`enhanced_tag`, `rest_mode_period`); it is null for `personal_info` and `ring_configuration`. `raw_payloads` itself keeps every version. `time_series` has one row per `(source, metric, ts)`, in UTC. Sleep, workouts and daily scores are also in `sleep_sessions`, `workouts` and `daily_scores`, and readable through the API.
+
+### Oura sync runs by itself
+
+While the gateway runs, a loop inside it syncs every connected Oura account. Nothing else needs to run. It looks once a minute for who is due, and runs them one at a time:
+
+- A person's **first** run after they connect is an **import**: the last 180 days.
+- After that, a run every **hour** fetches the **last 3 days**. Once a day the run fetches the **last 14 days** instead, to catch late changes. If runs were missed (the laptop slept), a run also reaches back to the last run that was kept.
+- **Any failure undoes the whole run** (an Oura error, a dropped network, a database error, lost access, the 10-minute run limit): nothing it wrote stays, and the next hour tries the same range again. The 3rd failed try in a row keeps the types that worked and drops only the failed ones. The by-hand sync route follows the same undo rule, without the 3rd-try rule.
+- Lost access (`status` `error` or `revoked`) stops the runs until the person connects again. Every connect starts a fresh import.
+- A run cut by stopping the gateway leaves nothing, and runs again at the next start.
+
+It starts only when Oura is set up (`OURA_CLIENT_ID`, `OURA_CLIENT_SECRET`, `TOKEN_ENC_KEY`). **`OURA_SCHEDULER=off`** turns it off; anything else, or unset, leaves it on. Each run logs one line: `kind`, `outcome`, `duration_ms`, and the failed type names. No user id or health value.
+
+Every scheduled run is one row in `sync_runs`: `kind` (`import`, `daily`, `hourly`), `from_day`..`to_day`, `outcome` (`ok`, `partial` = kept minus the failed types, `failed` = undone, `discarded` = undone because access was lost) and `failed_types`. `connections.imported_at` is set when an import is kept. Read them with `psql`:
+
+```sql
+-- The newest runs.
+SELECT kind, from_day, to_day, outcome, failed_types, started_at, finished_at - started_at AS took
+FROM sync_runs
+WHERE user_id = '<user id>' AND provider = 'oura'
+ORDER BY started_at DESC
+LIMIT 30;
+
+-- Runs per day, by kind and outcome.
+SELECT started_at::date AS day, kind, outcome, count(*)
+FROM sync_runs
+WHERE user_id = '<user id>' AND provider = 'oura'
+GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 3;
+
+-- Has the import been kept?
+SELECT status, imported_at, last_synced_at FROM connections
+WHERE user_id = '<user id>' AND provider = 'oura';
+```
 
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.
 

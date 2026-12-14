@@ -22,7 +22,7 @@ import (
 
 // ouraRequestedScopes is every Oura scope except email: an email address says
 // nothing about sleep, and it identifies the person.
-var ouraRequestedScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health"}
+var ouraRequestedScopes = []string{"personal", "daily", "heartrate", "workout", "tag", "session", "spo2", "heart_health", "ring_configuration", "stress"}
 
 // ouraStateLife is how long a connect link works.
 const ouraStateLife = 10 * time.Minute
@@ -103,16 +103,38 @@ func (s *Server) mountOura() {
 // without the key the callback could not store tokens, so authorize would
 // send the person to Oura for nothing.
 func (s *Server) ouraConfigured(w http.ResponseWriter) bool {
-	o := s.cfg.Oura
-	if s.cfg.Sealer == nil || o.ClientID == "" || o.ClientSecret == "" {
+	if !s.cfg.OuraConfigured() {
 		writeError(w, http.StatusServiceUnavailable, "not_configured", "Oura is not set up on this server")
 		return false
 	}
 	return true
 }
 
+// OuraConfigured reports whether Oura can run on this server: the client
+// credentials and the token key are all set. Without them the Oura routes
+// answer 503, and cmd/gateway does not start the scheduler.
+func (c Config) OuraConfigured() bool {
+	return c.Sealer != nil && c.Oura.ClientID != "" && c.Oura.ClientSecret != ""
+}
+
+// NewOuraClient builds the Oura sync client from cfg. The sync route and the
+// scheduler in cmd/gateway share it, so both call Oura the same way. st must
+// be the pool's store, never one from InTx.
+func NewOuraClient(st *store.Store, cfg Config) *oura.Client {
+	return oura.NewClient(oura.Config{
+		APIURL:     cfg.Oura.APIURL,
+		OAuth:      ouraOAuth(cfg.Oura),
+		Sealer:     cfg.Sealer,
+		Store:      st,
+		UseSandbox: cfg.Oura.UseSandbox,
+	})
+}
+
 func (s *Server) ouraClient() *auth.Client {
-	o := s.cfg.Oura
+	return ouraOAuth(s.cfg.Oura)
+}
+
+func ouraOAuth(o OuraConfig) *auth.Client {
 	return &auth.Client{
 		ClientID:     o.ClientID,
 		ClientSecret: o.ClientSecret,
@@ -213,11 +235,13 @@ func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Refused scopes: asked for, but not in the granted list. If Oura lists no
-	// scopes, nothing is known to be missing, and nothing is guessed.
+	// scopes, nothing is known to be missing, and nothing is guessed. Oura
+	// names granted scopes "extapi:personal" (seen in phase 6, 2026-12-13), so
+	// that prefix is ignored here; plain names still match.
 	var missing []string
 	if tok.Scopes != nil {
 		for _, sc := range ouraRequestedScopes {
-			if !slices.Contains(tok.Scopes, sc) {
+			if !slices.ContainsFunc(tok.Scopes, func(g string) bool { return strings.TrimPrefix(g, "extapi:") == sc }) {
 				missing = append(missing, sc)
 			}
 		}
@@ -243,9 +267,6 @@ func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, conn)
 }
-
-// ouraSyncDays is the default range: to = today in the user's zone, from = to minus this.
-const ouraSyncDays = 180
 
 // ouraNotice tells the person some Oura data is not shared, and how to fix it.
 type ouraNotice struct {
@@ -285,14 +306,7 @@ func (s *Server) ouraSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client := oura.NewClient(oura.Config{
-		APIURL:     s.cfg.Oura.APIURL,
-		OAuth:      s.ouraClient(),
-		Sealer:     s.cfg.Sealer,
-		Store:      s.store,
-		UseSandbox: s.cfg.Oura.UseSandbox,
-	})
-	report, err := client.Sync(r.Context(), userID, from, to, types)
+	report, err := NewOuraClient(s.store, s.cfg).Sync(r.Context(), userID, from, to, types)
 	switch {
 	case errors.Is(err, oura.ErrReconnectNeeded):
 		writeOuraPermissionError(w, userID, ouraReconnectNeeded)
@@ -334,13 +348,13 @@ func (s *Server) ouraSync(w http.ResponseWriter, r *http.Request) {
 // list of Oura type names; absent means every type. Errors are
 // *store.ValidationError naming the parameter.
 func parseOuraSyncQuery(q url.Values, userTZ string, now time.Time) (from, to string, types []string, err error) {
-	toDay := now.In(zoneOf(userTZ))
+	toDay := oura.Today(userTZ, now)
 	if v := q.Get("to"); v != "" {
 		if toDay, err = time.Parse(time.DateOnly, v); err != nil {
 			return "", "", nil, &store.ValidationError{Field: "to", Message: "must be a date in YYYY-MM-DD form"}
 		}
 	}
-	fromDay := toDay.AddDate(0, 0, -ouraSyncDays)
+	fromDay := toDay.AddDate(0, 0, -oura.ImportDays)
 	if v := q.Get("from"); v != "" {
 		if fromDay, err = time.Parse(time.DateOnly, v); err != nil {
 			return "", "", nil, &store.ValidationError{Field: "from", Message: "must be a date in YYYY-MM-DD form"}
@@ -375,17 +389,4 @@ func ouraTypeNames() string {
 		names[i] = t.Name
 	}
 	return strings.Join(names, ", ")
-}
-
-// zoneOf turns a user's timezone (an IANA name, or an offset such as -05:00)
-// into a location. Anything else gives UTC; users.timezone is checked on write.
-func zoneOf(tz string) *time.Location {
-	if loc, err := time.LoadLocation(tz); err == nil && tz != "Local" {
-		return loc
-	}
-	if t, err := time.Parse("-07:00", tz); err == nil {
-		_, off := t.Zone()
-		return time.FixedZone(tz, off)
-	}
-	return time.UTC
 }

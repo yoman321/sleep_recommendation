@@ -315,7 +315,7 @@ func (e *syncEnv) newUser(t *testing.T) string {
 	return u.ID
 }
 
-// connect stores an active Oura connection with all 8 scopes and the given
+// connect stores an active Oura connection with all 10 scopes and the given
 // expiry, as a finished connect would, and gives its tokens to the fake.
 func (e *syncEnv) connect(t *testing.T, userID string, expiresAt time.Time) {
 	t.Helper()

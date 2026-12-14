@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Sample is one time-series point with no provider id (heart rate, ring battery).
@@ -35,7 +34,7 @@ func (s *Sample) normalize(i int) error {
 }
 
 // TimeSeries writes samples.
-type TimeSeries struct{ pool *pgxpool.Pool }
+type TimeSeries struct{ db dbtx }
 
 type sampleKey struct {
 	source, metric string
@@ -74,7 +73,7 @@ func (t *TimeSeries) Upsert(ctx context.Context, userID string, samples []Sample
 		return 0, 0, nil
 	}
 
-	rows, err := t.pool.Query(ctx, `
+	rows, err := t.db.Query(ctx, `
 		INSERT INTO time_series (user_id, source, metric, ts, value, attrs)
 		SELECT @user_id::uuid, s.source, s.metric, s.ts, s.value, s.attrs::jsonb
 		FROM unnest(@sources::text[], @metrics::text[], @tss::timestamptz[], @vals::float8[], @attrs::text[])

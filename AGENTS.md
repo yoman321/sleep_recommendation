@@ -77,7 +77,7 @@ Handing off with a failure: name it, paste the output.
 
 **Without asking:** read files, read-only diagnostics, any command above, start or restart the dev server.
 
-**Ask first:** writes outside the repo, spending money, publishing, deploying, production data.
+**Ask first:** writes outside the repo, spending money, publishing (except pushing a feature branch and opening a pull request), deploying, production data.
 
 ## Scope
 
@@ -185,7 +185,8 @@ func (in *ConnectionInput) Normalize() error {
 
 ## Boundaries
 
-- Never commit, push, tag, merge, or open a pull request.
+- You may commit, push a feature branch, and open a pull request. Never push to `main`, merge, tag, or force-push.
+- Before opening a pull request: `make test-full`, `make vet`, `make lint`, `make build` all pass, and `handoff.md` is current.
 - Never modify CI config, deploy manifests, or release tooling. Here that means `deploy/compose.yaml` and `gateway/Dockerfile`.
 - Never add, upgrade, or remove a dependency without approval.
 - Never rewrite git history.

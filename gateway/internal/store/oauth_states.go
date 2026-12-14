@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // OAuthState is one pending OAuth connect: the state value and its PKCE verifier.
@@ -39,14 +38,14 @@ func (st *OAuthState) normalize() error {
 }
 
 // OAuthStates saves and takes OAuth states. A state is single use: Take deletes it.
-type OAuthStates struct{ pool *pgxpool.Pool }
+type OAuthStates struct{ db dbtx }
 
 // Save stores a new state and deletes expired ones, so abandoned connects don't pile up.
 func (s *OAuthStates) Save(ctx context.Context, st OAuthState) error {
 	if err := st.normalize(); err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM oauth_states WHERE expires_at <= now()`); err != nil {
 			return err
 		}
@@ -68,7 +67,7 @@ func (s *OAuthStates) Take(ctx context.Context, provider, state string) (OAuthSt
 	var st OAuthState
 	var live bool
 	// Expiry is judged by the database clock, the same one Save uses to clean up.
-	err := s.pool.QueryRow(ctx, `
+	err := s.db.QueryRow(ctx, `
 		DELETE FROM oauth_states WHERE state = @state AND provider = @provider
 		RETURNING state, user_id, provider, code_verifier, expires_at, expires_at > now()`,
 		pgx.NamedArgs{"state": state, "provider": provider},

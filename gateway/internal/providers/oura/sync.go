@@ -50,14 +50,63 @@ type TypeReport struct {
 // changed, then to its typed table if it has one. Samples go to time_series
 // only, fetched in windows of at most 7 days.
 //
-// A type refused for a missing scope is skipped_scope, and its scopes (or its
-// own name, when Oura names none) are added to connections.missing_scopes.
-// Any other refusal or error marks that type failed. Either way the sync moves
-// on. last_synced_at is set when at least one type is ok.
+// All data is written in one transaction (plans/oura-scheduled-sync.md, "The
+// sync writes in one transaction"). If any type fails, the whole run is
+// undone: nothing it wrote stays, and the report's inserted, updated, deleted
+// and raw_appended are 0 for every type.
 //
-// ErrReconnectNeeded and ErrNotConnected stop the whole sync and are returned
-// with no report; last_synced_at is then left alone.
+// A type refused for a missing scope is skipped_scope, and its scopes (or its
+// own name, when Oura names none) are added to connections.missing_scopes at
+// once; that is not a failure and is not undone. Any other refusal or error
+// marks that type failed. Either way the sync moves on to the next type, so
+// the report is complete. last_synced_at is set when the run is kept and at
+// least one type is ok.
+//
+// ErrReconnectNeeded and ErrNotConnected stop the whole sync, undo it, and
+// are returned with no report; last_synced_at is then left alone.
 func (c *Client) Sync(ctx context.Context, userID, from, to string, names []string) (map[string]TypeReport, error) {
+	return c.SyncWith(ctx, userID, from, to, names, SyncOptions{})
+}
+
+// SyncOptions changes how SyncWith ends a run. The zero value is the hand
+// route's: any failed type undoes the whole run.
+type SyncOptions struct {
+	// KeepPartial keeps the types that finished when some type failed
+	// (plans/oura-scheduled-sync.md, D7): the run commits without the failed
+	// types' rows, which are undone either way.
+	KeepPartial bool
+	// AfterLock runs inside the run's transaction right after the per-person
+	// lock, before any fetch. false stops the run with ErrSyncStopped; an
+	// error stops it with that error. Nothing is written either way.
+	AfterLock func(ctx context.Context, tx *store.Store) (proceed bool, err error)
+	// BeforeCommit runs inside the run's transaction just before it commits,
+	// and only on a run that is kept, so what it writes lands with the data.
+	// report is final and must not be changed. An error undoes the run and
+	// is returned.
+	BeforeCommit func(ctx context.Context, tx *store.Store, report map[string]TypeReport) error
+}
+
+// ErrSyncStopped is returned by SyncWith when SyncOptions.AfterLock said not
+// to go on. Nothing was fetched or written.
+var ErrSyncStopped = errors.New("oura sync stopped after the lock")
+
+// errUndo rolls back a savepoint or a run on purpose. It never leaves this package.
+var errUndo = errors.New("oura sync: undo")
+
+// SyncWith is Sync with options. Start runs first, on the pool, so a refresh
+// commits on its own: refresh tokens are single-use, and a rolled-back one
+// would lock the person out. Then one transaction takes the person's sync
+// lock, so two syncs for one person never write at the same time, and runs
+// each type in its own savepoint, rolled back when the type ends failed.
+//
+// Token and status writes, missing_scopes and last_synced_at go to the
+// connections row through the pool, never the run's transaction: a refresh
+// later in the run locks that row from another connection, and would wait
+// on its own run for ever.
+//
+// If Start fails with a plain error, there is no transaction and no hook
+// runs: every type is reported failed, with nothing written.
+func (c *Client) SyncWith(ctx context.Context, userID, from, to string, names []string, opts SyncOptions) (map[string]TypeReport, error) {
 	var types []DataType
 	for _, t := range DataTypes {
 		if len(names) == 0 || slices.Contains(names, t.Name) {
@@ -79,28 +128,93 @@ func (c *Client) Sync(ctx context.Context, userID, from, to string, names []stri
 		return report, nil
 	}
 
-	anyOK := false
-	for _, t := range types {
-		r, err := c.syncType(ctx, sess, userID, t, from, to)
-		if err != nil {
-			return nil, err
+	err = c.cfg.Store.InTx(ctx, func(tx *store.Store) error {
+		if err := tx.SyncRuns.LockPerson(ctx, userID); err != nil {
+			return fmt.Errorf("take the oura sync lock: %w", err)
 		}
-		report[t.Name] = r
-		anyOK = anyOK || r.Status == StatusOK
+		if opts.AfterLock != nil {
+			proceed, err := opts.AfterLock(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !proceed {
+				return ErrSyncStopped
+			}
+		}
+		anyFailed := false
+		for _, t := range types {
+			r, err := c.syncTypeSaved(ctx, tx, sess, userID, t, from, to)
+			if err != nil {
+				return err
+			}
+			report[t.Name] = r
+			anyFailed = anyFailed || r.Status == StatusFailed
+		}
+		if anyFailed && !opts.KeepPartial {
+			return errUndo
+		}
+		if opts.BeforeCommit != nil {
+			return opts.BeforeCommit(ctx, tx, report)
+		}
+		return nil
+	})
+	if errors.Is(err, errUndo) {
+		for name, r := range report {
+			report[name] = r.undone()
+		}
+		return report, nil
 	}
-	if anyOK {
-		if err := c.cfg.Store.SyncState.MarkSynced(ctx, userID, "oura", c.cfg.Now()); err != nil {
-			return nil, fmt.Errorf("set last_synced_at: %w", err)
+	if err != nil {
+		return nil, err
+	}
+
+	for _, r := range report {
+		if r.Status == StatusOK {
+			if err := c.cfg.Store.SyncState.MarkSynced(ctx, userID, "oura", c.cfg.Now()); err != nil {
+				return nil, fmt.Errorf("set last_synced_at: %w", err)
+			}
+			break
 		}
 	}
 	return report, nil
 }
 
-// syncType fetches and writes one type. It returns an error only for
-// ErrReconnectNeeded or ErrNotConnected; every other problem is in the report.
-func (c *Client) syncType(ctx context.Context, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
+// undone is r after its writes were rolled back: nothing it counted was kept.
+func (r TypeReport) undone() TypeReport {
+	r.Inserted, r.Updated, r.Deleted, r.RawAppended = 0, 0, 0, 0
+	return r
+}
+
+// syncTypeSaved runs one type inside its own savepoint of the run's
+// transaction tx. A type that ends failed is rolled back to the savepoint, so
+// its half-written rows go and the transaction can go on: after a store
+// error, Postgres refuses every statement until then. It returns an error for
+// ErrReconnectNeeded, ErrNotConnected, or a savepoint that could not be made
+// or let go; the run is then undone.
+func (c *Client) syncTypeSaved(ctx context.Context, tx *store.Store, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
+	var r TypeReport
+	err := tx.InTx(ctx, func(sp *store.Store) error {
+		var err error
+		if r, err = c.syncType(ctx, sp, s, userID, t, from, to); err != nil {
+			return err
+		}
+		if r.Status == StatusFailed {
+			return errUndo
+		}
+		return nil
+	})
+	if errors.Is(err, errUndo) {
+		return r.undone(), nil
+	}
+	return r, err
+}
+
+// syncType fetches one type and writes it through data, the store of the
+// type's savepoint. It returns an error only for ErrReconnectNeeded or
+// ErrNotConnected; every other problem is in the report.
+func (c *Client) syncType(ctx context.Context, data *store.Store, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
 	if t.Shape == ShapeSamples {
-		return c.syncSamples(ctx, s, userID, t, from, to)
+		return c.syncSamples(ctx, data, s, userID, t, from, to)
 	}
 	var docs []json.RawMessage
 	var err error
@@ -124,7 +238,7 @@ func (c *Client) syncType(ctx context.Context, s *Session, userID string, t Data
 
 	r := TypeReport{Status: StatusOK, Fetched: len(docs)}
 	for _, doc := range docs {
-		if err := c.writeDoc(ctx, userID, t, doc, &r); err != nil {
+		if err := c.writeDoc(ctx, data, userID, t, doc, &r); err != nil {
 			slog.Warn("oura sync: write failed", "type", t.Name, storeErrAttr(err))
 			r.Status = StatusFailed
 			return r, nil
@@ -134,8 +248,9 @@ func (c *Client) syncType(ctx context.Context, s *Session, userID string, t Data
 }
 
 // refused turns a fetch error into the type's status: skipped_scope for a
-// missing scope (recorded in connections.missing_scopes), failed for anything
-// else. ErrReconnectNeeded and ErrNotConnected are returned, to stop the sync.
+// missing scope (recorded in connections.missing_scopes, on the pool, so it
+// stays when the run is undone), failed for anything else.
+// ErrReconnectNeeded and ErrNotConnected are returned, to stop the sync.
 func (c *Client) refused(ctx context.Context, userID string, t DataType, err error) (string, error) {
 	var se *ScopeError
 	switch {
@@ -193,7 +308,7 @@ func sampleWindows(from, to string) ([][2]time.Time, error) {
 // raw_payloads. A window that fails marks the type failed, and the next
 // window is still fetched, so one bad window loses only itself. A missing
 // scope stops the type at once; a database error stops it too.
-func (c *Client) syncSamples(ctx context.Context, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
+func (c *Client) syncSamples(ctx context.Context, data *store.Store, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
 	ws, err := sampleWindows(from, to)
 	if err != nil {
 		slog.Warn("oura sync: bad range", "type", t.Name) // the route checks the dates, so this is a bug
@@ -231,7 +346,7 @@ func (c *Client) syncSamples(ctx context.Context, s *Session, userID string, t D
 			}
 			samples = append(samples, sample)
 		}
-		ins, upd, err := c.cfg.Store.TimeSeries.Upsert(ctx, userID, samples)
+		ins, upd, err := data.TimeSeries.Upsert(ctx, userID, samples)
 		if err != nil {
 			slog.Warn("oura sync: write failed", "type", t.Name, storeErrAttr(err))
 			r.Status = StatusFailed
@@ -243,14 +358,14 @@ func (c *Client) syncSamples(ctx context.Context, s *Session, userID string, t D
 	return r, nil
 }
 
-// writeDoc writes one document: raw first, then typed. A document that fails
-// the checks is counted as rejected and is not an error.
-func (c *Client) writeDoc(ctx context.Context, userID string, t DataType, doc json.RawMessage, r *TypeReport) error {
+// writeDoc writes one document through data: raw first, then typed. A
+// document that fails the checks is counted as rejected and is not an error.
+func (c *Client) writeDoc(ctx context.Context, data *store.Store, userID string, t DataType, doc json.RawMessage, r *TypeReport) error {
 	var head struct {
 		ID *string `json:"id"`
 	}
 	_ = json.Unmarshal(doc, &head) // a document that is not an object is rejected by Append
-	added, err := c.cfg.Store.RawPayloads.Append(ctx, userID, store.RawPayloadInput{
+	added, err := data.RawPayloads.Append(ctx, userID, store.RawPayloadInput{
 		Provider: "oura", ResourceType: t.Name, ExternalID: head.ID, Body: doc,
 	})
 	if rejected(t.Name, err) {
@@ -267,7 +382,7 @@ func (c *Client) writeDoc(ctx context.Context, userID string, t DataType, doc js
 		return nil
 	}
 
-	res, err := t.typed(ctx, c.cfg.Store, userID, doc)
+	res, err := t.typed(ctx, data, userID, doc)
 	if rejected(t.Name, err) {
 		r.Rejected++
 		return nil

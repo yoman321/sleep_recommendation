@@ -419,7 +419,7 @@ func TestOuraSyncNotConnected(t *testing.T) {
 				t.Errorf("%d data requests, want 0", n)
 			}
 
-			// Opening action_url leads to Oura; connecting with all 8 ends the error.
+			// Opening action_url leads to Oura; connecting with all 10 ends the error.
 			env.reconnect(t, e.ActionURL, ouraScopes)
 			checkCleanSync(t, env, uid, "sleep")
 		})
@@ -477,7 +477,7 @@ func TestOuraSyncReconnectNeeded(t *testing.T) {
 }
 
 // G13: some data not shared. A 200 with a notice, which a reconnect granting
-// all 8 scopes clears.
+// all 10 scopes clears.
 func TestOuraSyncNotice(t *testing.T) {
 	env := newSyncEnv(t)
 	env.fake.setDocs("sleep")
@@ -508,10 +508,10 @@ func TestOuraSyncNotice(t *testing.T) {
 		return actionURL
 	}
 
-	t.Run("token response grants 7 of 8", func(t *testing.T) {
+	t.Run("token response grants 9 of 10", func(t *testing.T) {
 		uid := env.newUser(t)
-		seven := slices.DeleteFunc(slices.Clone(ouraScopes), func(s string) bool { return s == "heart_health" })
-		env.reconnect(t, ouraAuthorizePath(uid), seven)
+		nine := slices.DeleteFunc(slices.Clone(ouraScopes), func(s string) bool { return s == "heart_health" })
+		env.reconnect(t, ouraAuthorizePath(uid), nine)
 
 		status, body := env.sync(t, uid, syncQuery("sleep"))
 		if status != http.StatusOK {

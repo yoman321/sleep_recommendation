@@ -24,6 +24,7 @@ import (
 	"sleepplanner/gateway/internal/api"
 	"sleepplanner/gateway/internal/auth"
 	"sleepplanner/gateway/internal/db"
+	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
 )
 
@@ -38,6 +39,9 @@ type config struct {
 	// oura is empty of credentials when OURA_CLIENT_ID or OURA_CLIENT_SECRET is
 	// unset; the Oura routes then answer 503 not_configured.
 	oura api.OuraConfig
+	// ouraScheduler is false when OURA_SCHEDULER=off. Even when true, the
+	// scheduler starts only if Oura is configured.
+	ouraScheduler bool
 }
 
 func loadConfig() (config, error) {
@@ -46,6 +50,7 @@ func loadConfig() (config, error) {
 		httpAddr:       envOr("HTTP_ADDR", ":8080"),
 		migrationsDir:  envOr("MIGRATIONS_DIR", "../db/migrations"),
 		migrateOnStart: strings.EqualFold(os.Getenv("MIGRATE_ON_START"), "true"),
+		ouraScheduler:  !strings.EqualFold(strings.TrimSpace(os.Getenv("OURA_SCHEDULER")), "off"),
 	}
 	if c.databaseURL == "" {
 		return c, errors.New("DATABASE_URL is not set (copy .env.example to .env, or export it)")
@@ -132,17 +137,34 @@ func run() error {
 		}
 	}
 
+	st := store.New(pool)
+	apiCfg := api.Config{Sealer: cfg.sealer, Oura: cfg.oura}
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,
-		Handler:           api.NewServerWithConfig(store.New(pool), api.Config{Sealer: cfg.sealer, Oura: cfg.oura}),
+		Handler:           api.NewServerWithConfig(st, apiCfg),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 
-	if cfg.sealer == nil || cfg.oura.ClientID == "" || cfg.oura.ClientSecret == "" {
-		slog.Info("oura not configured; the oura routes answer 503 (needs OURA_CLIENT_ID, OURA_CLIENT_SECRET, TOKEN_ENC_KEY)")
+	// The scheduler stops with ctx; schedDone closes once it has.
+	schedDone := make(chan struct{})
+	switch {
+	case !apiCfg.OuraConfigured():
+		close(schedDone)
+		slog.Info("oura not configured; the oura routes answer 503 and the scheduler is off (needs OURA_CLIENT_ID, OURA_CLIENT_SECRET, TOKEN_ENC_KEY)")
+	case !cfg.ouraScheduler:
+		close(schedDone)
+		slog.Info("oura scheduler off (OURA_SCHEDULER=off)")
+	default:
+		sched := &oura.Scheduler{Store: st, Client: api.NewOuraClient(st, apiCfg)}
+		go func() {
+			defer close(schedDone)
+			slog.Info("oura scheduler started")
+			sched.Run(ctx)
+			slog.Info("oura scheduler stopped")
+		}()
 	}
 
 	errCh := make(chan error, 1)
@@ -151,18 +173,21 @@ func run() error {
 		errCh <- srv.ListenAndServe()
 	}()
 
+	var runErr error
 	select {
 	case err := <-errCh:
 		if !errors.Is(err, http.ErrServerClosed) {
-			return err
+			runErr = err
 		}
 	case <-ctx.Done():
 		slog.Info("shutting down")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
-			return err
-		}
+		runErr = srv.Shutdown(shutdownCtx)
 	}
-	return nil
+	// A run in progress is cut: it rolls back and leaves no sync_runs row,
+	// so the person is still due at the next start.
+	stop()
+	<-schedDone
+	return runErr
 }
