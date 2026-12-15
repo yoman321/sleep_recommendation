@@ -116,8 +116,9 @@ def test_l3b_request_on_real_sdk(monkeypatch):
     check_request(json.loads(raw))
     assert "anthropic-beta" not in req.headers
     assert lf.KEY not in raw
-    assert req.headers.get("x-api-key") == lf.KEY
-    others = [name for name, value in req.headers.items() if name.lower() != "x-api-key" and lf.KEY in value]
+    assert req.headers.get("authorization") == f"Bearer {lf.KEY}"  # L9
+    assert "x-api-key" not in req.headers
+    others = [name for name, value in req.headers.items() if name.lower() != "authorization" and lf.KEY in value]
     assert others == [], others
 
 
