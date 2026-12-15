@@ -12,7 +12,7 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 ## How agents work now (user, 2026-12-15)
 
 - `AGENTS.md`: one session goes plan → grade → gates → build → review → pull request. Stop only for its "Stop and ask" list.
-- `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Sonnet and does gates, build, fixes and the PR.
+- `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Opus (user, 2026-12-15: "main session to coordinate is fine on opus"; set by `"model": "opus"` in the user's own `~/.claude/settings.json`) and does gates, build, fixes and the PR.
 - `.claude/settings.json` denies: push to `main`, force-push, any command with `PLANNER=claude`, reading or editing `.env`, editing `deploy/`, `gateway/Dockerfile`, `AGENTS.md`.
 - It turns on the Bash sandbox: writes only in the repo and the Go caches; `api.anthropic.com` blocked for agent commands (the user's own worker tab is not affected). Other sites are not blocked yet (needs `strictAllowlist` in the user's own settings).
 - Sandbox limits (`make test-full`, git checkouts that touch `AGENTS.md`, `gh`): see `docs/gotchas.md`. `test-unit`, `vet`, `lint`, `build` pass in it.
