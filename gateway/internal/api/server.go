@@ -44,7 +44,7 @@ type Server struct {
 	store *store.Store
 	cfg   Config
 	mux   *http.ServeMux
-	// hashSlots: stub for the email-auth gates.
+	// hashSlots caps the password hashes running at once (email_auth.go).
 	hashSlots chan struct{}
 }
 
@@ -56,7 +56,8 @@ type Config struct {
 	// CORSOrigins are the exact origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	CORSOrigins []string
-	// Mail: stub for the email-auth gates.
+	// Mail sends the sign-in codes (SMTP_*). Nil: sign-up and forgot answer
+	// 503 not_configured; login, verify and reset still work.
 	Mail mail.Sender
 }
 
@@ -82,9 +83,10 @@ func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
 	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
 }
 
-// newServer: stub for the email-auth gates (the old body of NewServerWithConfig).
+// newServer builds the server with its routes; tests in this package reach
+// its hash slots through it.
 func newServer(s *store.Store, cfg Config) *Server {
-	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux()}
+	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux(), hashSlots: make(chan struct{}, hashSlotCount)}
 	srv.routes()
 	return srv
 }
@@ -103,6 +105,7 @@ func (s *Server) routes() {
 	mount(s.handle, "recommendations", s.store.Recommendations)
 	s.mountOura()
 	s.mountReads()
+	s.mountEmailAuth()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

@@ -3,7 +3,7 @@
 //	gateway            serve the HTTP API
 //	gateway migrate    apply pending migrations, then exit
 //	gateway migrate down   roll back the latest migration, then exit
-//	gateway user ...   make or list users (internal/cli)
+//	gateway user ...   make or list users, or set a login email (internal/cli)
 //	gateway token ...  make, list or revoke API tokens (internal/cli)
 //
 // Configuration comes from environment variables (see .env.example at the repo root).
@@ -223,6 +223,16 @@ func run() error {
 
 	st := store.New(pool)
 	apiCfg := apiConfig(cfg)
+	// Only here, not in loadConfig: the CLI sends no mail (plans/email-auth.md).
+	smtp, err := loadMail()
+	if err != nil {
+		return err
+	}
+	if smtp != nil {
+		apiCfg.Mail = smtp // a nil *mail.SMTP would make a non-nil Sender
+	} else {
+		slog.Info("email not configured; sign-up and forgot-password answer 503 (needs SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM)")
+	}
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,
 		Handler:           api.NewServerWithConfig(st, apiCfg),
