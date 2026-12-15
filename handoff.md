@@ -9,7 +9,7 @@ _Last updated: 2026-12-15 (fe-ready). The full old file is `git show 889565f:han
 - Gates G1 to G7 and G5b seen failing before the code (commit `107ed03`): e.g. `loadCORSOrigins("*") = [], <nil>; want an error`, `/v1/me ... status 404, want 200`, `authorize: status 302, want 200`, `POST status active: status 201, want 400`.
 - Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0. Sandbox note: `make` prints `stat: .env: Operation not permitted`; harmless (`docs/gotchas.md`).
 - Old tests that asserted the 302 or set `active` by hand were moved to the new spec in the gates commit (listed in the plan, Design 2 and 5).
-- Next: build review (`plans/fe-ready.impl-review.md`), fixes, then the PR.
+- Build review (`plans/fe-ready.impl-review.md`): 0 high, 0 medium, 3 low. Applied 1 (a Style line in `docs/project.md`), logged 1 (`CORS_ORIGINS` port range, `BACKLOG.md`), no change 1. Next: the user reviews the PR.
 
 ## Where things stand
 

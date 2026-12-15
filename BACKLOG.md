@@ -28,6 +28,7 @@ Work not yet started. Roughly in build-plan order.
 - TLS, CORS and a public URL for the gateway. Token auth exists (`plans/api-auth.md`); the gateway stays on 127.0.0.1 until TLS.
 - Rate limits on failed tokens (401s). Needed once the gateway is reachable beyond localhost.
 - After the Oura connect, send the person's browser back to the page (a `return_to`, or a fixed page URL setting). Today it ends on the callback's JSON (`plans/fe-ready.md`).
+- `CORS_ORIGINS` takes any 1 to 5 digit port, so `http://localhost:0` or `:99999` is accepted (it never matches a real `Origin`). Check 1..65535 (`plans/fe-ready.impl-review.md` 1).
 - CORS for origins beyond this machine, once there is TLS (`plans/fe-ready.md` A1).
 - `last_used_at` on API tokens, to spot unused ones (cut from `plans/api-auth.md`).
 - Clean up expired and revoked `api_tokens` rows. They stay until their user is deleted.
