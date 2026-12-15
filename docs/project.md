@@ -36,6 +36,26 @@ make worker-once                                 # one worker pass, then exit
 
 `.env` is loaded by the Makefile only. A bare `go test` does not see it, so database tests skip. Run tests through `make`.
 
+### Verify
+
+Before a pull request (`feature` skill, step 7). Each must exit 0:
+
+```bash
+make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"
+for t in vet lint build; do make $t >/dev/null 2>&1; echo "$t: $?"; done
+```
+
+Check that the database tests ran, not skipped: from `gateway/`, `go test -count=1 -v ./internal/... -run '<gates>'` with the same `TEST_DATABASE_URL`. In the sandbox, `make: stat: .env: Operation not permitted` is harmless.
+
+### Databases
+
+- `sleep_planner_test`: the test database. Use it freely.
+- `sleep_planner`: the user's real data. Ask before reading it.
+
+### Routes
+
+List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/api/*.go`.
+
 ## Stack
 
 - Go 1.25+ (`go.mod` says `go 1.25.0`). Module `sleepplanner/gateway`, in `gateway/`. Run Go commands from there, or through `make`.
@@ -50,6 +70,7 @@ make worker-once                                 # one worker pass, then exit
 - Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`, `anthropic` (the Claude SDK, 2.x; approved in `plans/llm-planner.md` L3). Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
 - Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-1.toml`), `PLANNER` (`none` or `claude`; default `none`), `PLANNER_MODEL` (default `claude-haiku-5-5`; `plans/llm-prompt-3.md` D1).
 - Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
+- Paid calls: only the worker with `PLANNER=claude`. It bills `ANTHROPIC_API_KEY`, not the Claude plan. Nothing else here costs money.
 
 ## Style
 
@@ -107,6 +128,8 @@ The worker's planner model is a product setting, not an agent's: `PLANNER_MODEL`
 ## Skills
 
 Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
+
+The skills and `.claude/agents/` never name this project; they read its facts from this file, by heading (Commands → Verify, Databases, Routes; Stack → Paid calls; Invariants). Keep it that way: the same files live in the user's agent kit (`~/Desktop/agent-kit`, `KIT.md`), and a change here belongs there too.
 
 | Skill | Use for | Changes code |
 |---|---|---|

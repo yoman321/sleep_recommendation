@@ -15,7 +15,7 @@ Write each task the user asked for as one line. Two asks about the same change a
 
 | The task is... | Skill |
 |---|---|
-| New or changed behavior in `gateway/`, `worker/`, `db/`, docs that go with it | `feature` |
+| New or changed behavior in the code, schema or config, and the docs that go with it | `feature` |
 | "Why does X happen?", "Is X broken?", "How does X work?" | `investigate` (read only) |
 | "What is left?", "Where do things stand?", "What next?" | `project-status` (read only) |
 | A question about tools or ideas, not this code | No skill. Answer it. |

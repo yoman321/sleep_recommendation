@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Use to build or change behavior in this repo (gateway, worker, migrations), from plan to pull request. Runs the AGENTS.md session: plan, grade, decide, gates, build, verify, review, ship. Not for read-only questions (use investigate).
+description: Use to build or change behavior in this repo (code, schema, the docs that go with it), from plan to pull request. Runs the AGENTS.md session: plan, grade, decide, gates, build, verify, review, ship. Not for read-only questions (use investigate).
 ---
 
 # Feature: plan to pull request
@@ -53,19 +53,13 @@ Write the code. Commit each chunk. Same failure after 3 fix attempts → stop: o
 
 ## 7. Verify
 
-```bash
-make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"
-```
+Run the verify commands in `docs/project.md` (Commands → Verify): `test-full`, `typecheck`, `lint`, `build`. Each must exit 0.
 
-```bash
-for t in vet lint build; do make $t >/dev/null 2>&1; echo "$t: $?"; done
-```
-
-Check that the database tests ran, not skipped: `go test -count=1 -v ./internal/... -run '<gates>'` with the same `TEST_DATABASE_URL`. `make: stat: .env: Operation not permitted` is the sandbox and is harmless.
+Check that the tests that need a database or other service ran, not skipped. `docs/project.md` says how.
 
 ## 8. Docs
 
-Update what the work changed: `README.md` (routes, settings), `.env.example`, `docs/project.md` (commands, stack, style), `BACKLOG.md` (drop what is fixed, add what you found), `docs/gotchas.md` (anything that cost over ten minutes). Rewrite `handoff.md` whole.
+Update what the work changed: `README.md` (routes, settings), `.env.example` if there is one, `docs/project.md` (commands, stack, style), `BACKLOG.md` (drop what is fixed, add what you found), `docs/gotchas.md` (anything that cost over ten minutes). Rewrite `handoff.md` whole.
 
 ## 9. Review
 
@@ -77,7 +71,7 @@ Launch the `build-reviewer` agent with the plan path and `git diff main...<featu
 git push -u origin <feature>
 ```
 
-"could not lock config file .git/config" after a push is the sandbox. The push worked. Run `gh pr create --base main --head <feature> --title "..." --body-file <file>` outside the sandbox (`docs/gotchas.md`).
+"could not lock config file .git/config" after a push is the sandbox. The push worked. Then `gh pr create --base main --head <feature> --title "..." --body-file <file>`. If `gh` fails in the sandbox, run it outside (`docs/gotchas.md`).
 
 PR body: what changed; checks, with one failing line per gate from step 5; every finding with its decision (plan and build review); assumptions; still open. End with the attribution line.
 

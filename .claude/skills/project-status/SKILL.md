@@ -14,7 +14,7 @@ Read only. No edits, no commits.
 3. `plans/*.md`: the first line of each. Any plan not **frozen**, or frozen with no merged PR, is open work.
 4. Git: `git fetch origin` then `git log --oneline origin/main -10`, and `git branch -a --no-merged origin/main`.
 5. Open pull requests: `gh pr list` (outside the sandbox: `docs/gotchas.md`).
-6. If the question is about a goal (say, "ready for the front end?"): read the code that goal needs. For an API, list the routes (`grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/api/*.go`). Check each thing the goal needs against the code, not against the docs.
+6. If the question is about a goal (say, "ready for the front end?"): read the code that goal needs. For an API, list the routes (`docs/project.md`, Commands → Routes, says how). Check each thing the goal needs against the code, not against the docs.
 
 ## Answer
 

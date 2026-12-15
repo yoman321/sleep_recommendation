@@ -8,7 +8,7 @@ description: Use for read-only questions about this repo's code or behavior - "w
 ## Rules
 
 - Read only. No edits to code, plans or docs. No commits.
-- Use the test database (`sleep_planner_test`). `sleep_planner` holds the user's real data: ask before reading it.
+- Use the test database named in `docs/project.md` (Commands → Databases). A database it marks as real holds the user's data: ask before reading it.
 - Never print `.env`, tokens or keys.
 
 ## Steps
@@ -16,7 +16,7 @@ description: Use for read-only questions about this repo's code or behavior - "w
 1. Write the question as one line.
 2. Read `handoff.md` and `docs/gotchas.md`. The answer may already be there.
 3. Find the code: grep for the route, error text, function or table. Read the code, not just its name.
-4. Check it by running something, not by reading alone: `make test-one RUN=TestName PKG=./internal/api`, a single worker test (`docs/project.md`), or a query on the test database. For one test with the database, pass `TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
+4. Check it by running something, not by reading alone: one test (the `test-single` command in `docs/project.md`), or a query on the test database.
 5. If the cause is not clear after three tries, stop and say what you know, what you ruled out, and what you would try next.
 
 ## Answer

@@ -1,11 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-15 (project-status-skill). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (agent-kit). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: rename the `status` skill to `project-status` (branch `project-status-skill`)
+## Current work: a reusable agent kit (branch `agent-kit`)
 
-- The user found `/status` does nothing in a new chat: Claude Code has a built-in `/status`, which wins over a skill of the same name (and its dialog does not open in the app). Renamed to `project-status`; `triage`, `docs/project.md` and this file follow. Rule for new skills: never use a built-in command's name.
-- Next: the user reviews the PR. After it merges, `/project-status` in a new chat on an up-to-date `main` (`git pull`).
+- Asked by the user, 2026-12-15: "best way to export all these configs to a new project?", then "Yes, build the kit".
+- In this repo: the skills and `build-reviewer` no longer name this project. They point at `docs/project.md` by heading: Commands → Verify, Databases, Routes (new), and Stack → Paid calls (new line). The removed details (test database URL, route grep, verify loop) now live there.
+- The kit: `~/Desktop/agent-kit`, a local git repo (one commit, not pushed). Same skills and agents as this branch, a project-neutral `AGENTS.md`, a blank `docs/project.md`, sandbox gotchas, a trimmed `.claude/settings.json`. `KIT.md` there says how to copy it in.
+- `AGENTS.md` here is unchanged (agents never write it). The kit's copy differs in 3 lines: line 32 (paid calls point at `docs/project.md`) and lines 50 and 119 (verify commands point at `docs/project.md`, not `make ...`). The user may copy those over by hand.
+- Next: the user reviews the PR. To share the kit, they push `~/Desktop/agent-kit` to GitHub and mark it a template repository.
+
+## Done: rename the `status` skill to `project-status` (PR #17, merged)
+
+- Claude Code has a built-in `/status`, which wins over a skill of the same name. Rule for new skills: never use a built-in command's name.
 
 ## Done: skills and a shorter `AGENTS.md` (PR #16, merged)
 
