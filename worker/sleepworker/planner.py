@@ -9,7 +9,7 @@ import json
 
 from . import checks, rule_plan, tips
 
-PROMPT_VERSION = "prompt-2"
+PROMPT_VERSION = "prompt-3"
 
 
 class NoModelConfigured(Exception):

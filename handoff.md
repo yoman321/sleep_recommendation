@@ -1,6 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Write-the-gates session for **`plans/llm-prompt-3.md`**: gates Q1 to Q9 and guard G-timeout written, each gate seen failing on missing behaviour; the planned edits to old tests made. No implementation. Branch `llm-planner-plan`, PR #8. Next: build its phase 1. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+_Last updated: 2026-12-15 (Build session, **`plans/llm-prompt-3.md` phase 1 built**: prompt-3, Haiku default, `max_tokens` 32000. Every gate passes. Branch `llm-planner-plan`, PR #8. Next: its phase 2, real calls, needs the user's yes. The `AGENTS.md` Stack line on `PLANNER_MODEL` needs the user's yes too. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+
+## Build: `plans/llm-prompt-3.md` phase 1 (2026-12-15, this session)
+
+What changed (all in "Scope, In", nothing else):
+
+- `worker/sleepworker/prompt.py`: `build_prompt(..., rules)`, a required keyword. New `answer_rules(facts, rules)` builds the last section, "## Rules for the answer", after `OUTPUT_SHAPE`. Fixed lines are constants `RULES_HEADER`, `RULES_OPENING`, `RESEARCH_RULE`, `EXPLANATION_RULE`; the facts, rule, words and tip lines are built as the plan's Design table says. Old text (`TASK`, `OUTPUT_SHAPE`, the rest) is unchanged. On the fixture the section is byte for byte the plan's Design text.
+- `planner.py`: `PROMPT_VERSION` `prompt-3`.
+- `runner.py`: `_make` passes `rules=setup.rules` to `build_prompt`.
+- `config.py`: `planner_model()` default `claude-haiku-5-5`.
+- `claude_planner.py`: `max_tokens=32000`. The comment on `timeout=600` now says why it matters (the SDK skips its non-streaming guard when the caller sets the timeout).
+- `README.md`, `.env.example`: default model `claude-haiku-5-5`.
+
+Build choices (no gate covers them): the tip line joins the sorted factors with `, ` and ` or ` before the last (plan Design). A small helper `_ticked(names)` makes the backticked, comma-joined lists.
+
+Not done, needs the user: **`AGENTS.md` Stack still says `PLANNER_MODEL` (default `claude-sonnet-5-5`).** It is now wrong; the code default is `claude-haiku-5-5`. Agents never write `AGENTS.md`. The user must say yes to that one-line change.
 
 ## Review of `plans/llm-prompt-3.md` (graded, decided, frozen)
 
@@ -65,7 +80,7 @@ No real Messages call has been made. Credentials (2026-12-15, the user's go-ahea
 - Why each failed is not known: the answer is never stored or logged (invariant 5). Likely causes, from the checks: a `your_nights` reason whose `value` is not exactly the fact's value, or a `research` reason citing an id not in the table, or a `rule` reason naming a knob that is not a user choice (`reasons_cited`); a number or clock time in the explanation that is not in the plan (`explanation_matches`); a banned word such as "treat" or "causes" in a reason or the explanation (`wording`).
 - Sonnet's exact failing parts were not captured.
 
-**Second real call (2026-12-15, the user: "switch to haiku model, and also rerun for testing")**, same fixture, model `claude-haiku-5-5`. The user chose Haiku for lower cost: `PLANNER_MODEL=claude-haiku-5-5` is now in the main checkout's `.env` (with `PLANNER=` still empty, so the worker still makes rule plans). The code default stays `claude-sonnet-5-5` (plan L5, gate L2). The answer was printed to the session only, never stored. Result:
+**Second real call (2026-12-15, the user: "switch to haiku model, and also rerun for testing")**, same fixture, model `claude-haiku-5-5`. The user chose Haiku for lower cost: `PLANNER_MODEL=claude-haiku-5-5` is now in the main checkout's `.env` (with `PLANNER=` still empty, so the worker still makes rule plans). The code default was then still `claude-sonnet-5-5`; since the prompt-3 build it is `claude-haiku-5-5` (D1). The answer was printed to the session only, never stored. Result:
 
 - The API accepted the request and `SCHEMA` on Haiku too. `end_turn`, 43.6 s. Tokens: 12,688 in, **10,276 out** (thinking at effort `high`). At $0.10 / $0.50 per million: about 0.6 cents, about 7 times less than the Sonnet call.
 - **8 of the 9 checks passed.** Only `reasons_cited` failed, on one reason: `{"source": "your_nights", "fact": "total_sleep_minutes", "value": 450}`. `total_sleep_minutes` is a column of the nights table, not one of "Tonight's facts", and the check takes only fact names (`checks._reasons_cited`: `r["fact"] not in ctx.facts`). The prompt's answer shape says only "`fact` and `value` (your_nights, the exact value given)", so the model could not tell.
@@ -76,7 +91,7 @@ Neither `oura-nights` nor `sleep-plan` has been run against the real database `s
 
 ## Gates
 
-### `plans/llm-prompt-3.md` (written 2026-12-15, not built yet)
+### `plans/llm-prompt-3.md` (written 2026-12-15; all pass after the phase 1 build)
 
 New files and tests:
 
@@ -114,11 +129,14 @@ Seen failing before any build (2026-12-15), each on missing behaviour. Phase 1: 
 
 Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (regression guards) pass.
 
-## Verification (2026-12-15, this branch, after `plans/llm-planner.md` phase 2; before the prompt-3 gates)
+## Verification (2026-12-15, this branch, after `plans/llm-prompt-3.md` phase 1)
 
-- `make test-full`: exit 0. Go `ok` in all 6 packages. pytest: **137 passed**, 0 failed.
+- Gates first: seen failing before the build by the gates session (19 failed, 129 passed; reasons above).
+- Gates alone: `pytest tests/test_llm_prompt3.py tests/test_llm_claude.py`: 22 passed.
+- `make test-full`: exit 0. Go `ok` in all 6 packages. pytest: **148 passed**, 0 failed, 0 skipped.
 - `make vet`, `make lint`, `make build`: exit 0.
-- Ran with a fresh `worker/.venv` in the worktree (`make worker-setup`) and `.env` copied from the main checkout (`TEST_DATABASE_URL` = `sleep_planner_test` on Homebrew :5432). Neither is committed.
+- Ran with `worker/.venv` and `.env` in the worktree (`TEST_DATABASE_URL` = `sleep_planner_test` on Homebrew :5432). Neither is committed.
+- No real API call was made.
 
 ## Build decisions (no gate covers them)
 
@@ -166,7 +184,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
-- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet. **Plan frozen 2026-12-15** (user: "ok freeze, grade, and build"), all Review findings applied (D5: a longer tip line; D6: PR1, PR3 to PR6).
+- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Built 2026-12-15 (phase 1). **Plan frozen 2026-12-15** (user: "ok freeze, grade, and build"), all Review findings applied (D5: a longer tip line; D6: PR1, PR3 to PR6).
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
 - **The API key goes only in the `Authorization` header, as `Bearer <key>`, not `x-api-key`** (user, 2026-12-15, "Yes, change it"; `plans/llm-planner.md` L9, invariant 6, gate L3b). The plan stays frozen with this change. Reason: `anthropic` 2.21.0 sends the key only that way (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`).
@@ -200,6 +218,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Needs a human
 
+0. **`plans/llm-prompt-3.md` phase 2** (real calls, see Next step) and **the `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Both need the user's yes.
 1. **Phase 3 of `plans/llm-planner.md`, the real run.** Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -207,7 +226,12 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-Build phase 1 of `plans/llm-prompt-3.md` (prompt-3, Haiku default, `max_tokens` 32000). The user asked for it ("ok freeze, grade, and build"). Done when Q1 to Q9 pass, G-timeout still passes, and `make test-full`, `make vet`, `make lint`, `make build` pass. Ask the user before changing the `AGENTS.md` Stack line (`PLANNER_MODEL` default). Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
+Phase 2 of `plans/llm-prompt-3.md` needs the user's yes (real calls, costs money):
+
+a. One Haiku call on the test fixture, as the second real call was (`make_plan` with `build_planner()`, `PLANNER=claude`, nothing stored, the answer printed to the session only). About 0.7 cents. Report the 9 check results, the token counts and `stop_reason`. Expected: 9 of 9. A failure means a new plan, not a quick fix.
+b. Then `plans/llm-planner.md` phase 3, the real run on `sleep_planner`.
+
+Also waiting on the user: the `AGENTS.md` Stack line (`PLANNER_MODEL` default `claude-haiku-5-5`). A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
 
 ```bash
 make test-full

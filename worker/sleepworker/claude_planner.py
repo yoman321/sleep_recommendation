@@ -67,7 +67,8 @@ class ClaudePlanner(planner.Planner):
             import anthropic
 
             try:
-                # SDK default timeout; one retry of its own, no loop of ours (Review LR12).
+                # 600 s, as the SDK default, but set by us: the SDK then skips its non-streaming guard, so
+                # max_tokens 32000 is allowed (plans/llm-prompt-3.md). One retry of its own, no loop of ours (LR12).
                 client = anthropic.Anthropic(timeout=600, max_retries=1)
             except anthropic.CredentialsError as e:
                 # A named profile, or ANTHROPIC_CONFIG_DIR, with no usable profile in it.
@@ -83,7 +84,7 @@ class ClaudePlanner(planner.Planner):
         self.last_call = None  # never the previous person's call (Review LR8)
         resp = self.client.messages.create(
             model=self.name,
-            max_tokens=16000,
+            max_tokens=32000,
             thinking={"type": "adaptive"},
             output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
             messages=[{"role": "user", "content": prompt_text}],

@@ -43,4 +43,4 @@ def planner() -> str:
 
 def planner_model() -> str:
     """PLANNER_MODEL: the Claude model id asked when PLANNER=claude."""
-    return os.environ.get("PLANNER_MODEL") or "claude-sonnet-5-5"
+    return os.environ.get("PLANNER_MODEL") or "claude-haiku-5-5"

@@ -264,7 +264,7 @@ def _make(conn, uid, night, now, pl, setup: PlanSetup) -> dict:
     if reason:
         return {"plan": None, "skip_reason": reason, "engine_version": None, "log": {}}
     text = prompt.build_prompt(night=night, tz=tz_of(conn, uid), plan_time=now, facts=f, nights_rows=rows,
-                               research=setup.research, legend=setup.legend)
+                               research=setup.research, legend=setup.legend, rules=setup.rules)
     return planner.make_plan(pl, prompt_text=text, night=night, tz=tz_of(conn, uid), plan_time=now, facts=f,
                              rules=setup.rules, research=setup.research,
                              nights_flat=prompt.recent_flat(rows, night))
