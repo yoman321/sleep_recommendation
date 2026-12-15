@@ -3,6 +3,8 @@
 //	gateway            serve the HTTP API
 //	gateway migrate    apply pending migrations, then exit
 //	gateway migrate down   roll back the latest migration, then exit
+//	gateway user ...   make or list users (internal/cli)
+//	gateway token ...  make, list or revoke API tokens (internal/cli)
 //
 // Configuration comes from environment variables (see .env.example at the repo root).
 package main
@@ -12,6 +14,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -23,6 +26,7 @@ import (
 
 	"sleepplanner/gateway/internal/api"
 	"sleepplanner/gateway/internal/auth"
+	"sleepplanner/gateway/internal/cli"
 	"sleepplanner/gateway/internal/db"
 	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
@@ -94,6 +98,15 @@ func envOr(key, def string) string {
 }
 
 func main() {
+	if len(os.Args) > 1 && (os.Args[1] == "user" || os.Args[1] == "token") {
+		// A person runs these by hand: one plain error line on stderr, no JSON logs.
+		if err := runCLI(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "gateway: "+strings.ReplaceAll(err.Error(), "\n", " "))
+			os.Exit(1)
+		}
+		return
+	}
+
 	level := slog.LevelInfo
 	if strings.EqualFold(os.Getenv("LOG_LEVEL"), "debug") {
 		level = slog.LevelDebug
@@ -104,6 +117,23 @@ func main() {
 		slog.Error("gateway stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// runCLI runs a user or token command (internal/cli) against DATABASE_URL.
+func runCLI(args []string) error {
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	pool, err := db.Open(ctx, cfg.databaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return cli.Run(ctx, store.New(pool), args, os.Stdout, os.Stderr)
 }
 
 func run() error {
@@ -127,7 +157,7 @@ func run() error {
 		case "migrate down":
 			return db.MigrateDown(ctx, pool, cfg.migrationsDir)
 		default:
-			return fmt.Errorf("unknown command %q (want: migrate, migrate down)", strings.Join(os.Args[1:], " "))
+			return fmt.Errorf("unknown command %q (want: migrate, migrate down, user ..., token ...)", strings.Join(os.Args[1:], " "))
 		}
 	}
 
