@@ -7,6 +7,7 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 - On `main` (PR #8 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`, prompt-3). Both plans are **done** (user, 2026-12-15). No `build-reviewer` pass will be run on them.
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening.
 - First real run on `sleep_planner` (2026-12-15): Claude plan stored, 9 of 9 checks, 1 tip kept; 52,642 tokens in, 11,795 out. Migrations `0004`, `0005` applied there.
+- Branch `oura-keep-failed` (`plans/oura-keep-failed.md`, frozen): a sample type with a failed window now stays `failed` after a later scope refusal, so the run is undone (D5). Gate `TestOuraSyncKeepsFailedAfterScope`. Full checks pass; PR open.
 - Last full check on the PR #8 code: `make test-full` 148 passed, `vet`, `lint`, `build` exit 0.
 
 ## How agents work now (user, 2026-12-15)
