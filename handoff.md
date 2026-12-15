@@ -27,7 +27,7 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 ## Needs the user
 
 1. Paste the "Models" section into `AGENTS.md` (text given in chat, 2026-12-15).
-2. Set a spend limit on the Anthropic Console key. It is the only hard cap on API money.
+2. On or after 2026-12-22 (7 days after starting Claude Max): claim the Max plan's $100/month API credits on claude.ai (Settings → Billing → API credits), linked to the Console organization of the `.env` key. In the Console keep auto-reload off and buy no credits, so calls stop (rule plans, `model_error`) instead of charging. Set a $20 monthly spend limit (Spending → Spend limits). A one-time app reminder, `claim-max-api-credits`, fires 2026-12-22 09:00.
 3. Pick a fix for the `make test-full` sandbox clash (suggested: non-secret values in a second file the Makefile also loads).
 4. Read the evening plans and say whether times, reasons and tips make sense. Look at `label_runs` and `nights` once the loop has run a while (the `oura-nights` and `sleep-plan` phase 5 checks).
 5. Not run yet: the first scheduled-sync `daily` run check; `make up` (the Docker image has never run, and the worker is not in it).
