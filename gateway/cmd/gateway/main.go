@@ -50,6 +50,7 @@ type config struct {
 	// corsOrigins are the local origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	corsOrigins []string
+	webAppURL   string // stub for the web-app gates
 }
 
 func loadConfig() (config, error) {

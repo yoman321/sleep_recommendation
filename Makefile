@@ -14,6 +14,9 @@ setup: ## Make .env from .env.example if missing, download Go modules, make the 
 	cd gateway && go mod download
 	$(MAKE) worker-setup
 
+# The web app (plans/web-app.md): its logic tests run under Node's own runner.
+WEB_TEST := cd web && node --test 'tests/*.test.ts'
+
 # The Python worker (plans/oura-nights.md). Its own venv; wheels only, never a build from source.
 PY := worker/.venv/bin/python
 
@@ -58,12 +61,14 @@ test: ## Unit tests, plus database tests when TEST_DATABASE_URL is set
 test-unit: ## Fast: unit tests only, no database
 	cd gateway && TEST_DATABASE_URL= go test -count=1 ./...
 	cd worker && TEST_DATABASE_URL= .venv/bin/python -m pytest -q
+	$(WEB_TEST)
 
 test-full: ## Unit and database tests. Fails if TEST_DATABASE_URL is not set
 	@[ -n "$(TEST_DATABASE_URL)" ] || { echo "TEST_DATABASE_URL is not set, so database tests would skip. See .env.example."; exit 1; }
 	cd gateway && go test -count=1 ./...
 	cd gateway && DATABASE_URL="$(TEST_DATABASE_URL)" go run ./cmd/gateway migrate
 	cd worker && DATABASE_URL="$(TEST_DATABASE_URL)" .venv/bin/python -m pytest -q
+	$(WEB_TEST)
 
 test-one: ## One test, verbose, no cache: make test-one RUN=TestCRUD [PKG=./internal/api]
 	@[ -n "$(RUN)" ] || { echo "usage: make test-one RUN=TestName [PKG=./internal/api]"; exit 1; }

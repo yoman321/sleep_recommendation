@@ -1,15 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-15 (email-auth). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
+_Last updated: 2026-12-15 (web-app gates). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
 
-## Current work: email + password sign-in (branch `email-auth`, plan `plans/email-auth.md`, frozen)
+## Current work: the web app (branch `web-app`, on `email-auth`; plan `plans/web-app.md`, frozen)
 
-- Asked by the user, 2026-12-15: email/password sign-up with a 6-digit email code, so people make their own account. User picks ("Yes, all four picks"): D1 the five `POST /v1/auth/` routes need no token (invariant changed in `docs/project.md`); D2 mail through stdlib `net/smtp`, `SMTP_*` in `.env`; D3 front end packages Vite, React, TS, Recharts (task 2); D4 front end keeps the token in sessionStorage (task 2). D5 (answered in chat): a password reset revokes every other token of the user.
-- **Built**, all plan steps 1 to 5: migration `0007_email_auth` (`user_logins`, `auth_emails`); `internal/auth` `HashPassword`/`CheckPassword`/`DummyCheck` (PBKDF2-SHA256, 600000) and `NewEmailCode`/`CheckEmailCode`; `internal/store/email_auth.go` (inputs, `Logins`, `AuthEmails`), `APITokens.RevokeAll`; new package `internal/mail` (STARTTLS required, cert checked, 20 s bound); `loadMail` in `cmd/gateway`, called only in `run()`; `internal/api/email_auth.go` (five routes via `handleAuth`, 4 hash slots, mail sent after commit); CLI `user set-email`; docs (README, `.env.example`, `docs/project.md`, `scripts/smoke.sh`, BACKLOG).
-- **Gates seen failing before the code** (gates commit `4eff732`): G1 `hash 0 bytes, salt 0 bytes, iter 0; want 32, 16, 600000`; G2 `email = " Ann@Example.COM ", want ann@example.com`; G3 `no blank line between headers and body: ""` and `the fake SMTP server did not finish`; G4 `a full setting: loadMail = <nil>, <nil>; want a sender`; G5 `schema_migrations = [0001 … 0006], want 0001 to 0007`; G6–G11, G14–G16 `signup …: status 404, want 202`; G12, G13 `status 404` (then a missing relation; rerun after step 1: only the 404); G13 unit `handleAuth("GET /v1/users/{userID}") did not panic`; G17 `unknown command "user set-email"`; G18 `hash slots: 0, want 4`.
-- **Verified 2026-12-15** (after the review fixes): `make test-full TEST_DATABASE_URL=…sleep_planner_test` all Go packages ok, worker 157 passed; `make vet`, `make lint`, `make build` exit 0. `scripts/smoke.sh` against a gateway on the test database (port 18080): passed, login with an unknown email → 401.
-- **Build review** (`plans/email-auth.impl-review.md`): 0 high, 1 medium, 3 low; all applied (handoff rewrite; `SetEmail` claims earlier mail rows; mail sent with `context.WithoutCancel`; Style line).
-- Next: push `email-auth`, open the PR. Then task 2: the web front end (`web/`), same flow (plan → grade → gates → build → review → PR), with the Oura return fix. CORS already allows `POST` + `Content-Type`, so a page can call the sign-in routes.
+- Asked by the user, 2026-12-15: a web front end (login, dashboard of the day's activity, tonight's recommendation as the main part, step-by-step onboarding for new users; "sporty/lifestyle/resting" look), then "yes build what is still open": logout, change password, the login email for the page, the Oura return to the app. Packages approved: Vite, React, TypeScript, Recharts (+ type packages). Token in `sessionStorage`.
+- Plan graded (10 findings), all decided under `## Decisions`; none left for the user. Vite 8 builds TSX with its own oxc option (`oxc.jsx`), so no `@vitejs/plugin-react` is needed.
+- `web/` installed 2026-12-15 with `npm install --save-exact`: vite 8.4.4, react/react-dom 19.3.1, recharts 3.11.3, typescript 7.0.2, @types/react 19.3.4, @types/react-dom 19.3.0 (lockfile `web/package-lock.json`; `react-is` comes in as a Recharts peer, A8). In the sandbox npm needs `npm_config_cache` in the scratch area and network to registry.npmjs.org.
+- **Gates seen failing before the code** (step 0, stubs marked "stub for the web-app gates"):
+  - G1 `logout: status 404, 57 body bytes`; G2 `signed-up user: status 404`; G3 `right current password: status 404`; G4 `change password … with every slot taken: status 404`; G5 `handleSelf("GET /v1/me/login") panicked`; G6 `set: webAppURL "", err <nil>; want http://localhost:5173` and no error for `*`, `/app`, not-in-CORS; G7 `status 200 Location ""…; want 303 "http://localhost:5173/?oura=connected"` (and 400/502/503 JSON for the other four); G8 `GET /v1/me/login: 404`.
+  - W1–W4, W6 (`node --test 'tests/*.test.ts'`): 32 tests, 0 pass. 25 `AssertionError` (e.g. `'' !== '9,312'`, `'' !== '2 h 15 min'`), 7 the stub client's `Error: stub for the web-app gates`. `tsc --noEmit` passes on the stubs.
+  - W5 (`worker/tests/test_web_plan_fixture.py`) is a guard and passes at once (plan Decision 1): the fixture is a real `llm_fakes.make_plan(NoModel())` plan plus one tip.
+- Next: build steps 1 to 5 of the plan, then verify, review, PR (base `email-auth`).
 
 ## Where things stand
 
@@ -26,7 +28,7 @@ _Last updated: 2026-12-15 (email-auth). The full older file is `git show f754c99
 
 ## Needs the user
 
-1. Review and merge the email-auth PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
+1. Review and merge the email-auth PR (#19), then PR #20 (feature skill branches from `origin/main`; both edit `handoff.md`, so the second needs a one-file merge). Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
 2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet: tests use a fake sender and a fake SMTP server.
 3. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
 4. Read the evening plans; look at `label_runs` and `nights` after a while.
