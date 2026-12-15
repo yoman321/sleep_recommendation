@@ -1,6 +1,6 @@
 # Plan: a real AI planner (Claude picks tonight's times and gives tips)
 
-_Status: **draft, reviewed, fixes applied; not frozen.** Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Next: the user freezes it, then a "Write the gates" session. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
+_Status: **frozen 2026-12-15 by the user** ("Yes, freeze it"). Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Next: a "Write the gates" session. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
 
 ## Goal
 
@@ -376,4 +376,4 @@ Confirmed, no finding: `client.beta.messages.create` takes `output_config`, `fal
 
 ### Arbitration (the user, 2026-12-15)
 
-The Plan session proposed: LR6 (a) drop the tips; LR10 drop the fallback; LR7 yes, nightly averages may go; every other finding gets its smallest fix. The user replied "fix the issues". Recorded as L6 to L8. Every finding's smallest fix is in the body, marked "(Review LRn)". LR4 also added gate L3b, LR5 added invariant 9 and gate L13. Not frozen yet: the user freezes it.
+The Plan session proposed: LR6 (a) drop the tips; LR10 drop the fallback; LR7 yes, nightly averages may go; every other finding gets its smallest fix. The user replied "fix the issues". Recorded as L6 to L8. Every finding's smallest fix is in the body, marked "(Review LRn)". LR4 also added gate L3b, LR5 added invariant 9 and gate L13. Frozen by the user on 2026-12-15 ("Yes, freeze it").

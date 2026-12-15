@@ -1,12 +1,12 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: review fixes applied to `plans/llm-planner.md`, branch `llm-planner-plan`, PR #8)_
+_Last updated: 2026-12-15 (Plan session: `plans/llm-planner.md` review fixes applied, then frozen by the user; branch `llm-planner-plan`, PR #8)_
 
 ## Where things stand
 
 On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth, the 19-type Oura sync, the hourly scheduler, the night read routes), the research tables in `data/research/`, and the **Python worker** in `worker/` (package `sleepworker`). The worker builds `nights` (`plans/oura-nights.md`) and one rule plan per person per evening in `recommendations` (`plans/sleep-plan.md`). No model is called: every plan has `fallback_reason` `no_model_configured`.
 
-On this branch: **`plans/llm-planner.md`**, the plan for the real AI planner. Claude (`claude-sonnet-5-5`, off unless `PLANNER=claude`) picks tonight's four times and gives up to 3 tips; code checks both. Written 2026-12-14, graded the same day (LR1 to LR16 in its `## Review`). On 2026-12-15 the user answered the review with "fix the issues", to this session's proposed answers. Every finding's smallest fix is now in the plan body, marked "(Review LRn)". The arbitration is recorded at the end of `## Review`. **Not frozen yet.** No gates, no code.
+On this branch: **`plans/llm-planner.md`**, the plan for the real AI planner. Claude (`claude-sonnet-5-5`, off unless `PLANNER=claude`) picks tonight's four times and gives up to 3 tips; code checks both. Written 2026-12-14, graded the same day (LR1 to LR16 in its `## Review`). On 2026-12-15 the user answered the review with "fix the issues", to this session's proposed answers. Every finding's smallest fix is now in the plan body, marked "(Review LRn)". The arbitration is recorded at the end of `## Review`. **Frozen 2026-12-15 by the user** ("Yes, freeze it"). No gates, no code yet.
 
 The user's decisions, L1 to L8 in the plan:
 
@@ -48,7 +48,7 @@ Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `
 
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
-- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L8; Sonnet 5.5 by default; no server-side fallback; tips only on an LLM plan; plan graded, not frozen, not built). Until it is built, every plan is a rule plan.
+- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L8; Sonnet 5.5 by default; no server-side fallback; tips only on an LLM plan; plan frozen 2026-12-15, not built). Until it is built, every plan is a rule plan.
 - **Python is the worker's language, with psycopg, pandas and pytest only** (user, 2026-12-14, `plans/oura-nights.md` D5).
 
 - **Upserts by natural key** live in `internal/store` table specs (`conflict` field). Recommendations are the exception. `Tokens.Connect`, `Tokens.Locked` and `SyncState` are hand-written connection SQL, not CRUD. `DeleteBySource` is generated from the spec.
@@ -77,7 +77,7 @@ Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `
 
 ## Needs a human
 
-1. **Freeze `plans/llm-planner.md`.** Read it, then say "freeze". After that, a "Write the gates" session writes L1 to L13 and shows each one failing.
+1. **Start a "Write the gates" session on `plans/llm-planner.md`** (frozen). It writes L1 to L13 (with L3b) and shows each one failing, for missing behaviour. Merge PR #8 first, or run it on branch `llm-planner-plan`.
 2. **Credentials for phase 3 of that plan.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`.
 3. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 4. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -85,7 +85,7 @@ Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `
 
 ## Next step
 
-Freeze the plan (item 1). Then a "Write the gates" session on `plans/llm-planner.md`.
+A "Write the gates" session on `plans/llm-planner.md` (item 1).
 
 Meanwhile, the real-run check from item 3 still stands:
 
