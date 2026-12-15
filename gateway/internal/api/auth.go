@@ -26,25 +26,27 @@ func (s *Server) handle(pattern string, h http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, s.requireOwner(h))
 }
 
+// handleSelf registers a route with no user id in its path: h gets the
+// token's own user. Only GET /v1/me may use it (plans/fe-ready.md), so no
+// other route can skip the owner check by mistake.
+func (s *Server) handleSelf(pattern string, h func(w http.ResponseWriter, r *http.Request, userID string)) {
+	if pattern != "GET /v1/me" {
+		panic("api: " + pattern + " may not skip the owner check")
+	}
+	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if owner, ok := s.tokenOwner(w, r); ok {
+			h(w, r, owner)
+		}
+	})
+}
+
 // requireOwner runs h only for the owner's live token. Order: token (401),
 // then the path id (400), then owner (404). A token for someone else gets the
 // same 404 as an unknown id, so a token holder cannot tell which ids exist.
 func (s *Server) requireOwner(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		hash, ok := bearerHash(r)
+		owner, ok := s.tokenOwner(w, r)
 		if !ok {
-			unauthorized(w)
-			return
-		}
-		owner, err := s.store.APITokens.Lookup(r.Context(), hash)
-		if errors.Is(err, store.ErrNotFound) {
-			unauthorized(w)
-			return
-		}
-		if err != nil {
-			// No path here: it holds the user id. The token is never logged.
-			slog.Error("token check failed", "method", r.Method, "pattern", r.Pattern, "err", err)
-			writeError(w, http.StatusInternalServerError, "internal", "internal error")
 			return
 		}
 		id, err := uuid.Parse(r.PathValue("userID"))
@@ -58,6 +60,28 @@ func (s *Server) requireOwner(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
+}
+
+// tokenOwner returns the user id of the request's live token. Otherwise it
+// writes the 401 (or a 500) and returns false.
+func (s *Server) tokenOwner(w http.ResponseWriter, r *http.Request) (string, bool) {
+	hash, ok := bearerHash(r)
+	if !ok {
+		unauthorized(w)
+		return "", false
+	}
+	owner, err := s.store.APITokens.Lookup(r.Context(), hash)
+	if errors.Is(err, store.ErrNotFound) {
+		unauthorized(w)
+		return "", false
+	}
+	if err != nil {
+		// No path here: it holds the user id. The token is never logged.
+		slog.Error("token check failed", "method", r.Method, "pattern", r.Pattern, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal", "internal error")
+		return "", false
+	}
+	return owner, true
 }
 
 // bearerHash reads "Authorization: Bearer <token>" and returns the token's

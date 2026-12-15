@@ -394,13 +394,11 @@ func TestOuraSyncNotConnected(t *testing.T) {
 				t.Fatal(err)
 			}
 		}},
-		// Made by hand through the generic connections route: no tokens, so not usable.
+		// An old row, or one edited by hand in the database: active, no tokens, so
+		// not usable. The generic route can no longer make it (fe-ready G7).
 		{"active with no tokens", func(t *testing.T, userID string) {
-			in := store.ConnectionInput{Provider: "oura", Status: "active"}
-			if err := in.Normalize(); err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := env.st.Connections.Create(ctx, userID, in); err != nil {
+			if _, err := env.st.Pool.Exec(ctx,
+				`INSERT INTO connections (user_id, provider, status) VALUES ($1, 'oura', 'active')`, userID); err != nil {
 				t.Fatal(err)
 			}
 		}},

@@ -337,8 +337,8 @@ func (e *syncEnv) connect(t *testing.T, userID string, expiresAt time.Time) {
 	e.fake.set(func(f *syncFake) { f.access[access], f.refresh[refresh] = true, true })
 }
 
-// reconnect follows actionURL the way a person would: the gateway must answer
-// 302 to Oura's authorize URL; "Oura" then sends the person back to the
+// reconnect follows actionURL the way a page would: the gateway must answer
+// with Oura's authorize URL as JSON; "Oura" then sends the person back to the
 // callback with a code for the given scopes. The callback must answer 200.
 func (e *syncEnv) reconnect(t *testing.T, actionURL string, scopes []string) {
 	t.Helper()
@@ -356,8 +356,8 @@ func (e *syncEnv) reconnect(t *testing.T, actionURL string, scopes []string) {
 	}
 }
 
-// followActionURL opens actionURL on the gateway and checks it is a 302 to
-// Oura's authorize URL. It returns the state in that URL.
+// followActionURL opens actionURL on the gateway and checks it answers Oura's
+// authorize URL as JSON (fe-ready G4). It returns the state in that URL.
 func (e *syncEnv) followActionURL(t *testing.T, actionURL string) string {
 	t.Helper()
 	if !strings.HasPrefix(actionURL, "/") {
@@ -365,13 +365,7 @@ func (e *syncEnv) followActionURL(t *testing.T, actionURL string) string {
 	}
 	userID := strings.Split(actionURL, "/")[3] // /v1/users/{userID}/connections/oura/authorize
 	status, hdr, body := rawGetAuth(t, e.srv.URL+actionURL, tokenOf(userID))
-	if status != http.StatusFound {
-		t.Fatalf("GET action_url %s: status %d, want 302; body %s", actionURL, status, body)
-	}
-	loc, err := url.Parse(hdr.Get("Location"))
-	if err != nil {
-		t.Fatalf("Location %q does not parse: %v", hdr.Get("Location"), err)
-	}
+	loc := authorizeURL(t, status, hdr, body)
 	oura, _ := url.Parse(e.fake.srv.URL)
 	if loc.Scheme != oura.Scheme || loc.Host != oura.Host || loc.Path != "/oauth/authorize" {
 		t.Fatalf("action_url leads to %s://%s%s, want Oura's %s://%s/oauth/authorize", loc.Scheme, loc.Host, loc.Path, oura.Scheme, oura.Host)

@@ -44,7 +44,7 @@ func seedOura(t *testing.T, st *store.Store, userID string) {
 	ctx := context.Background()
 
 	if _, _, err := st.Connections.Create(ctx, userID, store.ConnectionInput{
-		Provider: "oura", Status: "active", Scopes: []string{"daily"},
+		Provider: "oura", Status: "pending", Scopes: []string{"daily"},
 	}); err != nil {
 		t.Errorf("Connections.Create: %v", err)
 	}
