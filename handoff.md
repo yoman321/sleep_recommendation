@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-15 (web-app built, before its review). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
+_Last updated: 2026-12-15 (web-app built, reviewed, PR open). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
 
 ## Current work: the web app (branch `web-app`, on `email-auth`; plan `plans/web-app.md`, frozen)
 
@@ -17,7 +17,8 @@ _Last updated: 2026-12-15 (web-app built, before its review). The full older fil
   - 390 px: sign-in, dashboard (no sideways scroll: `scrollWidth` = `innerWidth`), onboarding for a user with no `onboarding_step` (5 steps; a reload kept step 4; Oura not set up shows its own message; skip → done → empty dashboard with dashes, not zeros), sign-up showing the "email not set up" message.
   - Fixed from it: the Oura 503 showed the email text; workouts were newest first; numbers wrapped in tiles; settings opened scrolled down; an empty plan card was too tall on phones; lowercase gateway messages.
   - `make smoke` (with the new `/v1/me/login` and logout checks) passed against a test-database gateway.
-- Next: `make test-full`/`vet`/`lint`/`build`, then a fresh `build-reviewer`, decisions in `plans/web-app.impl-review.md`, push `web-app`, PR with base `email-auth`.
+- Verified 2026-12-15: `make test-full` (9 Go packages ok, 161 worker tests, 32 web tests), `vet`, `lint`, `build` all exit 0; the 8 Go gates ran, none skipped. Build review: 1 finding (medium, the G3 change), Applied, in `plans/web-app.impl-review.md`.
+- Next: the user reviews the web-app PR (base `email-auth`).
 
 ## Where things stand
 
