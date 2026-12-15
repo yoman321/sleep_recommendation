@@ -71,7 +71,7 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
+	slog.Error("request failed", "method", r.Method, "pattern", r.Pattern, "err", err) // pattern, not path: paths hold user ids
 	writeError(w, http.StatusInternalServerError, "internal", "internal error")
 }
 

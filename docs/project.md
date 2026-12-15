@@ -27,7 +27,8 @@ Dev server and database (allowed without asking):
 make db-up                                       # Postgres in docker on localhost:55432
 LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 -l /opt/homebrew/var/log/postgresql@16.log start   # or Homebrew Postgres on :5432
 make migrate                                     # apply pending migrations
-make run                                         # gateway on :8080
+make run                                         # gateway on 127.0.0.1:8080
+make admin ARGS='token create --user <id>'       # CLI: user create|list, token create|list|revoke
 make smoke                                       # curl every endpoint (gateway must be running)
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
@@ -87,7 +88,7 @@ func (in *ConnectionInput) Normalize() error {
 - Deleting a user deletes every row they own, `raw_payloads` included.
 - Unknown JSON fields in a request are rejected with a 400.
 - A missing value stays null. Never fill it with zero or a guess.
-- The API has no auth. It must stay on localhost until auth exists.
+- Every API route but `GET /healthz` and the Oura callback needs a Bearer token (`plans/api-auth.md`), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
 
 ## Models
 
