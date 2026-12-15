@@ -69,10 +69,27 @@ export interface Workout {
   energy_kcal: number | null;
 }
 
+export interface SleepSession {
+  start_at: string;
+  end_at: string;
+  total_sleep_seconds: number | null;
+  deep_seconds: number | null;
+  rem_seconds: number | null;
+  light_seconds: number | null;
+  awake_seconds: number | null;
+  efficiency: number | null;
+  lowest_heart_rate: number | null;
+  avg_hrv_ms: number | null;
+}
+
 export interface NightDetail {
-  night: Record<string, unknown>;
-  main_sleep: Record<string, unknown> | null;
-  scores: Record<string, { score: number | null } | null>;
+  night: { day: string };
+  main_sleep: SleepSession | null;
+  naps: SleepSession[];
+  scores: {
+    oura_sleep_score: { score: number | null } | null;
+    oura_readiness_score: { score: number | null } | null;
+  };
 }
 
 export interface ReadUrls {

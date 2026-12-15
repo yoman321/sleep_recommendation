@@ -9,6 +9,7 @@ interface ImportMeta {
 
 declare const process: {
   readonly argv: string[];
+  readonly stdout: { write(s: string): boolean };
   exitCode: number | undefined;
 };
 
