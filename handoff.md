@@ -20,6 +20,7 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 ## How agents work now (user, 2026-12-15)
 
 - `AGENTS.md`: one session goes plan → grade → gates → build → review → pull request. Stop only for its "Stop and ask" list.
+- Split (user, 2026-12-15): `AGENTS.md` holds only fixed rules; agents never change it. `docs/project.md` holds what changes (commands, stack, style, invariants, models); agents keep it current. Changing or removing an invariant there is still Stop-and-ask. `CLAUDE.md` loads both.
 - `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Opus (set by `"model": "opus"` in the user's own `~/.claude/settings.json`).
 - `.claude/settings.json` denies: push to `main`, force-push, any command with `PLANNER=claude`, reading or editing `.env`, editing `deploy/`, `gateway/Dockerfile`, `AGENTS.md`. The Bash sandbox writes only in the repo and the Go caches; `api.anthropic.com` is blocked for agent commands.
 - In the sandbox, `make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"` works (a make variable beats the hidden `.env`). Other limits: `docs/gotchas.md`.
@@ -33,8 +34,8 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 
 ## Needs the user
 
-1. Paste the "Models" section into `AGENTS.md` (text given in chat, 2026-12-15). User, 2026-12-15: keep this item.
-2. After the auth PR: paste the `AGENTS.md` text in `plans/api-auth.md` "Needs the user"; (`.env` done by the user, 2026-12-15) change `deploy/compose.yaml` to publish `"127.0.0.1:8080:8080"`; make a token for your real user (`make admin ARGS='token create --user <id> --name laptop'`), and a new one every 90 days.
+1. Run `mv AGENTS.new.md AGENTS.md` on the `api-auth` branch (agents may not write `AGENTS.md`). It moves Commands, Stack, Style and Invariants out to `docs/project.md` and adds 5 pointer lines; nothing else changes. This replaces the old "paste the Models section" item and the `AGENTS.md` paste in `plans/api-auth.md`: both now live in `docs/project.md`.
+2. After the auth PR: (`.env` done by the user, 2026-12-15) change `deploy/compose.yaml` to publish `"127.0.0.1:8080:8080"`; make a token for your real user (`make admin ARGS='token create --user <id> --name laptop'`), and a new one every 90 days.
 3. On or after 2026-12-22: claim the Max plan's $100/month API credits on claude.ai (Settings → Billing → API credits), linked to the Console organization of the `.env` key. Keep auto-reload off, buy no credits, set a $20 monthly spend limit. A one-time app reminder, `claim-max-api-credits`, fires 2026-12-22 09:00.
 4. Read the evening plans and say whether times, reasons and tips make sense. Look at `label_runs` and `nights` once the loop has run a while.
 5. Not run yet: the first scheduled-sync `daily` run check; `make up` (the Docker image has never run, and the worker is not in it).
