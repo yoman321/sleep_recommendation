@@ -10,11 +10,14 @@ Work not yet started. Roughly in build-plan order.
 - Oura nights phase 5 and sleep plan phase 5: real runs on the user's data. Need a human, and the research PR merged for the plans.
 - Whoop in: same shape as Oura.
 - Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
-- Python worker: night labeller and rule plans with a template explanation are built (`plans/oura-nights.md`, `plans/sleep-plan.md`). Still to come: a real LLM planner.
-- LLM plan: which model, where it runs, and what leaves the machine. A privacy decision. The prompt, checks and fallback exist (`plans/sleep-plan.md`); only a `Planner` that calls a model is missing.
-- The offline eval suite for LLM plans (50 to 100 cases, pass rate). Needs a model.
+- Python worker: night labeller, rule plans and the Claude planner with tips are built (`plans/oura-nights.md`, `plans/sleep-plan.md`, `plans/llm-planner.md` phases 1 and 2). The Claude planner's phase 3, a real run with the user's credentials, needs a human.
+- The offline eval suite for LLM plans (50 to 100 cases, pass rate). Possible now that a model is wired; its own plan. Out of `plans/llm-planner.md`.
+- Per-person consent to send a person's data to a model. v1 has one switch, `PLANNER`, for the whole worker (`plans/llm-planner.md`, A1).
+- Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).
+- Prompt caching for the planner call. One call per person per evening, so a 5-minute cache would never be hit today.
+- A frontend that shows a plan's tips.
 - Plan delivery: calendar events and notifications.
-- Re-plans in the evening (a calendar change). One plan per night for now.
+- Re-plans in the evening (a calendar change), including re-asking the model. One plan per night for now.
 - Wake time from the calendar (first commitment − prep time). The usual wake is used for now.
 - Personal statistics (Layer 2) and experiments (Layer 3) for plans.
 - A way to log rested ratings and caffeine (a form). `POST .../manual-logs` exists.
@@ -43,4 +46,4 @@ Work not yet started. Roughly in build-plan order.
 - In `syncSamples` (`gateway/internal/providers/oura/sync.go`), a sample window that fails (status `failed`) and a later window refused for a missing scope leave the type `skipped_scope`. The failure is lost, so the run is kept with the windows that worked, not undone as D5 of `plans/oura-scheduled-sync.md` wants. Rare (a 5xx, then a scope refusal, in one type). Fix: keep `failed` once set. No gate covers it. Found while building scheduled-sync phase 2.
 - Two gateways on one database: an undone run (`failed`, `discarded`) writes its `sync_runs` row after its rollback, so after the per-person lock is let go. In that gap a second gateway can take the lock, find the person still due, and run them again. The plan puts the row there on purpose, and accepts one gateway (A8). G18 covers only a kept run. Fix if two gateways ever run: undo the data to a savepoint inside the run's transaction, then add the row and commit, so the lock is held until the row is in. Found while building scheduled-sync phase 4.
 - Daytime heart-rate gaps: v1 night flags look only at what touches the main sleep. Out of `plans/oura-nights.md`.
-- `AGENTS.md` "Stack" and "Commands" still say the Python worker is not started, and do not list `make worker-setup`, `worker-run`, `worker-once`. Agents may not edit it; the user decides.
+- An LLM plan's reason `text` is never checked against the plan's values. The first real Claude plan (2026-12-15) said the wind-down rule sets "three hours", but `wind_down_minutes_before_bedtime` is 60. Decide: check numbers in reason texts as `explanation_matches` does, or accept it. Found in the real run of `plans/llm-prompt-3.md` phase 2b.

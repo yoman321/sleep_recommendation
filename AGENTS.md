@@ -147,9 +147,10 @@ If a test failed, say so and paste what it printed. If you skipped a step, say s
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
 - `time/tzdata` is embedded in the binary, so zone checks work in a bare container.
-- Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's rule plan in `recommendations` (`plans/sleep-plan.md`). No LLM is called yet.
-- Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`. Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
-- Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-1.toml`).
+- Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's plan in `recommendations` (`plans/sleep-plan.md`). With `PLANNER=claude`, Claude proposes the plan and up to 3 tips, and code checks them (`plans/llm-planner.md`); otherwise it is a rule plan and no LLM is called.
+- Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`, `anthropic` (the Claude SDK, 2.x; approved in `plans/llm-planner.md` L3). Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
+- Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-1.toml`), `PLANNER` (`none` or `claude`; default `none`), `PLANNER_MODEL` (default `claude-haiku-5-5`; `plans/llm-prompt-3.md` D1).
+- Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
 
 ## Style
 

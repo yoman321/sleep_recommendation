@@ -31,3 +31,16 @@ def rules_file() -> Path:
 def plan_at_local() -> str:
     """PLAN_AT_LOCAL, HH:MM: when tonight's plan is made, in each person's own zone."""
     return os.environ.get("PLAN_AT_LOCAL", "")
+
+
+def planner() -> str:
+    """PLANNER: `none` (the default; nothing leaves the machine) or `claude` (plans/llm-planner.md)."""
+    value = os.environ.get("PLANNER") or "none"
+    if value not in ("none", "claude"):
+        raise SystemExit(f"PLANNER must be none or claude, not {value!r}")
+    return value
+
+
+def planner_model() -> str:
+    """PLANNER_MODEL: the Claude model id asked when PLANNER=claude."""
+    return os.environ.get("PLANNER_MODEL") or "claude-haiku-5-5"

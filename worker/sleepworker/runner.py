@@ -227,12 +227,17 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
     conn.execute("SELECT pg_advisory_lock(%s, hashtext(%s::text))", (PLAN_LOCK, str(uid)))
     try:
         try:
+            # The lock, not a transaction, keeps "still due?" true until the insert. The model call
+            # runs outside any transaction, so a slow call holds no table locks (plans/llm-planner.md, Review LR5).
+            if plan_schedule.due_night(tz, now, setup.plan_at, _plan_runs(conn, uid, night)) != night:
+                raise _NotDue
+            if after_due_check is not None:
+                after_due_check()
+            out = _make(conn, uid, night, now, pl, setup)
             with conn.transaction():
                 if plan_schedule.due_night(tz, now, setup.plan_at, _plan_runs(conn, uid, night)) != night:
                     raise _NotDue
-                if after_due_check is not None:
-                    after_due_check()
-                outcome = _make_and_store(conn, uid, night, now, pl, setup, t0)
+                outcome = _store(conn, uid, night, now, out, t0)
         except _NotDue:
             log.debug("plan attempt skipped: made by another worker")
             return
@@ -242,7 +247,7 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
             _plan_run_row(conn, uid, night, "failed", "error", None, now, t0)
             outcome = {"outcome": "failed", "engine_kind": None, "fallback_reason": None}
         level = logging.INFO if outcome["outcome"] == "ok" else logging.WARNING
-        log.log(level, "plan attempt", extra={**outcome, "duration_ms": _ms(t0)})
+        log.log(level, "plan attempt", extra={**outcome, "planner": pl.kind, "duration_ms": _ms(t0)})
     finally:
         # The failed row above is written before the lock is let go (plans/sleep-plan.md, Review R27).
         try:
@@ -251,20 +256,26 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
             pass
 
 
-def _make_and_store(conn, uid, night, now, pl, setup: PlanSetup, t0) -> dict:
+def _make(conn, uid, night, now, pl, setup: PlanSetup) -> dict:
+    """Read, compute and ask the planner, outside any transaction. Writes nothing."""
     rows, ratings, _ = read_plan_inputs(conn, uid, night)
     f = facts.compute_facts(rows, ratings, night, setup.rules)
     reason = facts.no_plan_reason(f, setup.rules)
     if reason:
-        _plan_run_row(conn, uid, night, "skipped", reason, None, now, t0)
-        return {"outcome": "skipped", "reason": reason, "engine_kind": None, "fallback_reason": None}
+        return {"plan": None, "skip_reason": reason, "engine_version": None, "log": {}}
     text = prompt.build_prompt(night=night, tz=tz_of(conn, uid), plan_time=now, facts=f, nights_rows=rows,
-                               research=setup.research, legend=setup.legend)
-    out = planner.make_plan(pl, prompt_text=text, night=night, tz=tz_of(conn, uid), plan_time=now, facts=f,
-                            rules=setup.rules, research=setup.research)
+                               research=setup.research, legend=setup.legend, rules=setup.rules)
+    return planner.make_plan(pl, prompt_text=text, night=night, tz=tz_of(conn, uid), plan_time=now, facts=f,
+                             rules=setup.rules, research=setup.research,
+                             nights_flat=prompt.recent_flat(rows, night))
+
+
+def _store(conn, uid, night, now, out: dict, t0) -> dict:
+    """Insert the plan and its plan_runs row (or the skipped row). Returns the log fields."""
     if out["plan"] is None:
         _plan_run_row(conn, uid, night, "skipped", out["skip_reason"], out["engine_version"], now, t0)
-        return {"outcome": "skipped", "reason": out["skip_reason"], "engine_kind": None, "fallback_reason": None}
+        return {"outcome": "skipped", "reason": out["skip_reason"], "engine_kind": None, "fallback_reason": None,
+                **out["log"]}
     plan = out["plan"]
     conn.execute(
         "INSERT INTO recommendations (user_id, night, engine_version, plan, confidence, explanation, "
@@ -273,7 +284,8 @@ def _make_and_store(conn, uid, night, now, pl, setup: PlanSetup, t0) -> dict:
          out["explanation_source"]),
     )
     _plan_run_row(conn, uid, night, "ok", None, out["engine_version"], now, t0)
-    return {"outcome": "ok", "engine_kind": plan["engine"]["kind"], "fallback_reason": plan["engine"]["fallback_reason"]}
+    return {"outcome": "ok", "engine_kind": plan["engine"]["kind"], "fallback_reason": plan["engine"]["fallback_reason"],
+            "tips_kept": len(plan["tips"]), **out["log"]}
 
 
 def tz_of(conn, uid) -> str:

@@ -156,7 +156,7 @@ def test_p7_llm_plan_kept():
     assert s["engine"]["kind"] == "llm"
     assert s["engine"]["fallback_reason"] is None
     assert out["explanation_source"] == "llm"
-    assert out["engine_version"] == "llm-fake-prompt-1"
+    assert out["engine_version"] == "llm-fake-prompt-3"
     assert s["bedtime_target_utc"] == "2026-12-15T05:30:00Z"
     assert all(x["result"] == "passed" for x in s["engine"]["checks"])
 
@@ -232,7 +232,7 @@ def test_p8_prompt(admin, make_user, db_url):
     df, r = fx.load()
     f = facts.compute_facts(rows, ratings, fx.NIGHT, r)
     text = prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, nights_rows=rows,
-                               research=df, legend=prompt.load_legend(SPEC))
+                               research=df, legend=prompt.load_legend(SPEC), rules=r)
     csv_part = text.split(prompt.NIGHTS_HEADER, 1)[1].split(prompt.LEGEND_HEADER, 1)[0].strip()
     lines = csv_part.splitlines()
     header = lines[0].split(",")
