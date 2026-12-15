@@ -54,6 +54,7 @@ make worker-once                                 # one worker pass, then exit
 ## Style
 
 - A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL.
+- Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The one token-only route with no id, `GET /v1/me`, uses `s.handleSelf`, which refuses any other pattern.
 - All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`).
 - A bad input returns `*store.ValidationError`. The API turns it into a 400 that names the field.
 - Errors go out through `writeError` / `writeStoreError` as `{"error": {"code", "message", "field"}}`. Never `http.Error`.

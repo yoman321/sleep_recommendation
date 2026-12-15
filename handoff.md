@@ -1,18 +1,19 @@
 # Handoff
 
-_Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (fe-ready). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: no ids in error logs, Postgres on 127.0.0.1 (`plans/log-ids-localhost.md`, branch `log-ids-localhost`)
+## Current work: make the API usable from a browser front end (`plans/fe-ready.md`, branch `fe-ready`)
 
-- **Built.** `internalError` and the panic line in `withMiddleware` log `pattern` (`r.Pattern`), not `path`, so no user id reaches the logs. `deploy/compose.yaml` publishes Postgres on `127.0.0.1:55432` only. `docs/project.md`: the auth invariant now says every route but `/healthz` and the Oura callback needs a token, and the gateway and compose ports stay on `127.0.0.1` until TLS (user approved the change and confirmed the exact text, 2026-12-15: "Wording is OK"). Commands list `make admin`.
-- Gates G1, G2 (`gateway/internal/api/log_ids_test.go`), G3 (`gateway/cmd/gateway/compose_test.go`) seen failing before the code: G1 and G2 `log line holds id 6f1c…` and `pattern = <nil>`; G3 `published port "55432:5432" is not bound to 127.0.0.1`.
-- Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0.
-- **Not run:** `make db-up` (Docker Desktop was off). Tested instead: `localhost` falls back from `::1` to `127.0.0.1` in libpq and pgx (`plans/log-ids-localhost.impl-review.md`, decision 1). Run `make db-up` once by hand.
-- Build review: 1 medium (applied another way), 1 low (no change). Next: the PR, then the user reviews it. Real database: migration 0006 applied to `sleep_planner` (Homebrew, port 5432) on 2026-12-15, at the user's request; `api_tokens` is empty. The user makes their own token (Needs the user, 2), so it never passes through an agent.
+- Asked by the user, 2026-12-15: "fix all 3 things stopping the FE from being built, and also the good fix". Their request is the approval for the security items (CORS, a token route, the Oura connect route).
+- **Built.** `CORS_ORIGINS` (exact local origins only; a bad one stops the gateway and the CLI) and `withCORS` (`gateway/internal/api/cors.go`). `GET /v1/me` (the token's own user; `handleSelf` takes only that pattern). The Oura authorize route answers 200 `{"authorize_url"}`, not 302. `missing_scopes` is on the public connection. The generic connections route refuses `status: "active"`.
+- Gates G1 to G7 and G5b seen failing before the code (commit `107ed03`): e.g. `loadCORSOrigins("*") = [], <nil>; want an error`, `/v1/me ... status 404, want 200`, `authorize: status 302, want 200`, `POST status active: status 201, want 400`.
+- Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0. Sandbox note: `make` prints `stat: .env: Operation not permitted`; harmless (`docs/gotchas.md`).
+- Old tests that asserted the 302 or set `active` by hand were moved to the new spec in the gates commit (listed in the plan, Design 2 and 5).
+- Build review (`plans/fe-ready.impl-review.md`): 0 high, 0 medium, 3 low. Applied 1 (a Style line in `docs/project.md`), logged 1 (`CORS_ORIGINS` port range, `BACKLOG.md`), no change 1. Next: the user reviews the PR.
 
 ## Where things stand
 
-- On `main` (PRs #10 to #13 merged; #12 is API auth, `plans/api-auth.md`): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
+- On `main` (PRs #10 to #14 merged; #14 is `plans/log-ids-localhost.md`; #12 is API auth, `plans/api-auth.md`): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening. The worker talks to Postgres directly, so API auth does not touch it.
 - Also on `main` since this branch started: PR #11, `plans/oura-keep-failed.md` (a sample type with a failed window stays `failed` after a later scope refusal, so the run is undone); PR #13, `plans/reason-text-check.md` (an LLM plan reason whose text has a wrong number is dropped, the plan kept; the prompt is `prompt-4`, so `engine_version` ends `-prompt-4`). Merged into `api-auth` on 2026-12-15.
 
@@ -39,6 +40,10 @@ _Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 88
 4. Read the evening plans and say whether times, reasons and tips make sense. Look at `label_runs` and `nights` once the loop has run a while.
 5. Not run yet: the first scheduled-sync `daily` run check; `make up` (the Docker image has never run, and the worker is not in it).
 
+6. When the front end's dev server exists: set `CORS_ORIGINS` in `.env` to its origin (e.g. `http://localhost:5173`). Agents cannot edit `.env`.
+7. The user asked (2026-12-15) for a rule in `AGENTS.md`: several different tasks in one chat may each get a subagent. Agents may not edit `AGENTS.md`; the proposed text was given in chat for the user to paste.
+
 ## Open work
 
+- From `fe-ready`: after the Oura connect the browser ends on the callback's JSON (no way back to the page yet); a generic connection write with no `status` still resets a connected row to `pending` (plan Decision 4). Both in `BACKLOG.md`.
 - `BACKLOG.md`: three follow-ups from `reason-text-check`; the panic value and `err` still in error logs (`plans/log-ids-localhost.md` A1, A2).

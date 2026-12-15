@@ -88,13 +88,15 @@ make admin ARGS='token create --user <user id> --name laptop'
 
 `user create` prints the new user's id. `token create` prints the token once; only its SHA-256 hash is stored, so it cannot be shown again. Keep it in a password manager or your shell, for example `export TOKEN=slp_...`. A token stops working **90 days** after it is made; make a new one the same way. `make admin ARGS='token list --user <id>'` shows each token's id, name, made, expires and revoked times, never the token. `make admin ARGS='token revoke --id <token id>'` stops one now. `make admin ARGS='user list'` lists users. A failed command prints one `gateway: <reason>` line and exits 1.
 
-To connect Oura, get the link with your token, then open it in a browser:
+To connect Oura, get the link with your token, then open its `authorize_url` in a browser:
 
 ```bash
-curl -s -o /dev/null -w '%{redirect_url}\n' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/connections/oura/authorize
+curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/connections/oura/authorize
 ```
 
 The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. Keep it that way until the API has TLS.
+
+**A web page on this machine.** A browser refuses calls from a page on another port unless the gateway allows that page's origin. Set `CORS_ORIGINS` to the page's exact origin, for example `CORS_ORIGINS=http://localhost:5173` (a comma list for more). Only `http` or `https` on `localhost`, `127.0.0.1` or `[::1]` is taken, with no path; anything else stops the gateway at start with an error naming `CORS_ORIGINS`. Unset: no CORS headers. The page sends its token as `Authorization: Bearer`, and `GET /v1/me` tells it which user that token belongs to.
 
 ## API
 
@@ -105,12 +107,13 @@ Every route except `GET /healthz` and the Oura callback needs `Authorization: Be
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | 200 when the database is reachable |
+| `GET /v1/me` | The token's own user (same body as `GET /v1/users/{userID}`), for a page that holds only a token. |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}` | Read, replace, delete. Delete removes all of the user's data, their tokens included. |
 | `POST /v1/users/{userID}/{resource}` | Create, or update the existing row with the same natural key (201 when new, 200 when updated) |
 | `GET /v1/users/{userID}/{resource}` | List, newest first. `?from=&to=` (date or RFC 3339, half-open `[from, to)`) and `?limit=` (default 100, max 1000) |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}/{resource}/{id}` | Read, replace, delete one row |
-| `GET /v1/users/{userID}/connections/oura/authorize` | Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Needs the token like every user route, so a browser cannot open it directly: get the link with curl (below), then open it. Another user's id: 404. |
-| `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
+| `GET /v1/users/{userID}/connections/oura/authorize` | Saves a one-time state (10 minutes) and returns `{"authorize_url": "..."}` (200), the link to Oura's allow screen. Needs the token like every user route, so a page fetches it, then sends the person to the link. Another user's id: 404. |
+| `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it, with `missing_scopes` (the scopes the person refused, `[]` when none). Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
 | `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
 | `GET /v1/users/{userID}/nights/{day}/detail` | One night (`day` = wake date, `YYYY-MM-DD`) with the rows it was built from: `{"night", "main_sleep", "naps", "fragments", "scores": {"oura_sleep_score", "oura_readiness_score", "oura_activity_score_day_before"}}`. Rows come only by the ids the night stores; a missing row is left out or `null`. No night: 404. |
 | `GET /v1/users/{userID}/time-series?metric=&from=&to=&source=&context=` | Samples, oldest first. `metric`: `heart_rate` or `ring_battery`. `from`, `to`: required, date or RFC 3339, half-open, at most 7 days apart. `source`: `oura` or `whoop`. `context` (heart rate only): e.g. `rest`. |
@@ -118,7 +121,7 @@ Every route except `GET /healthz` and the Oura callback needs `Authorization: Be
 
 | Resource | Natural key (upsert) | Filtered on |
 | --- | --- | --- |
-| `connections` | provider | created_at |
+| `connections` | provider; `status` by hand is `pending`, `error` or `revoked` (only connecting sets `active`); shows `missing_scopes` and `has_tokens`, never tokens | created_at |
 | `sleep-sessions` | source, source_id | start_at |
 | `workouts` | source, source_id | start_at |
 | `busy-blocks` | source, source_id | start_at |

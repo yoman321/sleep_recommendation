@@ -16,7 +16,7 @@ import (
 
 // Oura connect and sync (plans/oura-ingest.md, phases 2 and 4):
 //
-//	GET  /v1/users/{userID}/connections/oura/authorize          302 to Oura's allow screen
+//	GET  /v1/users/{userID}/connections/oura/authorize          {"authorize_url"}: Oura's allow screen
 //	GET  /v1/oauth/oura/callback?code=&state=                   Oura sends the person back here
 //	POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=   runs a sync now
 
@@ -146,8 +146,10 @@ func ouraOAuth(o OuraConfig) *auth.Client {
 	}
 }
 
-// ouraAuthorize saves a single-use state with its PKCE verifier, then sends
-// the person to Oura's allow screen.
+// ouraAuthorize saves a single-use state with its PKCE verifier, then answers
+// the URL of Oura's allow screen as JSON. Not a 302: the route needs a Bearer
+// header, so its caller is a page's fetch or curl, and a page cannot read a
+// cross-origin redirect (plans/fe-ready.md).
 func (s *Server) ouraAuthorize(w http.ResponseWriter, r *http.Request) {
 	if !s.ouraConfigured(w) {
 		return
@@ -185,9 +187,8 @@ func (s *Server) ouraAuthorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Location", loc)
 	w.Header().Set("Cache-Control", "no-store") // the URL holds a single-use state
-	w.WriteHeader(http.StatusFound)
+	writeJSON(w, http.StatusOK, map[string]string{"authorize_url": loc})
 }
 
 // ouraCallback takes the state, exchanges the code, and stores the connection

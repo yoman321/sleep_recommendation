@@ -328,7 +328,7 @@ func TestAuthPublicRoutes(t *testing.T) {
 	}
 }
 
-// G6: the authorize route needs the owner's token, and still answers 302.
+// G6: the authorize route needs the owner's token (fe-ready G4: it answers 200 JSON, not 302).
 func TestAuthAuthorize(t *testing.T) {
 	env := newOuraEnv(t, nil)
 	_, atok := newTokenUser(t, env.st, store.UserInput{DisplayName: "g6-a"})
@@ -348,11 +348,9 @@ func TestAuthAuthorize(t *testing.T) {
 		t.Errorf("after the 404: %d states for B, want 0", n)
 	}
 	status, hdr, body = rawGetAuth(t, path, btok)
-	if status != 302 || hdr.Get("Location") == "" {
-		t.Errorf("authorize with B's token: status %d Location %q, want 302 and a Location; body %s", status, hdr.Get("Location"), body)
-	}
+	authorizeURL(t, status, hdr, body)
 	if n := states(); n != 1 {
-		t.Errorf("after the 302: %d states for B, want 1", n)
+		t.Errorf("after the 200: %d states for B, want 1", n)
 	}
 }
 

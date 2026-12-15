@@ -17,6 +17,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -46,6 +47,9 @@ type config struct {
 	// ouraScheduler is false when OURA_SCHEDULER=off. Even when true, the
 	// scheduler starts only if Oura is configured.
 	ouraScheduler bool
+	// corsOrigins are the local origins a browser page may call from
+	// (CORS_ORIGINS). Empty: no CORS headers.
+	corsOrigins []string
 }
 
 func loadConfig() (config, error) {
@@ -64,6 +68,9 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	c.sealer = sealer
+	if c.corsOrigins, err = loadCORSOrigins(os.Getenv("CORS_ORIGINS")); err != nil {
+		return c, err
+	}
 	c.oura = api.OuraConfig{
 		ClientID:     strings.TrimSpace(os.Getenv("OURA_CLIENT_ID")),
 		ClientSecret: strings.TrimSpace(os.Getenv("OURA_CLIENT_SECRET")),
@@ -88,6 +95,53 @@ func loadSealer(v string) (*auth.Sealer, error) {
 		return nil, fmt.Errorf("TOKEN_ENC_KEY must be base64 of exactly %d bytes (make one with: openssl rand -base64 32)", auth.KeySize)
 	}
 	return auth.NewSealer(key)
+}
+
+// loadCORSOrigins reads CORS_ORIGINS: a comma list of exact origins, each
+// http or https on localhost, 127.0.0.1 or [::1], with an optional port. The
+// gateway stays on this machine until TLS (docs/project.md), so a page on any
+// other host has no business calling it. A bad entry stops the gateway.
+func loadCORSOrigins(v string) ([]string, error) {
+	var out []string
+	for _, o := range strings.Split(v, ",") {
+		o = strings.TrimSpace(o)
+		if o == "" {
+			continue
+		}
+		if !localOrigin(o) {
+			return nil, fmt.Errorf("CORS_ORIGINS: %q is not an origin on this machine (want e.g. http://localhost:5173, no path)", o)
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// localOrigin reports whether o is exactly scheme://host[:port] with a local host.
+func localOrigin(o string) bool {
+	u, err := url.Parse(o)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || o != u.Scheme+"://"+u.Host {
+		return false
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+	default:
+		return false
+	}
+	host := u.Hostname()
+	if host == "::1" {
+		host = "[::1]"
+	}
+	rest := strings.TrimPrefix(u.Host, host) // "" or ":port"
+	if rest == "" {
+		return true
+	}
+	port := strings.TrimPrefix(rest, ":")
+	return port != rest && len(port) >= 1 && len(port) <= 5 && strings.Trim(port, "0123456789") == ""
+}
+
+// apiConfig is the server's config from the gateway's.
+func apiConfig(c config) api.Config {
+	return api.Config{Sealer: c.sealer, Oura: c.oura, CORSOrigins: c.corsOrigins}
 }
 
 func envOr(key, def string) string {
@@ -168,7 +222,7 @@ func run() error {
 	}
 
 	st := store.New(pool)
-	apiCfg := api.Config{Sealer: cfg.sealer, Oura: cfg.oura}
+	apiCfg := apiConfig(cfg)
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,
 		Handler:           api.NewServerWithConfig(st, apiCfg),

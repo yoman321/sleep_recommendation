@@ -110,7 +110,7 @@ func TestCRUD(t *testing.T) {
 	}{
 		{"connections",
 			map[string]any{"provider": "oura", "scopes": []string{"daily", "heartrate"}},
-			map[string]any{"provider": "oura", "status": "active", "scopes": []string{"daily"}},
+			map[string]any{"provider": "oura", "status": "revoked", "scopes": []string{"daily"}}, // "active" only by connecting (fe-ready G7)
 			"status", true},
 		{"sleep-sessions",
 			map[string]any{"source": "oura", "source_id": "s-1", "day": "2026-12-11",

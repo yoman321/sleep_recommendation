@@ -32,20 +32,14 @@ func callbackPath(q url.Values) string {
 func TestOuraAuthorize(t *testing.T) {
 	env := newOuraEnv(t, nil)
 
-	t.Run("redirect to Oura", func(t *testing.T) {
+	// G4 (plans/fe-ready.md): the Oura URL comes back as JSON, not a 302.
+	t.Run("authorize_url to Oura", func(t *testing.T) {
 		uid := env.newUser(t)
 		status, hdr, body := rawGetAuth(t, env.srv.URL+authorizePath(uid), tokenOf(uid))
-		if status != 302 {
-			t.Fatalf("status %d, want 302; body %s", status, body)
-		}
-
-		loc, err := url.Parse(hdr.Get("Location"))
-		if err != nil {
-			t.Fatalf("Location %q does not parse: %v", hdr.Get("Location"), err)
-		}
+		loc := authorizeURL(t, status, hdr, body)
 		authBase, _ := url.Parse(env.cfg.Oura.AuthURL)
 		if loc.Scheme != authBase.Scheme || loc.Host != authBase.Host || loc.Path != "/oauth/authorize" {
-			t.Errorf("Location is %s://%s%s, want %s://%s/oauth/authorize",
+			t.Errorf("authorize_url is %s://%s%s, want %s://%s/oauth/authorize",
 				loc.Scheme, loc.Host, loc.Path, authBase.Scheme, authBase.Host)
 		}
 
@@ -90,7 +84,7 @@ func TestOuraAuthorize(t *testing.T) {
 		// The state row the route saved: owner, provider, verifier, 10-minute life.
 		var owner, provider, verifier string
 		var lifeSeconds float64
-		err = env.st.Pool.QueryRow(context.Background(), `
+		err := env.st.Pool.QueryRow(context.Background(), `
 			SELECT user_id::text, provider, code_verifier, extract(epoch FROM expires_at - now())::float8
 			FROM oauth_states WHERE state = $1`, state).Scan(&owner, &provider, &verifier, &lifeSeconds)
 		if err != nil {
@@ -114,8 +108,8 @@ func TestOuraAuthorize(t *testing.T) {
 	t.Run("unknown user", func(t *testing.T) {
 		// The route must exist for a known user, or a 404 below would prove nothing.
 		known := env.newUser(t)
-		if status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(known), tokenOf(known)); status != 302 {
-			t.Fatalf("known user: status %d, want 302 (route not served); body %s", status, body)
+		if status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(known), tokenOf(known)); status != 200 {
+			t.Fatalf("known user: status %d, want 200 (route not served); body %s", status, body)
 		}
 		status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(uuid.NewString()), tokenOf(known))
 		if status != 404 || errorCode(body) != "not_found" {
