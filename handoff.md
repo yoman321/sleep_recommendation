@@ -116,14 +116,14 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 - **The scheduler runs inside the gateway, on by default when Oura is configured** (plan D3). `OURA_SCHEDULER=off` turns it off. Built in phase 4.
 - **Agents may commit, push a feature branch and open a pull request; never push to `main`, merge, tag or force-push** (user, 2026-12-14, `AGENTS.md` Boundaries). Before a PR: `make test-full`, `make vet`, `make lint`, `make build` pass and this file is current.
 - **Build all the phases** (user, 2026-12-15, "build all the the phases", said after phase 1 was done). Overrides `AGENTS.md` "Build one phase at a time. Stop at the boundary." for this plan: phase 2 was built in the same session as phase 1. Phase 3 still needs the user (credentials, and it spends money).
+- **`AGENTS.md` Stack updated by an agent, with the user's yes** (2026-12-15, "Yes, write them"): `anthropic` in the worker dependencies; `PLANNER`, `PLANNER_MODEL` in the worker settings; credentials are the SDK's; Claude plans and tips with `PLANNER=claude`. One-time permission for these lines only.
 
 ## Needs a human
 
 1. **Phase 3 of `plans/llm-planner.md`, the real run.** Sign in: `ant auth login` (the `ant` CLI is not installed yet), or put `ANTHROPIC_API_KEY=...` in `.env`. Set `PLANNER=claude` in `.env`. Run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-run`, or `make worker-once` after 15:00 local). Then read the newest `recommendations` row in `psql`: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`. `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError` in the log. Each call costs roughly 5 to 10 cents (plan A2). An agent can run it and report tokens and cost once credentials exist, if the user says so.
-2. **`AGENTS.md` Stack is out of date** (agents may not write it). It should say: worker dependencies now include `anthropic` (with what it pulls in, pinned in `worker/requirements.txt`; approved in `plans/llm-planner.md` L3); worker settings now include `PLANNER` (`none` or `claude`) and `PLANNER_MODEL` (default `claude-sonnet-5-5`); credentials are the SDK's (`ANTHROPIC_API_KEY`, or a profile from `ant auth login`); "No LLM is called yet" no longer holds when `PLANNER=claude`.
-3. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
-4. Check the first real scheduled-sync `daily` run, if not done yet.
-5. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
+2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
+3. Check the first real scheduled-sync `daily` run, if not done yet.
+4. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
 
 ## Next step
 
