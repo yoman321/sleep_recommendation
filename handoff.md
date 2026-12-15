@@ -1,20 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: API auth (`plans/api-auth.md`, branch `api-auth`)
+## Current work: no ids in error logs, Postgres on 127.0.0.1 (`plans/log-ids-localhost.md`, branch `log-ids-localhost`)
 
-- **Built.** Every route but `GET /healthz` and the Oura callback needs `Authorization: Bearer <token>`. A token reaches only its own user's routes; another user's id answers 404. Tokens are `slp_` + 43 base64url chars, stored only as SHA-256 in `api_tokens` (migration `0006`), and expire 90 days after they are made. `POST /v1/users` and `GET /v1/users` are gone; the CLI makes users and tokens: `make admin ARGS='user create|list'`, `'token create|list|revoke'`. Default `HTTP_ADDR` is `127.0.0.1:8080`.
-- User answers U1 to U6 (2026-12-15): Bearer tokens hashed; CLI for users and tokens; localhost default; Oura connect by a curl step; 90-day expiry; the owner may still `DELETE` their own user.
-- Commits: plan, review, decisions, gates G1 to G16 (`c53b67c`), phase 1 storage, phase 2 CLI, phase 3 HTTP auth (with the plan's test edits (a) to (f)), phase 4 address and docs.
-- Gates seen failing before the code (phase 1 record): G2 `POST .../connections: status 201, want 401`; G3 `no header: status 200, want 401`; G4 `... with A's token: status 200, want 404`; G6 `authorize with no header: status 302, want 401`; G7 `POST /v1/users: status 201, want 404`; G8 `after revoking T1: T1 200, want 401`; G11 `no header: status 200, want 401`; G12 `made 90 days ago: status 200, want 401`; G10 `cli: not built`; G16 `199 bytes on stdout, want 0`; G14 `httpAddr = ":8080"`; G15 no panic; G1, G9, G13 failed on the stubs. G5 passed throughout (regression guard, as planned).
-- Verified 2026-12-15: `make test-full` (Go all ok; worker 148 passed), `make vet`, `make lint`, `make build` exit 0. `scripts/smoke.sh` passed against a gateway on `sleep_planner_test` (port 18080); its log held no token and no user id.
-- One edit beyond the plan's list (f): `newSchedUser` (`oura_sched_helpers_test.go`) also keeps a token, because `TestOuraSchedulerHandRouteSetsNothing` calls the hand sync route. It is a request helper carrying a token, the kind (f) names.
-- Build review done (`plans/api-auth.impl-review.md`: 1 medium, 3 low; 1 and 2 fixed, 3 and 4 are for the user). After the fixes: `make test-full`, `vet`, `lint`, `build` pass again. Next: the PR is open; the user reviews it. The PR body must list, as items for the user: the `AGENTS.md` paste (text in the plan's "Needs the user"), the Style exception (`api_tokens` has no routes, like `oauth_states`), and the choices 404-over-403 and the `slp_` form.
+- **Built.** `internalError` and the panic line in `withMiddleware` log `pattern` (`r.Pattern`), not `path`, so no user id reaches the logs. `deploy/compose.yaml` publishes Postgres on `127.0.0.1:55432` only. `docs/project.md`: the auth invariant now says every route but `/healthz` and the Oura callback needs a token, and the gateway and compose ports stay on `127.0.0.1` until TLS (user approved the change, 2026-12-15; the PR asks them to confirm the exact text). Commands list `make admin`.
+- Gates G1, G2 (`gateway/internal/api/log_ids_test.go`), G3 (`gateway/cmd/gateway/compose_test.go`) seen failing before the code: G1 and G2 `log line holds id 6f1c…` and `pattern = <nil>`; G3 `published port "55432:5432" is not bound to 127.0.0.1`.
+- Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0.
+- **Not run:** `make db-up` (Docker Desktop was off). Tested instead: `localhost` falls back from `::1` to `127.0.0.1` in libpq and pgx (`plans/log-ids-localhost.impl-review.md`, decision 1). Run `make db-up` once by hand.
+- Build review: 1 medium (applied another way), 1 low (no change). Next: the PR, then the user reviews it. After that, the user asked (2026-12-15) to set up auth on the real database: `make migrate` on `sleep_planner` (Homebrew, port 5432; it was at migration 0005, no `api_tokens`), then the user makes a token.
 
 ## Where things stand
 
-- On `main` (PRs #10, #11, #13 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
+- On `main` (PRs #10 to #13 merged; #12 is API auth, `plans/api-auth.md`): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening. The worker talks to Postgres directly, so API auth does not touch it.
 - Also on `main` since this branch started: PR #11, `plans/oura-keep-failed.md` (a sample type with a failed window stays `failed` after a later scope refusal, so the run is undone); PR #13, `plans/reason-text-check.md` (an LLM plan reason whose text has a wrong number is dropped, the plan kept; the prompt is `prompt-4`, so `engine_version` ends `-prompt-4`). Merged into `api-auth` on 2026-12-15.
 
@@ -43,4 +41,4 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 
 ## Open work
 
-- `BACKLOG.md`: three follow-ups from `reason-text-check`. Handler 500s and panics still log `r.URL.Path` (holds user ids); the token check never does.
+- `BACKLOG.md`: three follow-ups from `reason-text-check`; the panic value and `err` still in error logs (`plans/log-ids-localhost.md` A1, A2).
