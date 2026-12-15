@@ -32,10 +32,18 @@ expect() { # status method path: a call without the token
   [ "$code" = "$want" ] || { echo "expected $want, got $code" >&2; exit 1; }
 }
 
+TOKEN=
+cleanup() {
+  if [ -n "$TOKEN" ]; then
+    call DELETE "$U" >/dev/null
+  elif [ -n "${USER_ID:-}" ]; then
+    echo "no token, so user $USER_ID was left in the database" >&2
+  fi
+}
+trap cleanup EXIT
 USER_ID=$(admin user create --name smoke --timezone America/Toronto)
 U=/v1/users/$USER_ID
 TOKEN=$(admin token create --user "$USER_ID" --name smoke)
-trap 'call DELETE "$U" >/dev/null' EXIT
 
 expect 200 GET /healthz
 expect 401 GET "$U"
