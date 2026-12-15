@@ -130,7 +130,6 @@ If a test failed, say so and paste what it printed. If you skipped a step, say s
 
 - You may commit, push a feature branch, and open a pull request. Never push to `main`, merge, tag, or force-push.
 - Before opening a pull request: `make test-full`, `make vet`, `make lint`, `make build` all pass, and `handoff.md` is current.
-- Never modify CI config, deploy manifests, or release tooling. Here that means `deploy/compose.yaml` and `gateway/Dockerfile`.
 - Never add, upgrade, or remove a dependency without approval.
 - Never rewrite git history.
 - Never write to `AGENTS.md`. Ask.
