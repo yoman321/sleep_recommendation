@@ -51,7 +51,7 @@ type config struct {
 func loadConfig() (config, error) {
 	c := config{
 		databaseURL:    os.Getenv("DATABASE_URL"),
-		httpAddr:       envOr("HTTP_ADDR", ":8080"),
+		httpAddr:       envOr("HTTP_ADDR", "127.0.0.1:8080"),
 		migrationsDir:  envOr("MIGRATIONS_DIR", "../db/migrations"),
 		migrateOnStart: strings.EqualFold(os.Getenv("MIGRATE_ON_START"), "true"),
 		ouraScheduler:  !strings.EqualFold(strings.TrimSpace(os.Getenv("OURA_SCHEDULER")), "off"),

@@ -43,7 +43,7 @@ migrate: ## Apply pending migrations
 migrate-down: ## Roll back the latest migration
 	cd gateway && go run ./cmd/gateway migrate down
 
-run: ## Run the gateway locally on :8080 (needs DATABASE_URL)
+run: ## Run the gateway locally on 127.0.0.1:8080 (needs DATABASE_URL)
 	cd gateway && go run ./cmd/gateway
 
 admin: ## Run a gateway user or token command: make admin ARGS='token create --user <id>'
@@ -79,7 +79,7 @@ lint: ## Fail if any Go file is not gofmt-formatted
 fmt: ## gofmt
 	cd gateway && gofmt -w .
 
-smoke: ## Exercise the running API with curl (needs the gateway on :8080)
+smoke: ## Exercise the running API with curl (needs the gateway on 127.0.0.1:8080, same DATABASE_URL)
 	./scripts/smoke.sh
 
 up: ## Build and run Postgres and the gateway in docker

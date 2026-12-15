@@ -74,20 +74,43 @@ make smoke
 
 `make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules and makes the worker venv. `make test-unit` runs the unit tests only (Go and the worker's pytest). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
+## Users and tokens
+
+There is no sign-up route. Users and API tokens are made on this machine with the gateway's own commands, against `DATABASE_URL`:
+
+```bash
+make admin ARGS='user create --name Me --timezone America/Toronto'
+```
+
+```bash
+make admin ARGS='token create --user <user id> --name laptop'
+```
+
+`user create` prints the new user's id. `token create` prints the token once; only its SHA-256 hash is stored, so it cannot be shown again. Keep it in a password manager or your shell, for example `export TOKEN=slp_...`. A token stops working **90 days** after it is made; make a new one the same way. `make admin ARGS='token list --user <id>'` shows each token's id, name, made, expires and revoked times, never the token. `make admin ARGS='token revoke --id <token id>'` stops one now. `make admin ARGS='user list'` lists users. A failed command prints one `gateway: <reason>` line and exits 1.
+
+To connect Oura, get the link with your token, then open it in a browser:
+
+```bash
+curl -s -o /dev/null -w '%{redirect_url}\n' -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/connections/oura/authorize
+```
+
+The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. Keep it that way until the API has TLS.
+
 ## API
 
 All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any offset) and UTC on the way out.
 
+Every route except `GET /healthz` and the Oura callback needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
+
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | 200 when the database is reachable |
-| `POST /v1/users`, `GET /v1/users` | Create, list |
-| `GET`, `PUT`, `DELETE /v1/users/{userID}` | Read, replace, delete. Delete removes all of the user's data. |
+| `GET`, `PUT`, `DELETE /v1/users/{userID}` | Read, replace, delete. Delete removes all of the user's data, their tokens included. |
 | `POST /v1/users/{userID}/{resource}` | Create, or update the existing row with the same natural key (201 when new, 200 when updated) |
 | `GET /v1/users/{userID}/{resource}` | List, newest first. `?from=&to=` (date or RFC 3339, half-open `[from, to)`) and `?limit=` (default 100, max 1000) |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}/{resource}/{id}` | Read, replace, delete one row |
-| `GET /v1/users/{userID}/connections/oura/authorize` | Open in a browser. Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Unknown user: 404. |
-| `GET /v1/oauth/oura/callback?code=&state=` | Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
+| `GET /v1/users/{userID}/connections/oura/authorize` | Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Needs the token like every user route, so a browser cannot open it directly: get the link with curl (below), then open it. Another user's id: 404. |
+| `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
 | `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
 | `GET /v1/users/{userID}/nights/{day}/detail` | One night (`day` = wake date, `YYYY-MM-DD`) with the rows it was built from: `{"night", "main_sleep", "naps", "fragments", "scores": {"oura_sleep_score", "oura_readiness_score", "oura_activity_score_day_before"}}`. Rows come only by the ids the night stores; a missing row is left out or `null`. No night: 404. |
 | `GET /v1/users/{userID}/time-series?metric=&from=&to=&source=&context=` | Samples, oldest first. `metric`: `heart_rate` or `ring_battery`. `from`, `to`: required, date or RFC 3339, half-open, at most 7 days apart. `source`: `oura` or `whoop`. `context` (heart rate only): e.g. `rest`. |
@@ -107,7 +130,7 @@ All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any of
 Example:
 
 ```bash
-curl -s -X POST localhost:8080/v1/users/$USER_ID/workouts -H 'Content-Type: application/json' -d '{
+curl -s -X POST localhost:8080/v1/users/$USER_ID/workouts -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
   "source": "whoop", "source_id": "abc123", "sport": "running",
   "start_at": "2026-12-12T18:30:00-05:00", "end_at": "2026-12-12T19:15:00-05:00",
   "tz": "America/Toronto", "strain": 10.8 }'
@@ -227,7 +250,9 @@ Errors look like `{"error": {"code": "invalid", "message": "must be after start_
 Health data and work calendars are both sensitive, so these hold from the first version:
 
 - OAuth tokens are stored only encrypted (AES-256-GCM, key from `TOKEN_ENC_KEY`). The API never returns them; a connection only reports `has_tokens`.
-- Request logs record the route pattern, status and duration only: no bodies, IDs or health values.
+- Every user route needs that user's API token. Tokens are stored only as SHA-256 hashes, shown once by `gateway token create`, never returned by the API and never logged, and they expire after 90 days.
+- The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it.
+- Request logs record the route pattern, status and duration only: no bodies, IDs, tokens or health values.
 - Deleting a user deletes every row they own, raw payloads included.
 - Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
 

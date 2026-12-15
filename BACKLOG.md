@@ -2,7 +2,7 @@
 
 Work not yet started. Roughly in build-plan order.
 
-- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after API auth.
+- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after TLS and a public URL (API auth exists).
 - Scheduled sync phase 5 (`plans/oura-scheduled-sync.md`): check a real `daily` run on the user's ring. Needs a human.
 - Frontend: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
@@ -25,7 +25,11 @@ Work not yet started. Roughly in build-plan order.
 - Parquet export of nights.
 - Write the plan back into the person's calendar.
 - Webhooks from providers, with verification.
-- Auth on the API. Required before the gateway is reachable from anywhere but localhost.
+- TLS, CORS and a public URL for the gateway. Token auth exists (`plans/api-auth.md`); the gateway stays on 127.0.0.1 until TLS.
+- Rate limits on failed tokens (401s). Needed once the gateway is reachable beyond localhost.
+- A JSON answer from the Oura authorize route, `{"authorize_url": ...}`, for a frontend (`plans/api-auth.md`, U4). Today the person gets the link with curl.
+- `last_used_at` on API tokens, to spot unused ones (cut from `plans/api-auth.md`).
+- Clean up expired and revoked `api_tokens` rows. They stay until their user is deleted.
 - Per-source consent screens.
 - Export all of a user's data as JSON and Parquet.
 - Tables not made yet: `jobs` (`label_runs` and `plan_runs` plus a timer are enough for one worker), `deliveries`, `eval_results`.
@@ -36,7 +40,6 @@ Work not yet started. Roughly in build-plan order.
 - `raw_payloads` keeps an exact copy of every provider response, but `busy_blocks` must never hold titles, attendees or locations. A full calendar events response would put those in `raw_payloads`. Decide before calendar work: use free/busy-only APIs, or strip fields before storing raw.
 - The public `Connection` (and so the callback's 200 body and `GET /connections`) does not show `missing_scopes`. The plan surfaces refused scopes only through the sync `notice`. Decide whether the connection should show them too.
 - `PUT`/`POST /v1/users/{userID}/connections` can still set an `oura` row to `status=active` by hand, with no tokens. The plan's permission checks (phase 3 and 4) should treat "active but no tokens" as not connected, or the generic route should refuse it.
-- The authorize route is a plain GET with no auth, so anyone who can reach localhost can start a connect for any user id. Fine while the API stays on localhost; fix with API auth.
 - `internalError` in `gateway/internal/api/respond.go` logs `r.URL.Path`, which holds user ids (seen as `path=/v1/users/<uuid>/...`). `AGENTS.md` says logs hold the route pattern, never ids. Log `r.Pattern` instead. Found while writing the phase 3 gates.
 - An Oura refresh holds a database transaction (one pool connection) open across the HTTP call to the token URL, up to its 15 s timeout. The plan asks for this (row lock), and it is fine for one person. With many users syncing at once it could use up the pool. Still open: the scheduler (2026-12-13) runs one person at a time, so it holds at most one such connection. Revisit when runs go parallel.
 - A sync's 5xx and 429 retries really wait (1 s, 2 s, or `Retry-After` up to 60 s), inside the HTTP request. A sync with many failing types can take minutes, and the caller's HTTP timeout may cut it off. Found while building phase 4. Still open for the hand route: the scheduler (2026-12-13) has no HTTP caller, so there the waits are harmless, under its 10-minute run limit.
