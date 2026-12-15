@@ -1,31 +1,28 @@
 # Handoff
 
-_Last updated: 2026-12-14 (Grade the plan session: `## Review` of `plans/llm-planner.md` written, branch `llm-planner-plan`, PR #8)_
+_Last updated: 2026-12-15 (Plan session: review fixes applied to `plans/llm-planner.md`, branch `llm-planner-plan`, PR #8)_
 
 ## Where things stand
 
 On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth, the 19-type Oura sync, the hourly scheduler, the night read routes), the research tables in `data/research/`, and the **Python worker** in `worker/` (package `sleepworker`). The worker builds `nights` (`plans/oura-nights.md`) and one rule plan per person per evening in `recommendations` (`plans/sleep-plan.md`). No model is called: every plan has `fallback_reason` `no_model_configured`.
 
-On this branch: **`plans/llm-planner.md`**, the plan for the real AI planner (Claude picks tonight's four times and gives up to 3 tips; code checks both). A Plan session wrote it. **This session graded it.** The plan now ends with a `## Review` section: 16 findings, LR1 to LR16 (1 Blocker, 5 Major, 10 Minor). No other line of the plan changed. The plan is **not frozen**. No code, no gates yet.
+On this branch: **`plans/llm-planner.md`**, the plan for the real AI planner. Claude (`claude-sonnet-5-5`, off unless `PLANNER=claude`) picks tonight's four times and gives up to 3 tips; code checks both. Written 2026-12-14, graded the same day (LR1 to LR16 in its `## Review`). On 2026-12-15 the user answered the review with "fix the issues", to this session's proposed answers. Every finding's smallest fix is now in the plan body, marked "(Review LRn)". The arbitration is recorded at the end of `## Review`. **Not frozen yet.** No gates, no code.
 
-The plan's decisions from the user (2026-12-14), L1 to L5 in the plan: plan first, then the normal flow; the Claude API, off unless `PLANNER=claude`; the `anthropic` SDK is approved (dry run: `anthropic 2.21.0` plus 15 packages); default model `claude-sonnet-5-5`; the four times plus 1 to 3 tips.
+The user's decisions, L1 to L8 in the plan:
 
-How the review checked the SDK: against the `anthropic-sdk-python` source on GitHub `main` (`_version.py` says `2.21.0`) and the live structured-outputs docs page. The package is still not installed in `worker/.venv`. The build must still read the installed copy.
+- L1: plan first, then the normal flow. L2: the Claude API. L3: the `anthropic` SDK is approved (dry run: `anthropic 2.21.0` plus 15 packages). L4: the four times plus 1 to 3 tips. L5: `claude-sonnet-5-5` ("there is simple data").
+- L6 (LR6): when the times fail, tips are dropped; `engine.tip_checks` still keeps the results. L7 (LR10): no server-side fallback; plain `client.messages.create`. L8 (LR7): nightly `lowest_heart_rate_bpm`, `average_heart_rate_bpm`, `average_hrv_ms` may go to Anthropic; series never.
 
-The findings that most change the plan:
+What the fixes changed in the plan, in short:
 
-- **LR1 (Blocker):** gates L4 and L11 need phase-2 code (`tips`, `tip_checks`) but sit in phase 1. Phase 1 cannot go green.
-- **LR2:** with no credentials, SDK `2.21.0` does not fail when the client is built. It fails on each call, with a `TypeError`. So `planner off: claude not configured` would never be logged, and L12 (which fakes a raise at build) hides it.
-- **LR3:** structured outputs rejects `maxItems` and other count limits with a 400. The gates only use a fake client, so a bad schema would make every real call a quiet `model_error`.
-- **LR4:** the fake client accepts any keyword, so no gate proves the real SDK takes the request. Fix: one case through a real client with a local transport.
-- **LR5:** A4's reason is wrong. The advisory lock, not the transaction, keeps "still due?" and the insert safe. The call can move out of the transaction, under the same lock.
-- **LR6:** tips kept on a rule plan put model text in a row marked `rules-1` / `template`.
+- Gates: L4's and L11's `tips` asserts moved to L8, so phase 1 can go green (LR1). L12 uses a real SDK client with credentials cleared (LR2). L5 walks `SCHEMA` for features the API rejects (LR3). New L3b sends one request through the real SDK on a local transport (LR4). New L13: the model call runs outside any transaction (LR5). Gates use a local `APIConnectionError` class, so only L1, L3b and L12 import `anthropic` (LR13). L11 tests a new `__main__.build_planner()` (LR14).
+- Design: `ClaudePlanner` raises `ClaudeNotConfigured` when the SDK finds no credentials (LR2). `SCHEMA` has no count limits (LR3). The runner calls the model under the lock but outside the transaction (LR5). `last_call` is reset per call and holds the stop reason (LR8, LR11). The SDK's loggers stay at `WARNING` (LR9). Timeout 600 s, 1 retry (LR12). Named `config.planner()` and `config.planner_model()` (LR15). A bool cell never matches a number (LR16).
 
 Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
-## Verification (2026-12-14, this branch)
+## Verification (2026-12-15, this branch)
 
-Only `plans/llm-planner.md` (the `## Review` section, appended) and this file changed. `make test-full` exit 0: Go `ok` in all 6 packages; pytest 94 passed. `make vet`, `make lint`, `make build` exit 0. Run from the worktree `hungry-spence-614eed`, with the main checkout's `.env` and `worker/.venv`, against Homebrew Postgres on 5432 (`sleep_planner_test`).
+Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `ok` in all 6 packages; pytest 94 passed. `make vet`, `make lint`, `make build` exit 0.
 
 ## Build decisions (no gate covers them)
 
@@ -51,7 +48,7 @@ Only `plans/llm-planner.md` (the `## Review` section, appended) and this file ch
 
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
-- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L5; Sonnet 5.5 by default; plan graded, not frozen, not built). Until it is built, every plan is a rule plan.
+- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L8; Sonnet 5.5 by default; no server-side fallback; tips only on an LLM plan; plan graded, not frozen, not built). Until it is built, every plan is a rule plan.
 - **Python is the worker's language, with psycopg, pandas and pytest only** (user, 2026-12-14, `plans/oura-nights.md` D5).
 
 - **Upserts by natural key** live in `internal/store` table specs (`conflict` field). Recommendations are the exception. `Tokens.Connect`, `Tokens.Locked` and `SyncState` are hand-written connection SQL, not CRUD. `DeleteBySource` is generated from the spec.
@@ -80,12 +77,7 @@ Only `plans/llm-planner.md` (the `## Review` section, appended) and this file ch
 
 ## Needs a human
 
-1. **Decide on the `plans/llm-planner.md` findings, then freeze the plan.** The `## Review` section ends with "What the user must decide":
-   1. LR6: when the times fail, drop the tips (a), or keep them with a marker (b)?
-   2. LR10: keep server-side fallback (beta endpoint; on Sonnet 5.5 it retries only `cyber` and `frontier_llm` refusals), or drop it?
-   3. LR7: nightly heart rate and HRV summaries (`lowest_heart_rate_bpm`, `average_heart_rate_bpm`, `average_hrv_ms`) go to Anthropic. Is that what L2 allowed?
-   4. Every other finding (LR1 to LR5, LR8, LR9, LR11 to LR16): apply its smallest fix, or not?
-   Findings are not acted on until you decide (`AGENTS.md`).
+1. **Freeze `plans/llm-planner.md`.** Read it, then say "freeze". After that, a "Write the gates" session writes L1 to L13 and shows each one failing.
 2. **Credentials for phase 3 of that plan.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`.
 3. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 4. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -93,7 +85,7 @@ Only `plans/llm-planner.md` (the `## Review` section, appended) and this file ch
 
 ## Next step
 
-You decide on the findings (item 1 above). Then a session applies the fixes you chose to the plan body and marks it frozen. After that, a "Write the gates" session writes L1 to L12 as fixed, and shows each one failing.
+Freeze the plan (item 1). Then a "Write the gates" session on `plans/llm-planner.md`.
 
 Meanwhile, the real-run check from item 3 still stands:
 
