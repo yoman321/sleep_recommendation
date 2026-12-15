@@ -195,11 +195,15 @@ FROM nights WHERE user_id = '<user id>' ORDER BY day DESC LIMIT 14;
 After its night builds, each worker pass also makes **one plan for tonight** per person (`plans/sleep-plan.md`): when to be in bed, when to start winding down, the last time for caffeine and the last time to finish a hard workout, each with its reasons. It goes into `recommendations`, readable at `GET /v1/users/{id}/recommendations`.
 
 - It is made once, at or after **`PLAN_AT_LOCAL`** (default `15:00`) in the person's own zone, for the night ahead (the wake date). An evening the worker missed gets no plan. A plan is never changed; a re-plan would add a row.
-- No LLM is chosen yet, so every plan is a **rule plan**: wake at the person's usual wake time (median of their usable nights in the last 28 days), bedtime = wake − sleep need (8 h from research, or their own once 10 nights are rated rested) − time to fall asleep, cutoffs from the rules file `worker/rules/rules-1.toml`. Each number in that file cites a research finding, checked against `RESEARCH_DIR` at start. Nothing leaves the machine.
+- With `PLANNER` unset or `none` (the default), every plan is a **rule plan**: wake at the person's usual wake time (median of their usable nights in the last 28 days), bedtime = wake − sleep need (8 h from research, or their own once 10 nights are rated rested) − time to fall asleep, cutoffs from the rules file `worker/rules/rules-1.toml`. Each number in that file cites a research finding, checked against `RESEARCH_DIR` at start. Nothing leaves the machine.
 - Every plan passes 9 checks before it is stored. It needs at least 7 usable nights in the last 28 days; with fewer, no plan (`plan_runs` says `skipped`, `not_enough_nights`).
 - If `RESEARCH_DIR` (default `data/research`) or `RULES_FILE` (default `worker/rules/rules-1.toml`) cannot be read, the worker logs one ERROR line and makes no plans; night builds go on. The research files come from their own pull request.
 
-Each attempt logs one JSON line (`outcome`, `engine_kind`, `fallback_reason`, `duration_ms`) and is one row in `plan_runs`:
+**Claude as the planner** (`plans/llm-planner.md`, opt-in). Set `PLANNER=claude` in `.env`. Once per person per evening the worker then sends the plan prompt (tonight's facts, the last 28 nights' summaries including nightly heart rate and HRV, the research findings; no ids, name or heart-rate series) to the Claude API, model `PLANNER_MODEL` (default `claude-sonnet-5-5`). Code checks the answer; if it fails a check, or the call fails, the rule plan is stored with `fallback_reason` `check_failed` or `model_error`. `plan->'engine'->'model_call'` holds the served model, the stop reason and the token counts, never text.
+
+Credentials are the SDK's own; the worker never reads or stores a key. Either sign in once with `ant auth login` (a browser sign-in that saves a profile), or put `ANTHROPIC_API_KEY=...` in `.env`. With `PLANNER=claude` and no credentials, the worker logs `planner off: claude not configured` at start and makes rule plans. Any other `PLANNER` value stops the worker at start.
+
+Each attempt logs one JSON line (`outcome`, `engine_kind`, `fallback_reason`, `planner`, `duration_ms`; when a model was asked, `model_stop_reason`, and on `model_error`, `model_error_class`) and is one row in `plan_runs`:
 
 ```sql
 SELECT night, outcome, reason, engine_version, started_at FROM plan_runs

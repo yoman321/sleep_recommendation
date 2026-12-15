@@ -1,0 +1,97 @@
+"""The Claude planner: one Messages API call per plan (plans/llm-planner.md).
+
+It only fetches the model's text. planner.make_plan still parses it and runs
+every check, so nothing here decides what is stored. `anthropic` is imported
+only when a real client is built, so PLANNER=none never loads it.
+"""
+
+from . import checks, planner
+
+
+class ClaudeNotConfigured(Exception):
+    """The SDK found no API key, auth token or profile."""
+
+
+class ModelAnswerUnusable(Exception):
+    """The answer has no usable text: a refusal, a max_tokens stop, or no text block."""
+
+    def __init__(self, stop_reason):
+        super().__init__(stop_reason)
+        self.stop_reason = stop_reason
+
+
+def _object(props: dict) -> dict:
+    # Structured outputs wants every key required and no extra keys (Review LR3).
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+_STR = {"type": "string"}
+_NUM = {"type": "number"}
+_REASON_TYPES = {"value": _NUM}  # every other reason key is a string
+
+
+def _reason(source: str, keys: set) -> dict:
+    props = {k: ({"type": "string", "enum": [source]} if k == "source" else _REASON_TYPES.get(k, _STR))
+             for k in sorted(keys)}
+    return _object(props)
+
+
+_TIP = _object({
+    "finding_id": _STR,
+    "text": _STR,
+    # No minItems/maxItems beyond 0 or 1: the tip checks enforce 1 to 5 (Review LR3).
+    "evidence": {"type": "array", "items": _object({
+        "day": _STR, "column": _STR, "value": {"type": ["number", "string", "boolean"]}})},
+})
+
+def _field(key: str, typ) -> dict:
+    if key == "reasons":
+        return {"type": "array", "items": {"anyOf": [_reason(s, keys) for s, keys in checks.REASON_KEYS.items()]}}
+    if key == "warnings":
+        return {"type": "array", "items": _STR}
+    return _NUM if typ == (int, float) else _STR
+
+
+# A guide for the model only; the checks still run on every answer.
+SCHEMA = _object({
+    **{k: _field(k, typ) for k, typ in checks.REQUIRED.items()},
+    "tips": {"type": "array", "items": _TIP},  # at most 3: checked in code
+})
+
+
+class ClaudePlanner(planner.Planner):
+    kind = "claude"
+
+    def __init__(self, model: str, client=None):
+        if client is None:
+            import anthropic
+
+            try:
+                # SDK default timeout; one retry of its own, no loop of ours (Review LR12).
+                client = anthropic.Anthropic(timeout=600, max_retries=1)
+            except anthropic.CredentialsError as e:
+                # A named profile, or ANTHROPIC_CONFIG_DIR, with no usable profile in it.
+                raise ClaudeNotConfigured from e
+        # Anthropic() with no credentials does not raise; each call would (Review LR2).
+        if client.api_key is None and client.auth_token is None and client.credentials is None:
+            raise ClaudeNotConfigured
+        self.client = client
+        self.name = model
+        self.last_call = None
+
+    def propose(self, prompt_text: str) -> str:
+        self.last_call = None  # never the previous person's call (Review LR8)
+        resp = self.client.messages.create(
+            model=self.name,
+            max_tokens=16000,
+            thinking={"type": "adaptive"},
+            output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
+            messages=[{"role": "user", "content": prompt_text}],
+        )
+        self.last_call = {"served_model": resp.model, "stop_reason": resp.stop_reason,
+                          "input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
+        if resp.stop_reason == "end_turn":
+            for block in resp.content:
+                if block.type == "text":
+                    return block.text
+        raise ModelAnswerUnusable(resp.stop_reason)

@@ -2,7 +2,8 @@
 
 A pass builds nights (plans/oura-nights.md), then makes tonight's plans
 (plans/sleep-plan.md). If the research or rules cannot be loaded, the plan
-step stays off and night builds go on.
+step stays off and night builds go on. PLANNER picks who proposes the plan
+(plans/llm-planner.md): none, or claude.
 """
 
 import datetime as dt
@@ -15,6 +16,8 @@ from . import config, db, jsonlog, plan_schedule, planner, prompt, research, rul
 
 log = logging.getLogger("sleepworker")
 TICK_SECONDS = 60
+# The SDK and its HTTP library log request bodies (the prompt) at DEBUG with ANTHROPIC_LOG=debug (Review LR9).
+SDK_LOGGERS = ("anthropic", "httpx2", "httpcore2")
 
 
 class Shutdown(BaseException):
@@ -35,12 +38,29 @@ def load_plan_setup() -> runner.PlanSetup | None:
         return None
 
 
-def one_pass(conn, setup) -> None:
+def build_planner() -> planner.Planner:
+    """The planner PLANNER asks for. With none, nothing from anthropic is imported or built."""
+    if config.planner() == "none":
+        return planner.NoModel()
+    from . import claude_planner
+
+    try:
+        pl = claude_planner.ClaudePlanner(config.planner_model())
+    except claude_planner.ClaudeNotConfigured as e:
+        log.error("planner off: claude not configured", extra={"error": type(e).__name__})
+        return planner.NoModel()
+    finally:
+        # Set after the SDK is loaded: its import reads ANTHROPIC_LOG and may lower them.
+        for name in SDK_LOGGERS:
+            logging.getLogger(name).setLevel(logging.WARNING)
+    return pl
+
+
+def one_pass(conn, setup, pl) -> None:
     now = dt.datetime.now(dt.UTC)
     runner.run_due(conn, now)
     if setup is not None:
-        # No model is chosen yet (plans/sleep-plan.md, S4): every plan is a rule plan.
-        runner.plan_due(conn, now, planner.NoModel(), setup=setup)
+        runner.plan_due(conn, now, pl, setup=setup)
 
 
 def main(argv: list[str]) -> int:
@@ -50,6 +70,7 @@ def main(argv: list[str]) -> int:
     jsonlog.setup()
     conn = db.connect(config.database_url())
     setup = load_plan_setup()
+    pl = build_planner()
     stop = threading.Event()
 
     def on_signal(signum, frame):
@@ -60,12 +81,12 @@ def main(argv: list[str]) -> int:
     signal.signal(signal.SIGTERM, on_signal)
     try:
         if argv[0] == "once":
-            one_pass(conn, setup)
+            one_pass(conn, setup, pl)
             return 0
         log.info("worker started")
         while not stop.is_set():
             try:
-                one_pass(conn, setup)
+                one_pass(conn, setup, pl)
             except Exception as e:  # noqa: BLE001 - one bad pass must not stop the loop
                 log.error("worker pass failed", extra={"error": type(e).__name__,
                                                        "sqlstate": getattr(e, "sqlstate", None)})

@@ -1,62 +1,51 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Write the gates session: gate L3b now checks `Authorization: Bearer <key>`, as the plan's L9 says; branch `llm-planner-plan`, PR #8. Next: a Build session, phase 1.)_
+_Last updated: 2026-12-15 (Build session, **phase 1 of `plans/llm-planner.md` done**; branch `llm-planner-plan`, PR #8. Stopped at the phase boundary. Next: a Build session, phase 2.)_
 
 ## Where things stand
 
-On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth, the 19-type Oura sync, the hourly scheduler, the night read routes), the research tables in `data/research/`, and the **Python worker** in `worker/` (package `sleepworker`). The worker builds `nights` (`plans/oura-nights.md`) and one rule plan per person per evening in `recommendations` (`plans/sleep-plan.md`). No model is called: every plan has `fallback_reason` `no_model_configured`.
+On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth, the 19-type Oura sync, the hourly scheduler, the night read routes), the research tables in `data/research/`, and the **Python worker** in `worker/` (package `sleepworker`). The worker builds `nights` (`plans/oura-nights.md`) and one rule plan per person per evening in `recommendations` (`plans/sleep-plan.md`).
 
-On this branch: **`plans/llm-planner.md`** (frozen 2026-12-15 by the user) and **its gates**, L1 to L13 plus L3b. No implementation yet. The user's decisions are L1 to L9 in the plan (Claude API, `anthropic` SDK approved, Sonnet 5.5, tips dropped when the times fail, no server-side fallback, nightly heart-rate summaries may go to Anthropic, the key goes only in `Authorization: Bearer <key>`).
+On this branch: **`plans/llm-planner.md`** (frozen 2026-12-15; changed once after that by the user, L9: the key goes only in `Authorization: Bearer <key>`), **its gates** (L1 to L13 plus L3b), and now **phase 1, "Claude behind the slot"**:
 
-What changed since the plan froze (2026-12-15, user: "Yes, change it"): a Build session for phase 1 stopped before any code, because `anthropic` 2.21.0 sends the key only as `Authorization: Bearer <key>`. A Plan session wrote that into `plans/llm-planner.md` (L9, invariant 6, gate L3b's row). The `## Review` findings are untouched (LR4's fix text still says `x-api-key`; it is history). Then a Write the gates session changed gate L3b to match, and nothing else: `worker/tests/test_llm_claude.py` `test_l3b_request_on_real_sdk` now asserts the `authorization` header is exactly `Bearer sk-test-SENTINEL-KEY`, there is no `x-api-key` header, no other header holds the key, and the body does not hold it.
+- `worker/requirements.txt`: `anthropic==2.21.0` and its 15 dependencies (Build decision 13).
+- `worker/sleepworker/config.py`: `planner()` (`PLANNER`: `none` or `claude`; unset or empty is `none`; anything else is `SystemExit` naming `PLANNER`) and `planner_model()` (`PLANNER_MODEL`, default `claude-sonnet-5-5`).
+- `worker/sleepworker/claude_planner.py` (new): `ClaudePlanner(model, client=None)`, `ClaudeNotConfigured`, `ModelAnswerUnusable`, `SCHEMA`. One `client.messages.create` call: `model`, `max_tokens` 16000, `thinking` adaptive, `output_config` effort `high` with the JSON schema, one user message. Client `timeout` 600, `max_retries` 1. `last_call` holds served model, stop reason and token counts.
+- `worker/sleepworker/__main__.py`: `build_planner()`; `main` passes its planner to every pass.
+- `worker/sleepworker/runner.py`: the model call runs under the plan lock but outside any transaction (invariant 9).
+- `worker/sleepworker/planner.py`: `engine.model_call`; `Planner.kind`; the model log fields.
+- `README.md` ("The worker makes tonight's plan") and `.env.example`: `PLANNER`, `PLANNER_MODEL`, credentials (`ant auth login`, or `ANTHROPIC_API_KEY` in `.env`).
 
-What the gates session added:
+No real API call was made. There are no credentials on this Mac.
 
-- `worker/tests/llm_fakes.py`: test helpers. A fake Anthropic client, a local `APIConnectionError(Exception)`, a fake planner, the P3 proposal, tips, and the fixture's flat nights.
-- `worker/tests/test_llm_claude.py`: L1, L2, L3, L3b, L4, L5, L11 (no database).
-- `worker/tests/test_llm_tips.py`: L6, L7, L8 (the flow), L9 (no database).
-- `worker/tests/test_llm_runner.py`: L8 (stored plan through `plan_due`), L10, L12, L13 (database).
-- Research fixture: `F038` (regularity), `F100` (referral), `F003` (blank `recommendation`) copied from `data/research/findings.csv`, and sources `windred2024_regularity` and `kapur2017_aasm_osa_testing` from `sources.csv`. Byte-for-byte the same, except `F038`'s `summary`, which ends in ` SENTINEL-PROMPT` (L10).
-- The one planned change: `worker/tests/test_checks_flow.py` line 159, `llm-fake-prompt-1` → `llm-fake-prompt-2`. It fails until phase 2.
-
-Only L1, L3b and L12 import `anthropic` (Review LR13). `anthropic` is **not** installed; that is phase 1.
+Not done (phase 2, "Tips"): `tips.py`, `prompt-2`, the tip parts of `make_plan` (`nights_flat`, `tips`, `engine.tip_checks`, `engine.tips_dropped_reason`), `prompt.recent_flat`, `tips_kept` in the log, the plan's "Out" items in `BACKLOG.md`.
 
 Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
-## Gates seen failing (2026-12-15, before any build)
+## Gates
 
-Each one fails on missing behaviour. None fails on a typo, a test import, or a fixture.
+Seen failing before any build (2026-12-15), each on missing behaviour: L1, L3b, L12 on `ModuleNotFoundError: No module named 'anthropic'`; L2 on `config` having no `planner`; L3, L4, L5 on no `sleepworker.claude_planner`; L10, L11 on no `__main__.build_planner`; L13 on `AssertionError: INTRANS`.
 
-| Gate | Phase | Test(s) | Failure line |
-| --- | --- | --- | --- |
-| L1 | 1 | `test_l1_package` | `ModuleNotFoundError: No module named 'anthropic'` |
-| L2 | 1 | `test_l2_settings` | `AttributeError: module 'sleepworker.config' has no attribute 'planner'` |
-| L3 | 1 | `test_l3_request` | `ModuleNotFoundError: No module named 'sleepworker.claude_planner'` |
-| L3b | 1 | `test_l3b_request_on_real_sdk` | `ModuleNotFoundError: No module named 'anthropic'`. With `anthropic==2.21.0` in a scratch venv (not this repo's): `ModuleNotFoundError: No module named 'sleepworker.claude_planner'` |
-| L4 | 1 | `test_l4_answer`, `test_l4_unusable_answer_is_model_error[end_turn, max_tokens, refusal]`, `test_l4_sdk_error_is_model_error` | `ModuleNotFoundError: No module named 'sleepworker.claude_planner'` |
-| L5 | 1 | `test_l5_schema` | `ModuleNotFoundError: No module named 'sleepworker.claude_planner'` |
-| L6 | 2 | `test_l6_base_tip_passes`, `test_l6_one_change_one_failure[a to m]` (13), `test_l6_passing_cases` (3) | `TypeError: make_plan() got an unexpected keyword argument 'nights_flat'` |
-| L7 | 2 | `test_l7_too_many`, `test_l7_duplicate_finding`, `test_l7_not_a_list[not_a_list, missing]` | `TypeError: make_plan() got an unexpected keyword argument 'nights_flat'` |
-| L8 | 2 | `test_l8_llm_plan_keeps_passing_tips`, `test_l8_failed_times_drop_tips`, `test_l8_model_error_and_no_model` | `TypeError: make_plan() got an unexpected keyword argument 'nights_flat'` |
-| L8 | 2 | `test_l8_plan_due_with_no_model` | `KeyError: 'tips'` |
-| L9 | 2 | `test_l9_prompt_version` | `AssertionError: assert 'prompt-1' == 'prompt-2'` |
-| L9 | 2 | `test_l9_tips_lines` | `assert "Also give up to 3 tips: ..." in "# Task Propose tonight's sleep plan ..."` |
-| L9 | 2 | `test_l9_recent_flat_matches_prompt_csv` | `AttributeError: module 'sleepworker.prompt' has no attribute 'recent_flat'` |
-| L10 | 1 | `test_l10_logs_and_secrets[plain, anthropic_log_debug]` | `AttributeError: module 'sleepworker.__main__' has no attribute 'build_planner'` |
-| L11 | 1 | `test_l11_off_means_off` | `AttributeError: module 'sleepworker.__main__' has no attribute 'build_planner'` |
-| L12 | 1 | `test_l12_no_credentials` | `ModuleNotFoundError: No module named 'anthropic'` |
-| L13 | 1 | `test_l13_call_outside_transaction` | `AssertionError: INTRANS` (the model call runs inside the plan transaction today) |
-| planned | 2 | `test_checks_flow.py::test_p7_llm_plan_kept` | `AssertionError: assert 'llm-fake-prompt-1' == 'llm-fake-prompt-2'` |
+After phase 1 (2026-12-15), all phase 1 gates pass: L1, L2, L3, L3b, L4 (5 tests), L5, L10 (`plain`, `anthropic_log_debug`), L11, L12, L13.
 
-No gate passed before the work exists.
+Still failing, all phase 2, each on missing tips behaviour:
 
-L3b's header asserts were checked against the real SDK (2026-12-15, scratch venv with `anthropic==2.21.0`, `httpx2==2.18.1`, wheels only). A real `anthropic.Anthropic(api_key=...)` on `httpx2.MockTransport` sent `authorization: Bearer sk-test-SENTINEL-KEY`, no `x-api-key`, the key in no other header and not in the body. The three asserts passed on that request.
+| Gate | Test(s) | Failure line |
+| --- | --- | --- |
+| L6 | `test_l6_base_tip_passes`, `test_l6_one_change_one_failure[a to m]` (13), `test_l6_passing_cases` (3) | `TypeError: make_plan() got an unexpected keyword argument 'nights_flat'` |
+| L7 | `test_l7_too_many`, `test_l7_duplicate_finding`, `test_l7_not_a_list[not_a_list, missing]` | same `TypeError` |
+| L8 | `test_l8_llm_plan_keeps_passing_tips`, `test_l8_failed_times_drop_tips`, `test_l8_model_error_and_no_model` | same `TypeError` |
+| L8 | `test_l8_plan_due_with_no_model` | `KeyError: 'tips'` |
+| L9 | `test_l9_prompt_version` | `AssertionError: assert 'prompt-1' == 'prompt-2'` |
+| L9 | `test_l9_tips_lines` | `assert "Also give up to 3 tips: ..." in "# Task Propose tonight's sleep plan ..."` |
+| L9 | `test_l9_recent_flat_matches_prompt_csv` | `AttributeError: module 'sleepworker.prompt' has no attribute 'recent_flat'` |
+| planned | `test_checks_flow.py::test_p7_llm_plan_kept` | `AssertionError: assert 'llm-fake-prompt-1' == 'llm-fake-prompt-2'` |
 
-## Verification (2026-12-15, this branch, after the L3b change)
+## Verification (2026-12-15, this branch, after phase 1)
 
-- `make test-full`: exit 2. Go `ok` in all 6 packages. pytest: **44 failed, 93 passed**. The 44 are the 43 gate tests above plus the planned P7 line. No other test fails.
+- `make test-full`: exit 2. Go `ok` in all 6 packages. pytest: **29 failed, 108 passed**. The 29 are exactly the phase 2 tests in the table above (17 L6, 4 L7, 4 L8, 3 L9, P7). Every older test passes, P10 to P13 included.
 - `make vet`, `make lint`, `make build`: exit 0.
-- Ran with a fresh `worker/.venv` (`make worker-setup`, no `anthropic`) and `.env` copied from the main checkout (`TEST_DATABASE_URL` = `sleep_planner_test` on Homebrew :5432). Neither is committed.
+- Ran with a fresh `worker/.venv` in the worktree (`make worker-setup`) and `.env` copied from the main checkout (`TEST_DATABASE_URL` = `sleep_planner_test` on Homebrew :5432). Neither is committed.
 
 ## Build decisions (no gate covers them)
 
@@ -65,13 +54,21 @@ L3b's header asserts were checked against the real SDK (2026-12-15, scratch venv
 3. **Night writes** use `INSERT ... ON CONFLICT (user_id, day) DO UPDATE ... WHERE (...) IS DISTINCT FROM (...)`, so an unchanged night is not touched. `computed_at = now()` (database time) on a real change.
 4. **`input_range`**: sessions and documents from `window_from − 29` days, scores one day more, workouts and battery samples from `window_from − 31` days 00:00 UTC to `window_to + 2` days, half-open.
 5. **The full window** follows the plan: `from_day = min(first_day, earliest nights.day)`. When stale rows before `first_day` exist, the next build is `full` once more (the last full's `from_day` differs from `first_day`), then `recent`. The plan's rule, not a bug.
-6. **Log lines** carry `time`, `level`, `msg` plus fields. Night build: `night build` with `kind`, `outcome`, `duration_ms`, `nights_written`. Plan: `plan attempt` with `outcome`, `engine_kind`, `fallback_reason`, `duration_ms` (and `reason` when skipped). Errors: class name and SQLSTATE only.
+6. **Log lines** carry `time`, `level`, `msg` plus fields. Night build: `night build` with `kind`, `outcome`, `duration_ms`, `nights_written`. Plan: `plan attempt` with `outcome`, `engine_kind`, `fallback_reason`, `planner`, `duration_ms` (and `reason` when skipped; `model_stop_reason` when a model was asked; `model_error_class` on `model_error`). Errors: class name and SQLSTATE only.
 7. **`plan_due` takes `setup=PlanSetup(research, rules, legend, plan_at)`**: the plan names `plan_due(conn, now, planner, after_due_check=None)`, but research and rules are loaded once at start, so they come in this way.
 8. **Rule plan reason texts**: research reasons use the finding's `recommendation`. Personal ones are short sentences ("Your usual wake time over 18 usable nights in the last 28 days is 08:40."). The wind-down rule reason says "Start winding down an hour before bed."
 9. **An LLM plan's `confidence`** is the rule plan's (same facts). An LLM plan that passes has `engine.checks` = `engine.llm_checks`.
 10. **Migration round trips**: `gateway/internal/db/migrate_copy_test.go` `migrationsUpTo(t, "NNNN")`. G21 now uses it for `0003`; G1 (`0004`) and P15 (`0005`) too.
 11. **Research fixture** (`worker/tests/fixtures/research/`): 13 real findings (F001, F005 to F008, F010, F014, F016, F021, F028, F029, F042, F044) and their 9 sources, copied from branch `claude/sleep-research-4f312b`.
 12. **Read routes (phase 4)**: `labels.refs` is decoded in Go, not cast in SQL, so a non-UUID entry is simply skipped (Review 17). R3's allowed types come from `oura.DataTypes` (all but `ShapeSamples`), passed into `store.DocumentQuery.Types`, so the store does not import `oura`. `from`/`to` on R3 are cast to a date in UTC.
+13. **LLM planner packages** (approved, `plans/llm-planner.md` L3), wheels only, `make worker-setup`: `anthropic==2.21.0`, plus `annotated-types==0.8.0`, `anyio==4.16.0`, `docstring_parser==0.18.0`, `h11==0.16.0`, `httpcore2==2.18.1`, `httpx2==2.18.1`, `idna==3.22`, `jiter==0.19.0`, `opentelemetry-api==1.46.1`, `pydantic==2.14.4`, `pydantic_core==2.50.5`, `sniffio==1.3.1`, `truststore==0.10.5`, `typing-inspection==0.4.5`, `typing_extensions==4.16.0`. Exactly the plan's dry-run list. `pip freeze` of the fresh venv shows these 16 plus the 11 older pins, nothing else.
+14. **`anthropic.CredentialsError` at build counts as "not configured".** The plan says `Anthropic()` with no credentials does not raise. That holds only when `ANTHROPIC_PROFILE` and `ANTHROPIC_CONFIG_DIR` are unset and no profile is on disk. With `ANTHROPIC_CONFIG_DIR` set to a folder with no profile (L12's own setup), or a named profile that is missing, the constructor raises `anthropic.CredentialsError` (`anthropic/lib/credentials/_chain.py`, steps 3 and 5: "failures propagate"). `ClaudePlanner.__init__` turns that one class into `ClaudeNotConfigured`, so it gives the same ERROR line and `NoModel`, as invariant 4 asks (the worker does not stop). Checked both paths: L12 (config dir set) and by hand with all `ANTHROPIC_*` unset (the `api_key`/`auth_token`/`credentials` all-`None` check).
+15. **`Planner.kind`** is the `planner` log field: `"none"` on the base class (so `NoModel` and test fakes log `none`), `"claude"` on `ClaudePlanner`. `name` stays the model id, for `engine_version`.
+16. **`make_plan` returns one more key, `"log"`**: the model fields of the `plan attempt` line. `model_stop_reason` is there when a model was asked (`propose` did not raise `NoModelConfigured`): `last_call.stop_reason`, or null when the call raised. `model_error_class` is the exception's class name on `model_error`, `ModelAnswerUnusable` included. `engine.model_call` is a copy of `pl.last_call` (or null) on every stored plan, rule plans too.
+17. **Runner**: `_plan_person` re-checks due and calls `after_due_check` with no transaction, then `_make` (inputs, facts, prompt, `make_plan`; writes nothing), then `with conn.transaction()`: re-check due again, then `_store` (the `recommendations` and `plan_runs` inserts, or the `skipped` row). The `failed` row and the unlock are as before.
+18. **`SCHEMA`**: built from `checks.REQUIRED` and `checks.REASON_KEYS`. A reason's `source` is `{"type": "string", "enum": [<its source>]}`; `value` is a number. A tip's evidence `value` is `{"type": ["number", "string", "boolean"]}`. Two union nodes in all. No count limits. The real API has not seen it yet (phase 3).
+19. **`build_planner`** imports `claude_planner` (and so `anthropic`) only when `PLANNER=claude`. It sets the `anthropic`, `httpx2` and `httpcore2` loggers to `WARNING` in a `finally`, so after the not-configured path too (the SDK's import has already read `ANTHROPIC_LOG` by then). `main` calls it once at start, after `load_plan_setup`; a bad `PLANNER` value stops the worker there.
+20. **Until phase 2, a real Claude answer always fails `shape`.** `SCHEMA` asks for `tips` (L5), but `checks._shape` wants the keys of `REQUIRED` exactly. Phase 2 pops `tips` before the checks. So every `PLANNER=claude` plan would be `check_failed` today. Phase 3 must wait for phase 2 (the plan's order already says so).
 
 ## Gate APIs to keep
 
@@ -93,7 +90,7 @@ L3b's header asserts were checked against the real SDK (2026-12-15, scratch venv
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
 - **The API key goes only in the `Authorization` header, as `Bearer <key>`, not `x-api-key`** (user, 2026-12-15, "Yes, change it"; `plans/llm-planner.md` L9, invariant 6, gate L3b). The plan stays frozen with this change. Reason: `anthropic` 2.21.0 sends the key only that way (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`).
-- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L8; Sonnet 5.5 by default; no server-side fallback; tips only on an LLM plan; plan frozen 2026-12-15, not built). Until it is built, every plan is a rule plan.
+- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L8; Sonnet 5.5 by default; no server-side fallback; tips only on an LLM plan; plan frozen 2026-12-15; phase 1 built 2026-12-15, tips not yet). With `PLANNER` unset or `none`, every plan is a rule plan.
 - **Python is the worker's language, with psycopg, pandas and pytest only** (user, 2026-12-14, `plans/oura-nights.md` D5).
 
 - **Upserts by natural key** live in `internal/store` table specs (`conflict` field). Recommendations are the exception. `Tokens.Connect`, `Tokens.Locked` and `SyncState` are hand-written connection SQL, not CRUD. `DeleteBySource` is generated from the spec.
@@ -121,15 +118,16 @@ L3b's header asserts were checked against the real SDK (2026-12-15, scratch venv
 
 ## Needs a human
 
-1. **Start a Build session, phase 1**, on branch `llm-planner-plan` (or on `main` once PR #8 is merged) (package, settings, `ClaudePlanner`, `build_planner`, the runner change, `model_call`, logs). Gates L1 to L5, L10 to L13. Facts the stopped build already checked in the installed SDK source (keep them): `Anthropic.api_key`, `.auth_token`, `.credentials` (`_client.py` lines 194, 195, 252); env vars `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR`; `httpx2.MockTransport` (`httpx2/_transports/mock.py`); `messages.create` takes `model`, `max_tokens`, `messages`, `thinking`, `output_config`; `APIConnectionError`, `RateLimitError`, `APIStatusError` (`_exceptions.py`); loggers `anthropic`, `httpx2`, `httpcore2`; psycopg `conn.info.transaction_status`. The wheels-only dry run gave exactly the plan's 16 versions. Nothing is pinned or committed yet.
-2. **Credentials for phase 3.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`.
-3. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
-4. Check the first real scheduled-sync `daily` run, if not done yet.
-5. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
+1. **`AGENTS.md` Stack is out of date** (agents may not write it). It should say: worker dependencies now include `anthropic` (with what it pulls in, pinned in `worker/requirements.txt`; approved in `plans/llm-planner.md` L3); worker settings now include `PLANNER` (`none` or `claude`) and `PLANNER_MODEL` (default `claude-sonnet-5-5`); credentials are the SDK's (`ANTHROPIC_API_KEY`, or a profile from `ant auth login`); and "No LLM is called yet" no longer holds when `PLANNER=claude`.
+2. **Start a Build session, phase 2** ("Tips"), on branch `llm-planner-plan`. Gates L6 to L9 and P7's `prompt-2` line.
+3. **Credentials for phase 3.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`. Do the real run only after phase 2 (Build decision 20).
+4. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
+5. Check the first real scheduled-sync `daily` run, if not done yet.
+6. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
 
 ## Next step
 
-A Build session on `plans/llm-planner.md`, **phase 1 only**, on branch `llm-planner-plan`. It installs `anthropic` from wheels (`worker/.venv/bin/pip install --only-binary=:all: anthropic==2.21.0`, pin all 16 in `worker/requirements.txt`). Phase 1 is green when L1 to L5 and L10 to L13 pass. L6 to L9 and P7's `prompt-2` line stay red until phase 2.
+A Build session on `plans/llm-planner.md`, **phase 2 only** ("Tips"), on branch `llm-planner-plan`: `tips.py`, `prompt-2`, the tip parts of `make_plan`, `prompt.recent_flat`, `tips_kept` in the log, and the plan's "Out" items in `BACKLOG.md`. Phase 2 is green when L6 to L9 and P7 pass and every phase 1 gate still passes.
 
 ```bash
 make test-full
