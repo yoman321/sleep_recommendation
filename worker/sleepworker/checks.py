@@ -191,7 +191,8 @@ def check_reason(reason, p, ctx: Context) -> str:
             clocks.add(rule_plan.local_time(ctx.night, usual)[11:16])
         v = float(reason["value"])
         allowed = {v, float(f"{v:.0f}"), float(p["sleep_need_hours"]), float(facts.WINDOW_DAYS)}
-        allowed |= {float(x) for x in ctx.facts.values() if x is not None}
+        allowed |= {float(x) for x in ctx.facts.values()
+                    if isinstance(x, (int, float)) and not isinstance(x, bool)}  # a non-number fact allows nothing
     text = reason["text"]
     if any(f"{int(h):02d}:{m}" not in clocks for h, m in _CLOCK.findall(text)):
         return "failed"
