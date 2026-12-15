@@ -2,15 +2,12 @@
 
 Work not yet started. Roughly in build-plan order.
 
-- Oura in (Week 1): `plans/oura-ingest.md` (frozen). Phases 1 to 6 done. Real ring synced 2026-12-13, all 19 types ok. See `handoff.md` "Phase 6 results".
 - Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after API auth.
-- Scheduled sync: `plans/oura-scheduled-sync.md` (frozen). Phases 1 to 4 built and green. Phase 5, a real run against the user's ring for a day, needs a human. See `handoff.md`.
+- Scheduled sync phase 5 (`plans/oura-scheduled-sync.md`): check a real `daily` run on the user's ring. Needs a human.
 - Frontend: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
-- Oura nights phase 5 and sleep plan phase 5: real runs on the user's data. Need a human, and the research PR merged for the plans.
 - Whoop in: same shape as Oura.
 - Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
-- Python worker: night labeller, rule plans and the Claude planner with tips are built (`plans/oura-nights.md`, `plans/sleep-plan.md`, `plans/llm-planner.md` phases 1 and 2). The Claude planner's phase 3, a real run with the user's credentials, needs a human.
 - The offline eval suite for LLM plans (50 to 100 cases, pass rate). Possible now that a model is wired; its own plan. Out of `plans/llm-planner.md`.
 - Per-person consent to send a person's data to a model. v1 has one switch, `PLANNER`, for the whole worker (`plans/llm-planner.md`, A1).
 - Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).

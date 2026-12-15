@@ -5,7 +5,7 @@ Read fully before writing code.
 ## Files
 
 - `AGENTS.md` — these rules.
-- `plans/<feature>.md` — spec for the current work. Plan findings go in the same file, under `## Review` at the end.
+- `plans/<feature>.md` — spec for the current work. Plan findings go in the same file, under `## Review`. What was done with each finding goes under `## Decisions`, after it.
 - `handoff.md` — where the work stands, next step. Overwritten each session.
 - `BACKLOG.md` — work not yet started.
 - `README.md` — human setup.
@@ -42,33 +42,47 @@ make worker-once                                 # one worker pass, then exit
 
 ## Sessions
 
-One role per session. Never take two.
+One session takes a feature from plan to pull request. Do not stop between steps. Stop only for "Stop and ask" below.
 
-| Role | Reads | Writes |
-|---|---|---|
-| Plan | `AGENTS.md`, `handoff.md`, code | `plans/<feature>.md` |
-| Grade the plan | plan, code | `plans/<feature>.md` — `## Review` section only |
-| Write the gates | frozen plan | failing tests only |
-| Build | frozen plan, failing tests | code, `handoff.md` |
-| Review the build | plan, diff | `plans/<feature>.impl-review.md` |
+| Step | Who | Reads | Writes |
+|---|---|---|---|
+| Plan | main agent | `AGENTS.md`, `handoff.md`, code | `plans/<feature>.md` |
+| Grade the plan | fresh subagent | plan, code | `plans/<feature>.md` — `## Review` section only |
+| Decide findings | main agent | plan, `## Review` | `plans/<feature>.md`, then it is frozen |
+| Write the gates | main agent | frozen plan | failing tests only |
+| Build | main agent | frozen plan, failing tests | code, `handoff.md` |
+| Review the build | fresh subagent | plan, diff | `plans/<feature>.impl-review.md` |
+| Fix and ship | main agent | build review | code, `handoff.md`, the pull request |
 
-- Identify your role from the prompt. Ambiguous → ask before starting.
 - Read `handoff.md` first. Rewrite it whole before ending. Never append to it.
-- Write all output to disk before the session ends.
-- If you produced it, say so before grading it.
+- Write all output to disk as you go. A session can stop at a usage limit. `handoff.md` must let the next session pick up from there.
+- Grading is done by a fresh subagent (the Agent tool). Give it the file paths to read, not your reasoning. Never grade in the context that wrote the artifact.
 - Grading output: severity, location, why it breaks, smallest fix. No praise, no summary of the artifact.
-- Never edit the body of an artifact you are grading. Grading the plan writes back to the plan file, but only by replacing its `## Review` section — append that section if absent, overwrite it whole if present, leave every other line untouched.
-- Never edit the plan while building against it.
-- Findings are arbitrated by a human. Do not act on them.
-- Build one phase at a time. Stop at the boundary.
-- Plan is wrong → stop and say so. Do not work around it.
+- A grader never edits the body of what it grades. Grading the plan writes back to the plan file, but only by replacing its `## Review` section — append that section if absent, overwrite it whole if present, leave every other line untouched.
+- The main agent decides every finding: apply it, or reject it with a reason. Log each one under `## Decisions` in the plan. A finding that hits "Stop and ask" goes to the user.
+- The plan freezes once its findings are decided. Never edit the plan while building against it.
+- Plan is wrong mid-build → stop building. Fix the plan, have a fresh subagent grade the change, log it under `## Decisions`, then go on. Do not work around it in code.
+- Commit after each step: plan, review, gates, each build chunk, fixes. A bad step must be easy to undo.
+- Same failure after 3 fix attempts → stop. Open a draft pull request that names the failure, pastes the output and says what was tried.
+
+## Stop and ask
+
+Stop and ask the user before any of these. Say what you need and why, in one message. Everything else: decide, log it, go on.
+
+- Security: login, auth, sessions, permissions, OAuth tokens, keys, encryption, CORS, anything that could leak user data, anything that makes the API reachable beyond localhost.
+- Money: anything that can charge. A paid API call (the worker with `PLANNER=claude` bills `ANTHROPIC_API_KEY`, not the Claude plan). A costlier model or a higher token limit as a default. A new paid service.
+- Dependencies: add, upgrade or remove one.
+- Data loss: a migration that drops or rewrites columns or rows, or deleting data.
+- Invariants: changing any rule under "Invariants" below.
+- Product direction: a choice the plan does not settle and a user would notice. A small assumption is not one: state it, log it, go on.
+- Anything "Boundaries" says never to do.
 
 ## Tests first
 
-- After the plan freezes, the first code written is its gates. No implementation in that session.
+- After the plan freezes, the first code written is its gates. Commit them alone, before any implementation.
 - Derive gates from the plan's invariants, not from an implementation.
 - Run each gate. Show it failing. Confirm it fails for missing behavior — not a typo, missing import, or unbuilt fixture.
-- A gate that passes before the work exists is not a gate. Stop and report it as a plan defect.
+- A gate that passes before the work exists is not a gate. Treat it as a plan defect: fix the plan, re-grade, log it.
 - Never relax, skip, or delete a gate to reach green.
 - Assert the invariant, not the shape.
 
@@ -79,6 +93,8 @@ Done requires all of: gates observed failing before the change, then `make test-
 A clean review is not verification.
 
 Handing off with a failure: name it, paste the output.
+
+When all of that passes: push the feature branch and open a pull request. Its body lists what changed, every finding with its decision, every assumption made, and what is still open. The pull request is where the user checks the work.
 
 **Without asking:** read files, read-only diagnostics, any command above, start or restart the dev server.
 
