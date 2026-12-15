@@ -1,6 +1,6 @@
 # Plan: a real AI planner (Claude picks tonight's times and gives tips)
 
-_Status: **frozen 2026-12-15 by the user** ("Yes, freeze it"). Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Next: a "Write the gates" session. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
+_Status: **frozen 2026-12-15 by the user** ("Yes, freeze it"). Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Changed once after freezing (user, 2026-12-15, "Yes, change it"): the key goes only in `Authorization: Bearer <key>`, not `x-api-key` (L9; invariant 6 and gate L3b). The plan stays frozen with this change. Next: a "Write the gates" session changes L3b, then phase 1 is built. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
 
 ## Goal
 
@@ -12,7 +12,7 @@ Code still checks everything the model says. The 9 existing checks decide whethe
 
 ## Decisions (the user)
 
-Asked by this session. L1 to L5 on 2026-12-14. L6 to L8 on 2026-12-15: the session proposed these answers to the review's questions, and the user replied "fix the issues".
+Asked by this session. L1 to L5 on 2026-12-14. L6 to L8 on 2026-12-15: the session proposed these answers to the review's questions, and the user replied "fix the issues". L9 on 2026-12-15, after the plan froze: a Build session found the key header wrong.
 
 | # | Question | Answer |
 | --- | --- | --- |
@@ -24,6 +24,7 @@ Asked by this session. L1 to L5 on 2026-12-14. L6 to L8 on 2026-12-15: the sessi
 | L6 | Tips when the times fail? (Review LR6) | **Drop them.** A rule plan always has `tips` `[]`. The tip checks are still stored in `engine.tip_checks`. |
 | L7 | Server-side fallback? (Review LR10) | **Drop it.** Plain `client.messages.create`, no `betas`, no `fallbacks`. A refusal is a `model_error` rule plan. |
 | L8 | Nightly heart-rate summaries to Anthropic? (Review LR7) | **Yes.** Each night's `lowest_heart_rate_bpm`, `average_heart_rate_bpm` and `average_hrv_ms` are sent, as S5 allows. Heart-rate series are not. |
+| L9 | Which header carries the API key? (Build session, phase 1, 2026-12-15) | **Only `Authorization`, as `Bearer <key>`**: "Yes, change it". The plan said `x-api-key`, but `anthropic` 2.21.0 sends the key only as `Authorization: Bearer <key>` (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`) and never sets `x-api-key` for this client. Changes invariant 6 and gate L3b. |
 
 Carried over from `plans/sleep-plan.md`, unchanged: S2 (the LLM picks, code checks, rule plan on failure), S5 (what the model may see), S11 (UTC copies), S12 (hard limits on an LLM plan).
 
@@ -216,7 +217,7 @@ The `plan attempt` line gains `planner` (`none` or `claude`) and, when a model w
 3. Every stored plan passes the 9 checks. Every stored tip passed all of its tip checks, and only an LLM plan has tips.
 4. Any model failure (no credentials, network, rate limit, refusal, bad JSON, a failed check) gives the rule plan with a named `fallback_reason`. The worker does not stop.
 5. The model's raw answer and the prompt are never stored or logged, by our code or by the SDK's loggers.
-6. The API key is never in the repo, the database, a log line, a plan or a request body. It goes only in the `x-api-key` header.
+6. The API key is never in the repo, the database, a log line, a plan or a request body. It goes only in the `Authorization` header, as `Bearer <key>` (L9).
 7. Tests never call the network: `ClaudePlanner` gets a fake client, or a real client on a local transport (Review LR4).
 8. Plans are never overwritten; a new evening adds a row (`AGENTS.md`).
 9. The model call never runs inside a database transaction (Review LR5).
@@ -234,7 +235,7 @@ A **fake client** is an object with `.messages.create(**kwargs)` that records `k
 | L1 | Package | `import anthropic` works in `worker/.venv`; `anthropic.__version__` equals the pin in `worker/requirements.txt`. | — |
 | L2 | Settings | `config.planner()`: `PLANNER` unset or `""` → `none`; `claude` → `claude`; `Claude` or `openai` → `SystemExit` whose message names `PLANNER`. `config.planner_model()`: `PLANNER_MODEL` unset → `claude-sonnet-5-5`; set → that value. | 1 |
 | L3 | Request | `ClaudePlanner("claude-sonnet-5-5", client=fake).propose("PROMPT-TEXT")` → one call. Its kwargs: `model` `claude-sonnet-5-5`, `max_tokens` 16000, `thinking` `{"type": "adaptive"}`, `output_config.effort` `high`, `output_config.format.type` `json_schema`, `messages` exactly `[{"role": "user", "content": "PROMPT-TEXT"}]`; no `system`, no `betas`, no `fallbacks`. | 2 |
-| L3b | Request on the real SDK (Review LR4) | A real `anthropic.Anthropic(api_key="sk-test-SENTINEL-KEY", http_client=...)` whose transport answers locally (the build checks `httpx2`'s source for `MockTransport`) with a canned `end_turn` message. `ClaudePlanner("claude-sonnet-5-5", client=that).propose("PROMPT-TEXT")` returns the canned text. The captured request: method `POST`, path `/v1/messages`; JSON body keys and values as L3 lists them; no `anthropic-beta` header; `sk-test-SENTINEL-KEY` only in `x-api-key`, not in the body or any other header. | 2, 6, 7 |
+| L3b | Request on the real SDK (Review LR4) | A real `anthropic.Anthropic(api_key="sk-test-SENTINEL-KEY", http_client=...)` whose transport answers locally (the build checks `httpx2`'s source for `MockTransport`) with a canned `end_turn` message. `ClaudePlanner("claude-sonnet-5-5", client=that).propose("PROMPT-TEXT")` returns the canned text. The captured request: method `POST`, path `/v1/messages`; JSON body keys and values as L3 lists them; no `anthropic-beta` header; `sk-test-SENTINEL-KEY` only in the `Authorization` header (value `Bearer sk-test-SENTINEL-KEY`), not in the body or any other header; and no `x-api-key` header (L9). | 2, 6, 7 |
 | L4 | Answer | Fake `end_turn` with blocks `[thinking, text "ABC"]` → returns `"ABC"`; `last_call` = `{"served_model": <response.model>, "stop_reason": "end_turn", "input_tokens": 1200, "output_tokens": 300}` from the fake. `refusal`, `max_tokens`, and `end_turn` with no text block → each raises `ModelAnswerUnusable`. A good call (1200 / 300), then a `refusal` (900 / 40) → `last_call` holds `refusal`, 900, 40 (Review LR8). A fake raising the local `APIConnectionError` after a good call → `last_call` `None`. Through `make_plan`, each failing case → rule plan, `fallback_reason` `model_error`, `llm_checks` null, `engine.model_call.stop_reason` `refusal` / `max_tokens` / `end_turn` for the three answer cases and `model_call` null for the raise (Review LR11). | 4 |
 | L5 | Schema (Review LR3) | `SCHEMA["required"]` as a set equals the keys of `checks.REQUIRED` plus `tips`; the reason `anyOf` key sets equal the `checks.REASON_KEYS` values. A walk over every node: each object node has `additionalProperties` `false` and `required` equal to its `properties` keys; no node has `maxItems`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, `minLength`, `maxLength`, `oneOf` or `not`; `minItems` is absent, 0 or 1; no node holds `anyOf` beside `type` or `properties`; union nodes (`anyOf`, or a `type` list) number 16 or fewer. | 3 |
 | L6 | Tip checks | A base tip (`F038`, a sentence with no numbers, two evidence cells copied from the fixture's flat nights) passes. One change each, the named check fails: (a) `finding_id` `F999` → `tip_finding`; (b) `F003` (blank `recommendation`) → `tip_finding`; (c) `F100` (`referral`) → `tip_finding`; (d) evidence `day` `2026-12-20` → `tip_evidence`; (e) `column` `refs` → `tip_evidence`; (f) `value` one more than the cell → `tip_evidence`; (g) a cell that is empty → `tip_evidence`; (h) `evidence` `[]` → `tip_shape`; (i) an extra key `why` → `tip_shape`; (j) "around 22:30" in `text` → `tip_numbers`; (k) "for 45 minutes" with no such value → `tip_numbers`; (l) "insomnia" → `tip_wording`; (m) a bool cell (`usable_for_baseline` `True`) cited with value `1` → `tip_evidence` (Review LR16). Passing: the cited finding's `param_low` in the text; an evidence value in the text; the same bool cell cited with `true`. | 3 |
@@ -377,3 +378,5 @@ Confirmed, no finding: `client.beta.messages.create` takes `output_config`, `fal
 ### Arbitration (the user, 2026-12-15)
 
 The Plan session proposed: LR6 (a) drop the tips; LR10 drop the fallback; LR7 yes, nightly averages may go; every other finding gets its smallest fix. The user replied "fix the issues". Recorded as L6 to L8. Every finding's smallest fix is in the body, marked "(Review LRn)". LR4 also added gate L3b, LR5 added invariant 9 and gate L13. Frozen by the user on 2026-12-15 ("Yes, freeze it").
+
+Later on 2026-12-15, a Build session stopped on phase 1: `anthropic` 2.21.0 sends the key as `Authorization: Bearer <key>`, never `x-api-key`. The user replied "Yes, change it". Recorded as L9; invariant 6 and gate L3b now name the `Authorization` header. The plan stays frozen with this change (user, 2026-12-15).
