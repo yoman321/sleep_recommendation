@@ -1,6 +1,6 @@
 # Plan: prompt-3 (tell Claude what it may cite), Haiku by default, room to think
 
-_Status: **frozen 2026-12-15 by the user** ("ok freeze, grade, and build"; findings decided the same day, D5 and D6). Written 2026-12-15 by a Plan session, on branch `llm-planner-plan`, after `plans/llm-planner.md` (frozen, phases 1 and 2 built). Graded the same day ("Review", PR1 to PR6). The body below carries every finding's smallest fix, marked "(Review PRn)". Next: "Write the gates" (Q1 to Q9), then build phase 1._
+_Status: **frozen 2026-12-15 by the user** ("ok freeze, grade, and build"; findings decided the same day, D5 and D6). Written 2026-12-15 by a Plan session, on branch `llm-planner-plan`, after `plans/llm-planner.md` (frozen, phases 1 and 2 built). Graded the same day ("Review", PR1 to PR6). The body below carries every finding's smallest fix, marked "(Review PRn)". **Done** (user, 2026-12-15): built and merged in PR #8._
 
 ## Goal
 
