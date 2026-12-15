@@ -14,8 +14,9 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 
 ## Where things stand
 
-- On `main` (PR #10 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
+- On `main` (PRs #10, #11, #13 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening. The worker talks to Postgres directly, so API auth does not touch it.
+- Also on `main` since this branch started: PR #11, `plans/oura-keep-failed.md` (a sample type with a failed window stays `failed` after a later scope refusal, so the run is undone); PR #13, `plans/reason-text-check.md` (an LLM plan reason whose text has a wrong number is dropped, the plan kept; the prompt is `prompt-4`, so `engine_version` ends `-prompt-4`). Merged into `api-auth` on 2026-12-15.
 
 ## How agents work now (user, 2026-12-15)
 
@@ -42,4 +43,4 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 
 ## Open work
 
-- `BACKLOG.md`: the wind-down reason text says three hours, the rule is 60 minutes; no check catches reason texts. Handler 500s and panics still log `r.URL.Path` (holds user ids); the token check never does.
+- `BACKLOG.md`: three follow-ups from `reason-text-check`. Handler 500s and panics still log `r.URL.Path` (holds user ids); the token check never does.

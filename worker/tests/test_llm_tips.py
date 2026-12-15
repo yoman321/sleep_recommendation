@@ -155,7 +155,7 @@ def test_l8_llm_plan_keeps_passing_tips():
     assert [x["result"] for x in e["tip_checks"]] == ["passed", "failed", "passed"], e["tip_checks"]
     assert [x["finding_id"] for x in e["tip_checks"]] == ["F038", "F999", "F042"]
     assert e["tips_dropped_reason"] is None
-    assert out["engine_version"] == "llm-fake-prompt-3"
+    assert out["engine_version"] == "llm-fake-prompt-4"
 
 
 def test_l8_failed_times_drop_tips():
@@ -207,7 +207,7 @@ def build(rows):
 
 
 def test_l9_prompt_version():
-    assert planner.PROMPT_VERSION == "prompt-3"
+    assert planner.PROMPT_VERSION == "prompt-4"
 
 
 def test_l9_tips_lines():

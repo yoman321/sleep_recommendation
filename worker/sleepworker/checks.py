@@ -10,7 +10,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from . import rule_plan, zones
+from . import facts, rule_plan, zones
 
 NAMES = ["shape", "night_matches", "times_valid", "times_in_order", "times_in_bounds", "reasons_cited",
          "explanation_matches", "wording", "times_within_rules"]
@@ -28,6 +28,13 @@ REASON_KEYS = {
 _TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 _CLOCK = re.compile(r"\b(\d{1,2}):(\d{2})\b")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_FINDING_ID = re.compile(r"\bF\d+\b")
+# Read in reason texts. Not "one": far more often a pronoun ("one of your nights").
+NUMBER_WORDS = dict(zip(
+    "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+    "eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety".split(),
+    [*range(2, 21), *range(30, 100, 10)]))
+_NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -165,6 +172,46 @@ def _explanation_matches(p, ctx) -> bool:
                 if v is not None and not (isinstance(v, float) and math.isnan(v)):
                     allowed.add(float(v))
     return all(float(n) in allowed for n in _NUMBER.findall(rest))
+
+
+def check_reason(reason, p, ctx: Context) -> str:
+    """Numbers in one reason's text (plans/reason-text-check.md). Not one of the 9 checks.
+
+    Called only on a plan that passed all 9. `passed`, `failed`, or `not_checked`
+    for a research reason (its text paraphrases free research text)."""
+    source = reason["source"]
+    if source not in ("rule", "your_nights"):
+        return "not_checked"
+    clocks = {p[k][11:16] for k in TIME_KEYS}
+    if source == "rule":
+        allowed = _rule_numbers(reason["rule"], ctx.rules)
+    else:
+        usual = ctx.facts.get("usual_wake_minutes_after_6pm")
+        if usual is not None:
+            clocks.add(rule_plan.local_time(ctx.night, usual)[11:16])
+        v = float(reason["value"])
+        allowed = {v, float(f"{v:.0f}"), float(p["sleep_need_hours"]), float(facts.WINDOW_DAYS)}
+        allowed |= {float(x) for x in ctx.facts.values()
+                    if isinstance(x, (int, float)) and not isinstance(x, bool)}  # a non-number fact allows nothing
+    text = reason["text"]
+    if any(f"{int(h):02d}:{m}" not in clocks for h, m in _CLOCK.findall(text)):
+        return "failed"
+    rest = _FINDING_ID.sub(" ", _CLOCK.sub(" ", text))
+    found = [float(n) for n in _NUMBER.findall(rest)]
+    found += [float(NUMBER_WORDS[w.lower()]) for w in _NUMBER_WORD.findall(rest)]
+    return "passed" if all(n in allowed for n in found) else "failed"
+
+
+def _rule_numbers(name, rules) -> set:
+    v = rules.value(name)
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return set()  # banned_words: a list, so no number is its value
+    out = {float(v)}
+    if "_minutes" in name:
+        out.add(v / 60)
+    if "_hours" in name:
+        out.add(v * 60.0)
+    return out
 
 
 def _wording(p, ctx) -> bool:

@@ -9,7 +9,9 @@ import json
 
 from . import checks, rule_plan, tips
 
-PROMPT_VERSION = "prompt-3"
+PROMPT_VERSION = "prompt-4"
+# What each reason source cites: a name, never text (engine.reason_checks).
+CITE = {"rule": "rule", "your_nights": "fact", "research": "finding_id"}
 
 
 class NoModelConfigured(Exception):
@@ -36,6 +38,7 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
 
     `nights_flat` is what the prompt showed (prompt.recent_flat); tip evidence is
     checked against it. Tips are kept only on an LLM plan; a stored plan always has `tips`.
+    On a kept LLM plan, a reason whose text fails checks.check_reason is dropped.
 
     Returns {"plan": the stored object or None, "confidence", "explanation_source",
     "engine_version", "skip_reason"}. skip_reason is "rule_plan_failed_checks" when
@@ -73,10 +76,15 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
         tip_out = tips.check_tips(given, tctx)
         llm_checks = checks.run_checks(proposal, ctx)
         if checks.all_passed(llm_checks):
+            # A reason whose text has a wrong number is dropped; the plan is kept (plans/reason-text-check.md).
+            reason_checks = [{"about": r["about"], "source": r["source"], "cites": r[CITE[r["source"]]],
+                              "result": checks.check_reason(r, proposal, ctx)} for r in proposal["reasons"]]
+            proposal["reasons"] = [r for r, c in zip(proposal["reasons"], reason_checks) if c["result"] != "failed"]
+            logged["reasons_dropped"] = sum(c["result"] == "failed" for c in reason_checks)
             engine = {"kind": "llm", "rules_version": rules.version, "prompt_version": PROMPT_VERSION,
                       "fallback_reason": None, "checks": llm_checks, "llm_checks": llm_checks,
                       "model_call": model_call, "tip_checks": tip_out["tip_checks"],
-                      "tips_dropped_reason": tip_out["tips_dropped_reason"]}
+                      "tips_dropped_reason": tip_out["tips_dropped_reason"], "reason_checks": reason_checks}
             return _result(proposal, tip_out["kept"], engine, rule["confidence"], "llm",
                            f"llm-{pl.name}-{PROMPT_VERSION}", logged)
         fallback = "check_failed"
@@ -88,7 +96,8 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     # A rule plan never holds model text: its tips are always [] (L6); the results stay for debugging.
     engine = {"kind": "rules", "rules_version": rules.version, "prompt_version": None,
               "fallback_reason": fallback, "checks": own, "llm_checks": llm_checks, "model_call": model_call,
-              "tip_checks": tip_out["tip_checks"], "tips_dropped_reason": tip_out["tips_dropped_reason"]}
+              "tip_checks": tip_out["tip_checks"], "tips_dropped_reason": tip_out["tips_dropped_reason"],
+              "reason_checks": None}
     return _result(rule["proposal"], [], engine, rule["confidence"], "template", rules.version, logged)
 
 
