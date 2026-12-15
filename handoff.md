@@ -1,6 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Build session, **`plans/llm-prompt-3.md` phase 1 built**: prompt-3, Haiku default, `max_tokens` 32000. Every gate passes. Branch `llm-planner-plan`, PR #8. Next: its phase 2, real calls, needs the user's yes. The `AGENTS.md` Stack line on `PLANNER_MODEL` needs the user's yes too. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+_Last updated: 2026-12-15 (Plan session: **`plans/llm-prompt-3.md` phase 2a done: one Haiku call on the fixture passed all 9 checks.** Phase 1 built (prompt-3, Haiku default, `max_tokens` 32000). Branch `llm-planner-plan`, PR #8. Next: phase 2b, the real run on real nights (= `plans/llm-planner.md` phase 3), needs the user's yes. The `AGENTS.md` Stack line on `PLANNER_MODEL` needs the user's yes too.)_
+
+## Phase 2a: Haiku call on the fixture (2026-12-15, the user: "Yes, run it")
+
+Same way as the second real call: test fixture (fake nights, 16-finding research fixture, Toronto, night 2026-12-15), `make_plan` with `build_planner()`, `PLANNER=claude`, `PLANNER_MODEL` unset (so the new default `claude-haiku-5-5`), prompt `prompt-3`. Nothing stored; the answer printed to the session only. Script in the session scratchpad, not committed.
+
+- `end_turn`, 35.6 s. Served `claude-haiku-5-5`. Tokens: **13,370 in, 8,653 out**. At $0.10 / $0.50 per million: about **0.57 cents**. Input grew by 682 tokens (the new section); output fell from 10,276.
+- **All 9 checks passed.** `engine.kind` `llm`, `engine_version` `llm-claude-haiku-5-5-prompt-3`. Before prompt-3 the same call failed `reasons_cited`.
+- The plan: wake 08:40, bed 00:30, wind-down 21:30, caffeine 15:42, workout 20:30, sleep need 8 h, no warnings. 10 reasons: two `your_nights` (usual wake 880.0, usual minutes to fall asleep 10.0), one `rule` (`personal_sleep_need_min_rested_nights`), seven `research` (F038, F042, F028, F005, F001, F021, F014). The explanation uses only the plan's times and 8.
+- **No tips** (`tips` `[]`, `tip_checks` `[]`). Expected: the fixture's nights are all the same (plan D4). Tips are judged in phase 2b, on real nights.
+
 
 ## Build: `plans/llm-prompt-3.md` phase 1 (2026-12-15, this session)
 
@@ -218,7 +228,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Needs a human
 
-0. **`plans/llm-prompt-3.md` phase 2** (real calls, see Next step) and **the `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Both need the user's yes.
+0. **`plans/llm-prompt-3.md` phase 2b** (the real run, see Next step) and **the `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Both need the user's yes.
 1. **Phase 3 of `plans/llm-planner.md`, the real run.** Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -226,10 +236,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-Phase 2 of `plans/llm-prompt-3.md` needs the user's yes (real calls, costs money):
-
-a. One Haiku call on the test fixture, as the second real call was (`make_plan` with `build_planner()`, `PLANNER=claude`, nothing stored, the answer printed to the session only). About 0.7 cents. Report the 9 check results, the token counts and `stop_reason`. Expected: 9 of 9. A failure means a new plan, not a quick fix.
-b. Then `plans/llm-planner.md` phase 3, the real run on `sleep_planner`.
+Phase 2b of `plans/llm-prompt-3.md` needs the user's yes (real call, costs about half a cent with Haiku): `plans/llm-planner.md` phase 3, the real run on `sleep_planner` with `PLANNER=claude` (Needs a human, item 1). The user reads the times, reasons and tips. Phase 2a (the fixture call) is done: 9 of 9.
 
 Also waiting on the user: the `AGENTS.md` Stack line (`PLANNER_MODEL` default `claude-haiku-5-5`). A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
 
