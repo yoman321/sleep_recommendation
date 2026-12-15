@@ -25,7 +25,15 @@ Phase 2, "Tips" (this commit):
 - `runner.py`: `tips_kept` on the `plan attempt` line.
 - `README.md` (tips, `tips_kept`), `BACKLOG.md` (the plan's "Out" items).
 
-No real Messages call has been made. Credentials (2026-12-15, the user's go-ahead): `ant` 2.20.0 installed with `brew install anthropics/tap/ant`; `ant auth login` done, the user approved in the browser; the profile `default` (`~/.config/anthropic/`) is active. `ant models list` works (free), and `build_planner()` with `PLANNER=claude` returns a `ClaudePlanner` that finds the profile. Whether the Console organization has credits is not known: only a Messages call shows it.
+No real Messages call has been made. Credentials (2026-12-15, the user's go-ahead): `ant` 2.20.0 installed with `brew install anthropics/tap/ant`; `ant auth login` done, the user approved in the browser; the profile `default` (`~/.config/anthropic/`) is active. `ant models list` works (free), and `build_planner()` with `PLANNER=claude` returns a `ClaudePlanner` that finds the profile. The organization has credits: see the first real call below.
+
+**First real call (2026-12-15, the user: "Yes, test it")**, on the **test fixture** (fake nights, the 16-finding research fixture, Toronto, night 2026-12-15), not on `sleep_planner`, and nothing stored. Script: `make_plan` with `build_planner()` (`PLANNER=claude`, default model), run once by hand. Result:
+
+- The API accepted the request and `SCHEMA` (no 400). Served model `claude-sonnet-5-5`, `stop_reason` `end_turn`, 16.9 s.
+- Tokens: 12,688 in, 1,958 out. At $2 / $10 per million: about 4.5 cents. The real research table has 138 findings, not 16, so a real evening costs more (plan A2 guessed about 25,000 tokens in, 5 to 10 cents).
+- **Claude's plan failed 3 of the 9 checks: `reasons_cited`, `explanation_matches`, `wording`.** So the rule plan was kept (`fallback_reason` `check_failed`). Claude gave no tips (`tips` `[]`, `tip_checks` `[]`, not dropped).
+- Why each failed is not known: the answer is never stored or logged (invariant 5). Likely causes, from the checks: a `your_nights` reason whose `value` is not exactly the fact's value, or a `research` reason citing an id not in the table, or a `rule` reason naming a knob that is not a user choice (`reasons_cited`); a number or clock time in the explanation that is not in the plan (`explanation_matches`); a banned word such as "treat" or "causes" in a reason or the explanation (`wording`).
+- To find out: one more call on the fixture, with the failing reasons printed to the session only (fake data, about 5 cents, needs the user's yes). A fix is then most likely a prompt change, which is a plan change (a Plan session).
 
 Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
