@@ -94,9 +94,10 @@ func (s *Server) requireOuraConnection(w http.ResponseWriter, r *http.Request, u
 }
 
 func (s *Server) mountOura() {
-	s.mux.HandleFunc("GET /v1/users/{userID}/connections/oura/authorize", s.ouraAuthorize)
+	s.handle("GET /v1/users/{userID}/connections/oura/authorize", s.ouraAuthorize)
+	// Public: Oura sends the person's browser here. The single-use state names the person.
 	s.mux.HandleFunc("GET /v1/oauth/oura/callback", s.ouraCallback)
-	s.mux.HandleFunc("POST /v1/users/{userID}/connections/oura/sync", s.ouraSync)
+	s.handle("POST /v1/users/{userID}/connections/oura/sync", s.ouraSync)
 }
 
 // ouraConfigured is false without the client credentials or the token key:

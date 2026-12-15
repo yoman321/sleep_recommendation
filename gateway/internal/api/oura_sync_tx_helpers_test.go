@@ -145,6 +145,7 @@ func syncCtx(ctx context.Context, env *syncEnv, userID string, q url.Values) (in
 	if err != nil {
 		return 0, nil, err
 	}
+	req.Header.Set("Authorization", "Bearer "+tokenOf(userID))
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return 0, nil, err

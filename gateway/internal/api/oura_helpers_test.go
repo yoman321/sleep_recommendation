@@ -123,6 +123,7 @@ func (e *ouraEnv) newUser(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.st.Users.Delete(context.Background(), u.ID) })
+	addToken(t, e.st, u.ID)
 	return u.ID
 }
 

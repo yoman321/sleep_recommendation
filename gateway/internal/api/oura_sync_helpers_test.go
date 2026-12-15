@@ -312,6 +312,7 @@ func (e *syncEnv) newUser(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.st.Users.Delete(context.Background(), u.ID) })
+	addToken(t, e.st, u.ID)
 	return u.ID
 }
 
@@ -362,7 +363,8 @@ func (e *syncEnv) followActionURL(t *testing.T, actionURL string) string {
 	if !strings.HasPrefix(actionURL, "/") {
 		t.Fatalf("action_url %q is not a path on the gateway", actionURL)
 	}
-	status, hdr, body := rawGet(t, e.srv.URL+actionURL)
+	userID := strings.Split(actionURL, "/")[3] // /v1/users/{userID}/connections/oura/authorize
+	status, hdr, body := rawGetAuth(t, e.srv.URL+actionURL, tokenOf(userID))
 	if status != http.StatusFound {
 		t.Fatalf("GET action_url %s: status %d, want 302; body %s", actionURL, status, body)
 	}
@@ -387,7 +389,12 @@ func (e *syncEnv) sync(t *testing.T, userID string, q url.Values) (int, []byte) 
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	resp, err := http.Post(u, "application/json", nil)
+	req, err := http.NewRequest(http.MethodPost, u, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tokenOf(userID))
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,8 +1,11 @@
 // Package api serves the gateway's HTTP API: basic CRUD over users and the
 // tables that belong to them. Routes use Go's standard ServeMux patterns.
 //
+// Every route but GET /healthz and the Oura callback needs the owner's API
+// token, "Authorization: Bearer <token>" (auth.go). Users and tokens are made
+// by the gateway's CLI, never over HTTP.
+//
 //	GET    /healthz
-//	POST   /v1/users                       GET /v1/users
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //
 //	For each resource below:
@@ -75,14 +78,14 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mountUsers()
 
-	mount(s.mux, "connections", s.store.Connections)
-	mount(s.mux, "sleep-sessions", s.store.SleepSessions)
-	mount(s.mux, "workouts", s.store.Workouts)
-	mount(s.mux, "busy-blocks", s.store.BusyBlocks)
-	mount(s.mux, "daily-scores", s.store.DailyScores)
-	mount(s.mux, "manual-logs", s.store.ManualLogs)
-	mount(s.mux, "nights", s.store.Nights)
-	mount(s.mux, "recommendations", s.store.Recommendations)
+	mount(s.handle, "connections", s.store.Connections)
+	mount(s.handle, "sleep-sessions", s.store.SleepSessions)
+	mount(s.handle, "workouts", s.store.Workouts)
+	mount(s.handle, "busy-blocks", s.store.BusyBlocks)
+	mount(s.handle, "daily-scores", s.store.DailyScores)
+	mount(s.handle, "manual-logs", s.store.ManualLogs)
+	mount(s.handle, "nights", s.store.Nights)
+	mount(s.handle, "recommendations", s.store.Recommendations)
 	s.mountOura()
 	s.mountReads()
 
@@ -125,12 +128,13 @@ func decodeInput[In any, PIn normalizer[In]](w http.ResponseWriter, r *http.Requ
 	return in, true
 }
 
-// mount registers the five CRUD routes for one user-owned resource.
-func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux, name string, res *store.Resource[In, Out]) {
+// mount registers the five CRUD routes for one user-owned resource, through
+// handle, so each needs the owner's token.
+func mount[In store.Input, Out store.Row, PIn normalizer[In]](handle func(string, http.HandlerFunc), name string, res *store.Resource[In, Out]) {
 	coll := "/v1/users/{userID}/" + name
 	item := coll + "/{id}"
 
-	mux.HandleFunc("POST "+coll, func(w http.ResponseWriter, r *http.Request) {
+	handle("POST "+coll, func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -151,7 +155,7 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux
 		writeJSON(w, status, out)
 	})
 
-	mux.HandleFunc("GET "+coll, func(w http.ResponseWriter, r *http.Request) {
+	handle("GET "+coll, func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -168,7 +172,7 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux
 		writeJSON(w, http.StatusOK, listResponse[Out]{Items: items})
 	})
 
-	mux.HandleFunc("GET "+item, func(w http.ResponseWriter, r *http.Request) {
+	handle("GET "+item, func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -185,7 +189,7 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux
 		writeJSON(w, http.StatusOK, out)
 	})
 
-	mux.HandleFunc("PUT "+item, func(w http.ResponseWriter, r *http.Request) {
+	handle("PUT "+item, func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -206,7 +210,7 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux
 		writeJSON(w, http.StatusOK, out)
 	})
 
-	mux.HandleFunc("DELETE "+item, func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE "+item, func(w http.ResponseWriter, r *http.Request) {
 		userID, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -223,36 +227,12 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](mux *http.ServeMux
 	})
 }
 
+// mountUsers serves a user's own record. Creating and listing users is the
+// CLI's job (plans/api-auth.md, U2); the owner may still delete themself (U6).
 func (s *Server) mountUsers() {
 	users := s.store.Users
 
-	s.mux.HandleFunc("POST /v1/users", func(w http.ResponseWriter, r *http.Request) {
-		in, ok := decodeInput[store.UserInput](w, r)
-		if !ok {
-			return
-		}
-		u, err := users.Create(r.Context(), in)
-		if err != nil {
-			writeStoreError(w, r, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, u)
-	})
-
-	s.mux.HandleFunc("GET /v1/users", func(w http.ResponseWriter, r *http.Request) {
-		f, ok := parseFilter(w, r)
-		if !ok {
-			return
-		}
-		list, err := users.List(r.Context(), f.Limit)
-		if err != nil {
-			writeStoreError(w, r, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, listResponse[store.User]{Items: list})
-	})
-
-	s.mux.HandleFunc("GET /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
+	s.handle("GET /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -265,7 +245,7 @@ func (s *Server) mountUsers() {
 		writeJSON(w, http.StatusOK, u)
 	})
 
-	s.mux.HandleFunc("PUT /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
+	s.handle("PUT /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return
@@ -282,7 +262,7 @@ func (s *Server) mountUsers() {
 		writeJSON(w, http.StatusOK, u)
 	})
 
-	s.mux.HandleFunc("DELETE /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
+	s.handle("DELETE /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathUUID(w, r, "userID")
 		if !ok {
 			return

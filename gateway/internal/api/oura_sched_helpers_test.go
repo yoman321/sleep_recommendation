@@ -218,6 +218,7 @@ func (s *schedEnv) newSchedUser(t *testing.T, tz string) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.st.Users.Delete(context.Background(), u.ID) })
+	addToken(t, s.st, u.ID)
 	s.connect(t, u.ID, schedT0.Add(30*24*time.Hour))
 	return u.ID
 }

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"sleepplanner/gateway/internal/store"
 )
 
 // G14 (plans/oura-ingest.md): adding action_url to the error shape changes no
@@ -20,9 +22,9 @@ func TestOtherErrorsUnchanged(t *testing.T) {
 		status                   int
 		want                     string
 	}{
-		{"validation 400", "POST", "/v1/users", `{"timezone": "Mars/Base"}`, 400,
+		{"validation 400", "PUT", "/v1/users/{own}", `{"timezone": "Mars/Base"}`, 400,
 			`{"error":{"code":"invalid","message":"must be an IANA time zone such as America/Toronto, or an offset such as -05:00","field":"timezone"}}` + "\n"},
-		{"unknown field 400", "POST", "/v1/users", `{"display_name": "x", "nope": 1}`, 400,
+		{"unknown field 400", "PUT", "/v1/users/{own}", `{"display_name": "x", "nope": 1}`, 400,
 			`{"error":{"code":"invalid_json","message":"unknown field \"nope\""}}` + "\n"},
 		{"unknown record 404", "GET", "/v1/users/00000000-0000-0000-0000-000000000000", "", 404,
 			`{"error":{"code":"not_found","message":"no such record"}}` + "\n"},
@@ -34,6 +36,7 @@ func TestOtherErrorsUnchanged(t *testing.T) {
 	servers := map[string]string{"with Oura configured": env.srv.URL}
 	plain := newTestServer(t) // api.NewServer, no Oura settings
 	servers["without Oura settings"] = plain.URL
+	own, tok := newTokenUser(t, env.st, store.UserInput{DisplayName: "errors-unchanged"})
 
 	for sname, base := range servers {
 		for _, tc := range cases {
@@ -42,8 +45,9 @@ func TestOtherErrorsUnchanged(t *testing.T) {
 				if tc.body != "" {
 					rdr = strings.NewReader(tc.body)
 				}
-				req, _ := http.NewRequest(tc.method, base+tc.path, rdr)
+				req, _ := http.NewRequest(tc.method, base+strings.ReplaceAll(tc.path, "{own}", own), rdr)
 				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Authorization", "Bearer "+tok)
 				resp, err := http.DefaultClient.Do(req)
 				if err != nil {
 					t.Fatal(err)

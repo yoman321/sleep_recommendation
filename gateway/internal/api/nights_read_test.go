@@ -27,11 +27,12 @@ func seedStore(t *testing.T) *store.Store {
 	return store.New(pool)
 }
 
-func newReadUser(t *testing.T, c client) string {
+// newReadUser makes a user with a token, and a client that sends it: a token
+// reaches only its own user, so each user gets its own client.
+func newReadUser(t *testing.T, st *store.Store, base string) (string, client) {
 	t.Helper()
-	uid := c.must(201, "POST", "/v1/users", map[string]any{"display_name": "read", "timezone": "America/Toronto"})["id"].(string)
-	t.Cleanup(func() { c.do("DELETE", "/v1/users/"+uid, nil) })
-	return uid
+	uid, tok := newTokenUser(t, st, store.UserInput{DisplayName: "read", Timezone: "America/Toronto"})
+	return uid, client{t: t, base: base, token: tok}
 }
 
 func errMsg(out map[string]any) (code, msg, field string) {
@@ -72,12 +73,17 @@ func sameList(a, b []string) bool {
 
 func TestNightDetail(t *testing.T) {
 	srv := newTestServer(t)
-	c := client{t: t, base: srv.URL}
-	a, b := newReadUser(t, c), newReadUser(t, c)
+	seed := seedStore(t)
+	a, c := newReadUser(t, seed, srv.URL)
+	b, cb := newReadUser(t, seed, srv.URL)
 	ua, ub := "/v1/users/"+a, "/v1/users/"+b
 
 	session := func(u, sid, typ, start string, secs int) string {
 		st, _ := time.Parse(time.RFC3339, start)
+		c := c
+		if u == ub {
+			c = cb
+		}
 		return c.must(201, "POST", u+"/sleep-sessions", map[string]any{
 			"source": "oura", "source_id": sid, "day": "2026-12-11", "tz": "-05:00", "sleep_type": typ,
 			"start_at": st.Format(time.RFC3339), "end_at": st.Add(time.Duration(secs) * time.Second).Format(time.RFC3339),
@@ -188,9 +194,9 @@ func TestNightDetail(t *testing.T) {
 
 func TestTimeSeriesRead(t *testing.T) {
 	srv := newTestServer(t)
-	c := client{t: t, base: srv.URL}
 	st := seedStore(t)
-	a, b := newReadUser(t, c), newReadUser(t, c)
+	a, c := newReadUser(t, st, srv.URL)
+	b, cb := newReadUser(t, st, srv.URL)
 	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	to := from.Add(24 * time.Hour)
 	hr := func(ts time.Time, v float64, ctx string) store.Sample {
@@ -231,7 +237,7 @@ func TestTimeSeriesRead(t *testing.T) {
 	if n := len(c.must(200, "GET", q+"&source=whoop", nil)["items"].([]any)); n != 0 {
 		t.Errorf("source=whoop items = %d, want 0", n)
 	}
-	bItems := c.must(200, "GET", fmt.Sprintf("/v1/users/%s/time-series?metric=heart_rate&from=%s&to=%s", b, f(from), f(to)), nil)["items"].([]any)
+	bItems := cb.must(200, "GET", fmt.Sprintf("/v1/users/%s/time-series?metric=heart_rate&from=%s&to=%s", b, f(from), f(to)), nil)["items"].([]any)
 	if len(bItems) != 1 || bItems[0].(map[string]any)["value"] != 120.0 {
 		t.Errorf("user B items = %v, want only B's sample", bItems)
 	}
@@ -251,9 +257,9 @@ func TestTimeSeriesRead(t *testing.T) {
 
 func TestProviderDocumentsRead(t *testing.T) {
 	srv := newTestServer(t)
-	c := client{t: t, base: srv.URL}
 	st := seedStore(t)
-	a, b := newReadUser(t, c), newReadUser(t, c)
+	a, c := newReadUser(t, st, srv.URL)
+	b, cb := newReadUser(t, st, srv.URL)
 	ctx := context.Background()
 	doc := func(uid, typ, id, body string) {
 		t.Helper()
@@ -306,7 +312,7 @@ func TestProviderDocumentsRead(t *testing.T) {
 	}
 	one("?type=daily_stress", "t1")
 
-	bItems := c.must(200, "GET", "/v1/users/"+b+"/provider-documents?type=daily_spo2", nil)["items"].([]any)
+	bItems := cb.must(200, "GET", "/v1/users/"+b+"/provider-documents?type=daily_spo2", nil)["items"].([]any)
 	if len(bItems) != 1 || bItems[0].(map[string]any)["external_id"] != "sb" {
 		t.Errorf("user B items = %v, want only sb", bItems)
 	}
