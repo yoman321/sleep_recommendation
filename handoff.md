@@ -33,7 +33,14 @@ No real Messages call has been made. Credentials (2026-12-15, the user's go-ahea
 - Tokens: 12,688 in, 1,958 out. At $2 / $10 per million: about 4.5 cents. The real research table has 138 findings, not 16, so a real evening costs more (plan A2 guessed about 25,000 tokens in, 5 to 10 cents).
 - **Claude's plan failed 3 of the 9 checks: `reasons_cited`, `explanation_matches`, `wording`.** So the rule plan was kept (`fallback_reason` `check_failed`). Claude gave no tips (`tips` `[]`, `tip_checks` `[]`, not dropped).
 - Why each failed is not known: the answer is never stored or logged (invariant 5). Likely causes, from the checks: a `your_nights` reason whose `value` is not exactly the fact's value, or a `research` reason citing an id not in the table, or a `rule` reason naming a knob that is not a user choice (`reasons_cited`); a number or clock time in the explanation that is not in the plan (`explanation_matches`); a banned word such as "treat" or "causes" in a reason or the explanation (`wording`).
-- To find out: one more call on the fixture, with the failing reasons printed to the session only (fake data, about 5 cents, needs the user's yes). A fix is then most likely a prompt change, which is a plan change (a Plan session).
+- Sonnet's exact failing parts were not captured.
+
+**Second real call (2026-12-15, the user: "switch to haiku model, and also rerun for testing")**, same fixture, model `claude-haiku-5-5`. The user chose Haiku for lower cost: `PLANNER_MODEL=claude-haiku-5-5` is now in the main checkout's `.env` (with `PLANNER=` still empty, so the worker still makes rule plans). The code default stays `claude-sonnet-5-5` (plan L5, gate L2). The answer was printed to the session only, never stored. Result:
+
+- The API accepted the request and `SCHEMA` on Haiku too. `end_turn`, 43.6 s. Tokens: 12,688 in, **10,276 out** (thinking at effort `high`). At $0.10 / $0.50 per million: about 0.6 cents, about 7 times less than the Sonnet call.
+- **8 of the 9 checks passed.** Only `reasons_cited` failed, on one reason: `{"source": "your_nights", "fact": "total_sleep_minutes", "value": 450}`. `total_sleep_minutes` is a column of the nights table, not one of "Tonight's facts", and the check takes only fact names (`checks._reasons_cited`: `r["fact"] not in ctx.facts`). The prompt's answer shape says only "`fact` and `value` (your_nights, the exact value given)", so the model could not tell.
+- No tips again (`tips` `[]`, `tip_checks` `[]`), on both models.
+- **Likely fix (a plan change, needs a Plan session):** `OUTPUT_SHAPE` says a `your_nights` reason's `fact` must be one of the names listed under "Tonight's facts", with its exact value, and that nights-table columns are not facts. That makes `prompt-3`. Also worth a look in the same plan: why neither model gave tips on the fixture, and whether effort `medium` would cut Haiku's output tokens.
 
 Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
