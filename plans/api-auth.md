@@ -159,3 +159,23 @@ Not a gate: "no raw-token compare" (invariant 3) has no reliable timing test; th
 ```
 
   Also in `AGENTS.md`: the `make run` comment becomes `# gateway on 127.0.0.1:8080`; add `make admin ARGS='token create --user <id>'   # user and token commands`; in Style, after the "new user-owned table" rule, add "Exception: `api_tokens` has no routes; only the CLI writes it."; in Invariants, "Request logs hold ... Never bodies, IDs, query strings, tokens or health values."
+
+## Review
+
+1. **High. Q1, Q2, Q3 (lines 142-146).** Auth, tokens and sessions are on the "Stop and ask" list. The plan answers Q2 (no expiry) and Q3 (self-delete stays) with defaults, and builds on them (A2, "No expiry", G8). It also settles 404 over 403 and the token shape. Fix: get the user's answer to Q1 to Q3 before the plan freezes, or mark the defaults "pending user" and keep them out of the gates until answered.
+
+2. **High. Order of work, step 0 (line 126).** The stubs make `store.APITokens` and `cli.Run` return "not built". `newTokenUser` calls them. So G2 to G12 fail at fixture setup, not on missing behavior, which breaks "Tests first". Parts of G5 (healthz 200, callback ignores the header) and G11 (the 200 line) would pass as soon as the fixtures work. Fix: build the migration and `store.APITokens` first as a fixture commit (with G1, G9, G13), so the HTTP and CLI gates fail on behavior. Split G5 and G11 so the parts that already pass are marked as regression guards.
+
+3. **Medium. CLI errors (line 72, G10, `main.go` L103-105 and L123-132).** `run()` errors go out as a JSON `slog.Error` line on stdout. `loadConfig` and `db.Open` failures take the same path. "stderr `gateway: <msg>`, nothing on stdout, exit 1" does not hold unless `main` changes, and G10 calls `cli.Run` in process, so it never tests `main`. Fix: say that `main` sends `user` and `token` errors to stderr and not through slog. Add a gate that runs the real dispatch and checks stdout 0 bytes, the stderr prefix and exit 1.
+
+4. **Medium. Phase 3 edit list (line 129, invariant 9).** `nights_read_test.go:32` makes its user with `POST /v1/users`, which this plan removes. It is not among edits (a) to (d), yet invariant 9 allows only 4. `TestCRUD` also asserts on the created user's body (`default_sleep_need_minutes`, `prep_minutes`), which `newTokenUser` does not return. Fix: add the `nights_read_test.go` edit, or change invariant 9 to say how many edits there are.
+
+5. **Medium. Owner check (lines 62, 64).** Three things are not specified. (a) The path `userID` must be compared in the form `pathUUID` returns (lowercase), or an uppercase UUID gives its owner a 404. (b) A protected route with no `{userID}` should fail closed. (c) A `Touch` failure should not fail the request. Fix: state all three, and add one case each to G2/G4/G12.
+
+6. **Low. CLI input checks (lines 76-79, Style).** `token create --user` takes any string. A non-UUID reaches Postgres and returns a raw `22P02` message. `--name` has no trim or length limit. `user list` stops silently at `MaxLimit`. Style puts input checks in `Normalize()` with the `validate.go` helpers. Fix: add an `APITokenInput.Normalize()` (uuid, trimmed name, max length) and gate it in G10. Say whether `user list` pages or caps.
+
+7. **Low. Scope: `last_used_at`, `Touch`, G12, A4.** Nothing in U1 to U3 asks for it. It adds a write on every read path, a race, and an error path. Fix: cut it and move it to `BACKLOG.md`, or keep it and say who asked.
+
+8. **Low. Style exception (line 52, line 161).** The plan makes an exception to the Style rule "never hand-write CRUD" and relies on a paste into `AGENTS.md` that agents cannot do. The build breaks that rule until the user pastes. Fix: log it as a Stop-and-ask item in the PR body. State that the rule is `OAuthStates`-style by precedent.
+
+9. **Low. G11 and invariant 5 (line 117).** `internalError` (`respond.go:74`) and the panic log (`middleware.go:28`) log `r.URL.Path`, which holds the user id. A failed token lookup is a new route into that path (line 68). G11 covers only 200, 401 and 404. Fix: add a lookup-failure case to G11, or write the exception into invariant 5.
