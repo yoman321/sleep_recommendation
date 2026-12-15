@@ -53,6 +53,7 @@ type Store struct {
 
 	RawPayloads *RawPayloads
 	OAuthStates *OAuthStates
+	APITokens   *APITokens
 	TimeSeries  *TimeSeries
 	Tokens      *Tokens
 	SyncState   *SyncState
@@ -80,6 +81,7 @@ func newStore(pool *pgxpool.Pool, db dbtx) *Store {
 
 		RawPayloads: &RawPayloads{db: db},
 		OAuthStates: &OAuthStates{db: db},
+		APITokens:   &APITokens{db: db},
 		TimeSeries:  &TimeSeries{db: db},
 		Tokens:      &Tokens{db: db},
 		SyncState:   &SyncState{db: db},

@@ -42,8 +42,9 @@ func newTestServer(t *testing.T) *httptest.Server {
 }
 
 type client struct {
-	t    *testing.T
-	base string
+	t     *testing.T
+	base  string
+	token string // sent as Authorization: Bearer when set
 }
 
 func (c client) do(method, path string, body any) (int, map[string]any) {
@@ -59,6 +60,9 @@ func (c client) do(method, path string, body any) (int, map[string]any) {
 	}
 	req, _ := http.NewRequest(method, c.base+path, rdr)
 	req.Header.Set("Content-Type", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		c.t.Fatal(err)
