@@ -34,7 +34,7 @@ _Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: e
 
 ## Needs the user
 
-1. Run `mv AGENTS.new.md AGENTS.md` on the `api-auth` branch (agents may not write `AGENTS.md`). It moves Commands, Stack, Style and Invariants out to `docs/project.md` and adds 5 pointer lines; nothing else changes. This replaces the old "paste the Models section" item and the `AGENTS.md` paste in `plans/api-auth.md`: both now live in `docs/project.md`.
+1. ~~Move in the new `AGENTS.md`~~: done by the user, 2026-12-15 (`AGENTS.md` keeps only fixed rules; the rest is in `docs/project.md`).
 2. After the auth PR: (`.env` done by the user, 2026-12-15) change `deploy/compose.yaml` to publish `"127.0.0.1:8080:8080"`; make a token for your real user (`make admin ARGS='token create --user <id> --name laptop'`), and a new one every 90 days.
 3. On or after 2026-12-22: claim the Max plan's $100/month API credits on claude.ai (Settings → Billing → API credits), linked to the Console organization of the `.env` key. Keep auto-reload off, buy no credits, set a $20 monthly spend limit. A one-time app reminder, `claim-max-api-credits`, fires 2026-12-22 09:00.
 4. Read the evening plans and say whether times, reasons and tips make sense. Look at `label_runs` and `nights` once the loop has run a while.
