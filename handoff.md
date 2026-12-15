@@ -34,4 +34,4 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 
 ## Open work
 
-- `BACKLOG.md`: the wind-down reason text says three hours, the rule is 60 minutes; no check catches reason texts.
+- Branch `reason-text-check` (`plans/reason-text-check.md`, 2026-12-15, user picked "drop" and prompt-4): an LLM plan's `rule` or `your_nights` reason whose text has a wrong number (digits or words) is dropped, the plan kept; `engine.reason_checks`, log `reasons_dropped`. The prompt is now `prompt-4` (shows rule values), so `engine_version` ends `-prompt-4`. Built, all checks pass; PR open, needs the user's review and merge. Three follow-ups in `BACKLOG.md`.
