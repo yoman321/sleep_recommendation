@@ -110,3 +110,11 @@ func (s *APITokens) Revoke(ctx context.Context, tokenID string) error {
 	}
 	return nil
 }
+
+// RevokeAll stops every live token of a user (a password reset, plans/email-auth.md D5).
+// Rows are kept, as Revoke keeps them.
+func (s *APITokens) RevokeAll(ctx context.Context, userID string) error {
+	_, err := s.db.Exec(ctx, `UPDATE api_tokens SET revoked_at = now() WHERE user_id = @user_id AND revoked_at IS NULL`,
+		pgx.NamedArgs{"user_id": userID})
+	return err
+}
