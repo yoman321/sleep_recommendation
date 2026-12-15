@@ -21,8 +21,9 @@ type Connection struct {
 	TokenExpiresAt *time.Time `db:"token_expires_at" json:"token_expires_at"`
 	LastSyncedAt   *time.Time `db:"last_synced_at" json:"last_synced_at"`
 	HasTokens      bool       `db:"has_tokens" json:"has_tokens"`
-	// MissingScopes: stub for the fe-ready gates; not read yet.
-	MissingScopes []string  `db:"-" json:"missing_scopes"`
+	// MissingScopes are the scopes the person refused, so a page can ask
+	// them to allow them. Written only by a connect or a sync.
+	MissingScopes []string  `db:"missing_scopes" json:"missing_scopes"`
 	CreatedAt     time.Time `db:"created_at" json:"created_at"`
 	UpdatedAt     time.Time `db:"updated_at" json:"updated_at"`
 }
@@ -44,7 +45,12 @@ func (in *ConnectionInput) Normalize() error {
 	if in.Status == "" {
 		in.Status = "pending"
 	}
-	if err := oneOf("status", in.Status, "pending", "active", "error", "revoked"); err != nil {
+	if in.Status == "active" {
+		// A generic write carries no tokens, so it cannot make a real
+		// connection. Only a provider's connect (Tokens.Connect) sets active.
+		return invalid("status", "active is set only by connecting the provider")
+	}
+	if err := oneOf("status", in.Status, "pending", "error", "revoked"); err != nil {
 		return err
 	}
 	if in.Scopes == nil {
@@ -69,7 +75,7 @@ func (in ConnectionInput) Args() pgx.NamedArgs {
 
 var connectionsSpec = tableSpec{
 	table: "connections",
-	selectCols: `id, user_id, provider, status, external_user_id, scopes, token_expires_at, last_synced_at,
+	selectCols: `id, user_id, provider, status, external_user_id, scopes, missing_scopes, token_expires_at, last_synced_at,
 		(access_token_enc IS NOT NULL) AS has_tokens, created_at, updated_at`,
 	writeCols: []column{
 		col("provider"), col("status"), col("external_user_id"), colCast("scopes", "text[]"),
@@ -82,8 +88,7 @@ var connectionsSpec = tableSpec{
 
 // SyncState reads and writes what a provider sync records on a connection:
 // the scopes found refused, when it last finished, and when the scheduler's
-// import was kept. Kept apart from the public Connection, which shows neither
-// missing_scopes nor tokens.
+// import was kept. The public Connection shows missing_scopes, never tokens.
 type SyncState struct{ db dbtx }
 
 // MissingScopes returns the scopes recorded as refused on the user's

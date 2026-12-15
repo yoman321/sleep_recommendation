@@ -6,6 +6,7 @@
 // by the gateway's CLI, never over HTTP.
 //
 //	GET    /healthz
+//	GET    /v1/me                          the token's own user
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //
 //	For each resource below:
@@ -19,7 +20,7 @@
 //	           manual-logs, nights, recommendations
 //
 //	Oura connect and sync (oura.go):
-//	GET    /v1/users/{userID}/connections/oura/authorize   302 to Oura's allow screen
+//	GET    /v1/users/{userID}/connections/oura/authorize   {"authorize_url"}: Oura's allow screen
 //	GET    /v1/oauth/oura/callback                         stores the connection and its sealed tokens
 //	POST   /v1/users/{userID}/connections/oura/sync        fetches Oura data now, ?from=&to=&types=
 //
@@ -49,7 +50,8 @@ type Server struct {
 type Config struct {
 	Sealer *auth.Sealer // nil when TOKEN_ENC_KEY is unset
 	Oura   OuraConfig
-	// CORSOrigins: stub for the fe-ready gates; not used yet.
+	// CORSOrigins are the exact origins a browser page may call from
+	// (CORS_ORIGINS). Empty: no CORS headers.
 	CORSOrigins []string
 }
 
@@ -73,7 +75,7 @@ func NewServer(s *store.Store) http.Handler {
 func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
 	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux()}
 	srv.routes()
-	return withMiddleware(srv.mux)
+	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
 }
 
 func (s *Server) routes() {
@@ -233,6 +235,16 @@ func mount[In store.Input, Out store.Row, PIn normalizer[In]](handle func(string
 // CLI's job (plans/api-auth.md, U2); the owner may still delete themself (U6).
 func (s *Server) mountUsers() {
 	users := s.store.Users
+
+	// The token's own user, for a page that holds only a token (plans/fe-ready.md).
+	s.handleSelf("GET /v1/me", func(w http.ResponseWriter, r *http.Request, userID string) {
+		u, err := users.Get(r.Context(), userID)
+		if err != nil {
+			writeStoreError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, u)
+	})
 
 	s.handle("GET /v1/users/{userID}", func(w http.ResponseWriter, r *http.Request) {
 		id, ok := pathUUID(w, r, "userID")
