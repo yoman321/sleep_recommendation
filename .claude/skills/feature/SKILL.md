@@ -17,7 +17,7 @@ git checkout -b <feature> main
 
 ## 2. Plan — `plans/<feature>.md`
 
-Sections, in order:
+Launch the `planner` agent (`docs/project.md`, Models). Give it the user's words, the feature name and the code paths to read. Read its plan yourself before grading. It must have these sections, in order:
 
 - `_Status: draft <date>._` and who asked, with their words in quotes.
 - `## Goal`: numbered problems, each with why it matters. Then `**Done when**`.
@@ -28,7 +28,7 @@ Sections, in order:
 - `## Out of scope`: what goes to `BACKLOG.md`.
 - `## Review` and `## Decisions`: empty headings.
 
-Read the code first. Never write a library call from memory: check the installed source.
+The plan names real files and functions. Never a library call from memory: the installed source is checked.
 
 ## 3. Grade
 
@@ -36,7 +36,7 @@ Launch the `plan-grader` agent. Give it the plan path and the code paths to read
 
 ## 4. Decide
 
-Under `## Decisions`, one line per finding: **Applied**, **Applied another way**, or **Rejected**, with the reason. Check the grader's claims against the code before you accept them. A finding that hits "Stop and ask" goes to the user. Set the status to **frozen**. The plan does not change after this.
+Launch the `planner` agent again to decide the findings. Check its decisions. Under `## Decisions`, one line per finding: **Applied**, **Applied another way**, or **Rejected**, with the reason. Check the grader's claims against the code before you accept them. A finding that hits "Stop and ask" goes to the user. Set the status to **frozen**. The plan does not change after this.
 
 ## 5. Gates
 
