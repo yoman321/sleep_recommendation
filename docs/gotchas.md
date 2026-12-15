@@ -4,4 +4,7 @@ Symptom → fix. Delete an entry once its cause is fixed.
 
 - Homebrew Postgres exits with "postmaster became multithreaded during startup" → start it with `LC_ALL=en_US.UTF-8` in front (`LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 start`).
 - `TEST_DATABASE_URL=... make test-full` still uses the `.env` value (the Makefile's `-include .env` + `export` beats the shell) → pass it as a make variable: `make test-full TEST_DATABASE_URL=...`, or set it in `.env`.
+- In a Claude session, `make test-full` says "TEST_DATABASE_URL is not set" → the sandbox hides `.env` from `make`. Run it in your own terminal until the fix is picked.
+- In a Claude session, `git checkout` or `git stash` fails with "unable to unlink 'AGENTS.md': Operation not permitted" → the sandbox keeps `AGENTS.md` read-only. Run that git command in your own terminal.
+- In a Claude session, `gh` fails with "x509: OSStatus -26276" → the sandbox blocks the macOS certificate check for Go tools. Run `gh` outside the sandbox.
 - A migration round-trip gate (like `TestMigration0003RoundTrip`) fails right after a new migration is added: `MigrateDown` undoes the newest one → run it on `migrationsUpTo(t, "NNNN")` (`gateway/internal/db/migrate_copy_test.go`).

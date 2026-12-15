@@ -15,8 +15,7 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 - `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Sonnet and does gates, build, fixes and the PR.
 - `.claude/settings.json` denies: push to `main`, force-push, any command with `PLANNER=claude`, reading or editing `.env`, editing `deploy/`, `gateway/Dockerfile`, `AGENTS.md`.
 - It turns on the Bash sandbox: writes only in the repo and the Go caches; `api.anthropic.com` blocked for agent commands (the user's own worker tab is not affected). Other sites are not blocked yet (needs `strictAllowlist` in the user's own settings).
-- **Known clash:** in the sandbox, `make` cannot read `.env`, so `make test-full` stops with "TEST_DATABASE_URL is not set". `test-unit`, `vet`, `lint`, `build` pass. The user picks a fix (suggested: non-secret values in a second file the Makefile also loads).
-- Because the sandbox keeps `AGENTS.md` read-only, git cannot switch to a branch where `AGENTS.md` differs. The user runs such checkouts.
+- Sandbox limits (`make test-full`, git checkouts that touch `AGENTS.md`, `gh`): see `docs/gotchas.md`. `test-unit`, `vet`, `lint`, `build` pass in it.
 
 ## Decisions still in force
 
@@ -29,8 +28,8 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 
 1. Paste the "Models" section into `AGENTS.md` (text given in chat, 2026-12-15).
 2. Set a spend limit on the Anthropic Console key. It is the only hard cap on API money.
-3. Pick a fix for the `make test-full` sandbox clash.
-4. Read the evening plans and say whether times, reasons and tips make sense.
+3. Pick a fix for the `make test-full` sandbox clash (suggested: non-secret values in a second file the Makefile also loads).
+4. Read the evening plans and say whether times, reasons and tips make sense. Look at `label_runs` and `nights` once the loop has run a while (the `oura-nights` and `sleep-plan` phase 5 checks).
 5. Not run yet: the first scheduled-sync `daily` run check; `make up` (the Docker image has never run, and the worker is not in it).
 
 ## Open work
