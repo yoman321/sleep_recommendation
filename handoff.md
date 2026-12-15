@@ -1,6 +1,20 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: **`plans/llm-prompt-3.md` phase 2a done: one Haiku call on the fixture passed all 9 checks.** Phase 1 built (prompt-3, Haiku default, `max_tokens` 32000). Branch `llm-planner-plan`, PR #8. Next: phase 2b, the real run on real nights (= `plans/llm-planner.md` phase 3), needs the user's yes. The `AGENTS.md` Stack line on `PLANNER_MODEL` needs the user's yes too.)_
+_Last updated: 2026-12-15 (Plan session: **the first real run on `sleep_planner` stored a Claude plan** (`engine.kind` `llm`, 9 of 9 checks, 1 tip kept). That is `plans/llm-prompt-3.md` phase 2b and `plans/llm-planner.md` phase 3. Branch `llm-planner-plan`, PR #8. Left: the `AGENTS.md` Stack line on `PLANNER_MODEL` (user's yes), and "Review the build" sessions.)_
+
+## Real run on `sleep_planner` (2026-12-15, the user: "Yes, run real")
+
+The user's real database, from this worktree's code (branch at `bfa6cff`), with the main checkout's `.env` settings.
+
+1. **`make migrate`** applied `0004_label_runs` and `0005_plan_runs` to `sleep_planner` (it stopped at `0003` before). Both only create tables and indexes.
+2. **`make worker-once PLANNER=claude PLAN_AT_LOCAL=11:00`** at 11:17 Toronto time. `PLAN_AT_LOCAL` was set to 11:00 for this one run only, so the plan was due before 15:00; `.env` is unchanged (`PLANNER` still empty there, so the worker loop still makes rule plans). Log: `night build` `full`, `ok`, `nights_written` 20; `plan attempt` `ok`, `engine_kind` `llm`, `tips_kept` 1, `model_stop_reason` `end_turn`, `planner` `claude`, 49.6 s.
+3. **The stored plan** (`recommendations`, night 2026-12-16, `engine_version` `llm-claude-haiku-5-5-prompt-3`, confidence `low`): wake 08:46, bed 00:30, wind-down 21:30, caffeine 15:42, workout 20:30, sleep need 8 h, no warnings. 14 reasons: 3 `your_nights` (usual wake 886.0, minutes to fall asleep 16.0, usable nights 17), 2 `rule`, 9 `research` (F039, F042 twice, F028, F029, F005, F001, F021, F014). All 9 checks passed.
+4. **Tokens: 52,642 in, 11,795 out** (served `claude-haiku-5-5`). At $0.10 / $0.50 per million: about **1.1 cents**. The real table (138 findings) is about 4 times the fixture's input.
+5. **One tip kept**, citing F041 (regularity): "Nights that began later went with less sleep, so an earlier and steadier bedtime is the change to try." Evidence: 2026-11-29 bedtime 738.1 min after 6 pm with 192 min asleep; 2026-12-12 bedtime 600.5 with 286 min asleep. All tip checks passed.
+6. Nights: 20 built (2026-11-25 to 2026-12-14), 17 usable. One `plan_runs` row, `ok`.
+
+**Found:** one reason text is wrong and no check catches it. The `wind_down_minutes_before_bedtime` reason says "Wind-down starts three hours before the target bedtime, as the rule sets", but that rule is 60 minutes. (The 3 hours come from F028's dim-light advice.) Reason texts are not checked against values. Added to `BACKLOG.md`.
+
 
 ## Phase 2a: Haiku call on the fixture (2026-12-15, the user: "Yes, run it")
 
@@ -228,15 +242,15 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Needs a human
 
-0. **`plans/llm-prompt-3.md` phase 2b** (the real run, see Next step) and **the `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Both need the user's yes.
-1. **Phase 3 of `plans/llm-planner.md`, the real run.** Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
+0. **The `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Needs the user's yes.
+1. **Done 2026-12-15: phase 3 of `plans/llm-planner.md`, the real run** (see "Real run on `sleep_planner`" above). The old notes follow. Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. Check the first real scheduled-sync `daily` run, if not done yet.
 4. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
 
 ## Next step
 
-Phase 2b of `plans/llm-prompt-3.md` needs the user's yes (real call, costs about half a cent with Haiku): `plans/llm-planner.md` phase 3, the real run on `sleep_planner` with `PLANNER=claude` (Needs a human, item 1). The user reads the times, reasons and tips. Phase 2a (the fixture call) is done: 9 of 9.
+The user reads the real plan (above) and says whether the times, reasons and tip make sense. To have the worker loop plan with Claude every evening, the user sets `PLANNER=claude` in `.env` (about 1.1 cents a day). Both phases of `plans/llm-prompt-3.md` and phase 3 of `plans/llm-planner.md` are done.
 
 Also waiting on the user: the `AGENTS.md` Stack line (`PLANNER_MODEL` default `claude-haiku-5-5`). A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
 
