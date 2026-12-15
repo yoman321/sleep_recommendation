@@ -1,9 +1,9 @@
 ---
-name: status
-description: Use when the user asks where the project stands, what is left to do, what blocks the next step (for example the front end), or what to work on next. Reads handoff, backlog, plans, git and open pull requests, and answers in order of what blocks. Changes nothing.
+name: project-status
+description: Use when the user asks where the project stands, what is left to do, what blocks the next step (for example the front end), or what to work on next. Reads handoff, backlog, plans, git and open pull requests, and answers in order of what blocks. Changes nothing. (Not named "status": Claude Code has a built-in /status.)
 ---
 
-# Status: where things stand, what is next
+# Project status: where things stand, what is next
 
 Read only. No edits, no commits.
 

@@ -1,11 +1,15 @@
 # Handoff
 
-_Last updated: 2026-12-15 (agent-skills, after fe-ready merged). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (project-status-skill). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: skills and a shorter `AGENTS.md` (branch `agent-skills`, PR #16)
+## Current work: rename the `status` skill to `project-status` (branch `project-status-skill`)
 
-- Four skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `status`); the user wrote the new `AGENTS.md` (`bf21bbc`). Details under "How agents work now" below. No code changes. `make test-full`, `vet`, `lint`, `build` pass.
-- Next: the user reviews PR #16. After it merges, test in a new chat: `/triage` with two tasks at once.
+- The user found `/status` does nothing in a new chat: Claude Code has a built-in `/status`, which wins over a skill of the same name (and its dialog does not open in the app). Renamed to `project-status`; `triage`, `docs/project.md` and this file follow. Rule for new skills: never use a built-in command's name.
+- Next: the user reviews the PR. After it merges, `/project-status` in a new chat on an up-to-date `main` (`git pull`).
+
+## Done: skills and a shorter `AGENTS.md` (PR #16, merged)
+
+- Four skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `project-status`); the user wrote the new `AGENTS.md` (`bf21bbc`). Details under "How agents work now" below. Still to try: `/triage` with two tasks at once in a new chat.
 
 ## Done: the API is usable from a browser front end (`plans/fe-ready.md`, PR #15, merged)
 
@@ -25,7 +29,7 @@ _Last updated: 2026-12-15 (agent-skills, after fe-ready merged). The full old fi
 ## How agents work now (user, 2026-12-15)
 
 - `AGENTS.md`: one session goes plan → grade → gates → build → review → pull request. Stop only for its "Stop and ask" list.
-- Skills (user, 2026-12-15, branch `agent-skills`): `.claude/skills/` holds `triage`, `feature`, `investigate`, `status` (listed in `docs/project.md`, Skills). The user will lean mainly on `triage` and `feature`. `triage` starts each request and splits several tasks: different files → parallel sessions, each in its own worktree with its own plan and PR; same files → one after another; read-only → subagents. `feature` runs the session above, with the `planner` agent writing the plan and deciding findings, and stops before building if its plan touches another running task's files.
+- Skills (user, 2026-12-15, PR #16): `.claude/skills/` holds `triage`, `feature`, `investigate`, `project-status` (listed in `docs/project.md`, Skills). The user will lean mainly on `triage` and `feature`. `triage` starts each request and splits several tasks: different files → parallel sessions, each in its own worktree with its own plan and PR; same files → one after another; read-only → subagents. `feature` runs the session above, with the `planner` agent writing the plan and deciding findings, and stops before building if its plan touches another running task's files.
 - `AGENTS.md` for the skills (written by the user, 2026-12-15, commit `bf21bbc`): start with `triage`, build with `feature`; `planner` plans and decides findings, the main agent checks; the parallel-task and overlap rules. "Sessions" is short now: the step details (commit each step, plan wrong mid-build, 3 failures → draft PR, how graders write) live in `.claude/skills/feature/SKILL.md` and `.claude/agents/`. Keep each rule in one place.
 - Split (user, 2026-12-15): `AGENTS.md` holds only fixed rules; agents never change it. `docs/project.md` holds what changes (commands, stack, style, invariants, models); agents keep it current. Changing or removing an invariant there is still Stop-and-ask. `CLAUDE.md` loads both.
 - `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Opus (set by `"model": "opus"` in the user's own `~/.claude/settings.json`).
