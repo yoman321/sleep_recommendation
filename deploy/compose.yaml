@@ -28,7 +28,7 @@ services:
       DATABASE_URL: postgres://sleep:${POSTGRES_PASSWORD:-sleep-dev-only}@postgres:5432/sleep_planner?sslmode=disable
       MIGRATE_ON_START: "true"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080" # this machine only, until the API has TLS (plans/api-auth.md)
     depends_on:
       postgres:
         condition: service_healthy

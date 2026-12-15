@@ -37,6 +37,7 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- `deploy/compose.yaml` publishes Postgres as `"55432:5432"`, on every network interface, with the dev password. Other devices on the network can reach it. Fix: `"127.0.0.1:55432:5432"`. Found while moving the gateway port to 127.0.0.1 (`plans/api-auth.md`).
 - `raw_payloads` keeps an exact copy of every provider response, but `busy_blocks` must never hold titles, attendees or locations. A full calendar events response would put those in `raw_payloads`. Decide before calendar work: use free/busy-only APIs, or strip fields before storing raw.
 - The public `Connection` (and so the callback's 200 body and `GET /connections`) does not show `missing_scopes`. The plan surfaces refused scopes only through the sync `notice`. Decide whether the connection should show them too.
 - `PUT`/`POST /v1/users/{userID}/connections` can still set an `oura` row to `status=active` by hand, with no tokens. The plan's permission checks (phase 3 and 4) should treat "active but no tokens" as not connected, or the generic route should refuse it.

@@ -14,8 +14,6 @@
       "Bash(*PLANNER=claude*)",
       "Read(./.env)",
       "Edit(./.env)",
-      "Edit(./deploy/**)",
-      "Edit(./gateway/Dockerfile)",
       "Edit(./AGENTS.md)"
     ]
   },
