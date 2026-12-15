@@ -1,8 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: **wrote `plans/llm-prompt-3.md`**, draft, with the user's answers D1 to D4. Branch `llm-planner-plan`, PR #8. Next: "Grade the plan" for it. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+_Last updated: 2026-12-15 (Grade the plan session: **graded `plans/llm-prompt-3.md`**; findings PR1 to PR6 are in its `## Review` section. Branch `llm-planner-plan`, PR #8. Next: the user decides the findings and freezes the plan. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
 
-## New plan: `plans/llm-prompt-3.md` (draft, not graded)
+## Review of `plans/llm-prompt-3.md` (graded, not frozen)
+
+Written by a separate Grade session; no code changed, no paid call. Six findings, none acted on:
+
+- **PR1 (Medium)**: the explanation check finds digits inside words (`F005` → 5, "last 28 days" → 28, "24-hour" → 24). The prompt does not forbid those in plain words. Fix: one more sentence on the explanation line.
+- **PR2 (Medium)**: the tip line still allows tips the tip checks drop: numbers not from evidence (`tip_numbers`), blocked factors (fixture `F100`, `referral`, has a "Suggested action"), empty or wrongly typed cells. Fix needs the user, since D4 allows one tip line only.
+- **PR3 (Low)**: Q3 and Q4 must read names after the lead-in; the lead-ins hold backticked words too.
+- **PR4 (Low)**: Q7's `timeout == 600` part passes today; move it to "Regression guards".
+- **PR5 (Low)**: the plan says the model has no research id for the wind-down; it has `F028`, which the rule plan cites.
+- **PR6 (Nit)**: `TASK` says the answer shape is "at the end"; after prompt-3 it is not.
+
+Confirmed in the installed SDK (`anthropic` 2.21.0, mock transport, no network): the "Streaming is required" `ValueError` runs only when the client keeps `DEFAULT_TIMEOUT`. A default client raises at 21,334 and at 32,000; a client built with `timeout=600, max_retries=1` sends 32000. The plan's list of tests changed on purpose is complete.
+
+## The plan: `plans/llm-prompt-3.md` (graded, not frozen)
 
 Why: the two real calls (below) failed checks because the prompt never says what the checks accept. Read against the code, not proven (answers were not kept):
 
@@ -119,7 +132,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
-- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet; the plan is a draft until graded and frozen.
+- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet. Graded (Review PR1 to PR6); not frozen until the user decides the findings.
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
 - **The API key goes only in the `Authorization` header, as `Bearer <key>`, not `x-api-key`** (user, 2026-12-15, "Yes, change it"; `plans/llm-planner.md` L9, invariant 6, gate L3b). The plan stays frozen with this change. Reason: `anthropic` 2.21.0 sends the key only that way (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`).
@@ -160,7 +173,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-A "Grade the plan" session for `plans/llm-prompt-3.md` (writes its `## Review` section). Then the user freezes it, then "Write the gates" (Q1 to Q8), then build its phase 1. Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
+The user decides the findings in `plans/llm-prompt-3.md` `## Review` (PR1 to PR6; PR2 touches D4) and freezes the plan. Then "Write the gates" (Q1 to Q8, plus any gate a kept finding adds), then build its phase 1. Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
 
 ```bash
 make test-full

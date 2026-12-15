@@ -195,3 +195,58 @@ Regression guards, kept as they are: P8 (only the `rules=r` argument added), P10
 - **A2. Listing the banned words does not make the model use them.** The list is told as words never to use; the `wording` check still runs on every answer.
 - **A3. Haiku stays on the structured-outputs path.** The second real call showed the API accepts `SCHEMA`, adaptive thinking and effort `high` on `claude-haiku-5-5`.
 - **A4. `timeout=600` on our client is a supported way to skip the SDK's 10-minute guard.** The SDK applies the guard only when the caller kept the default timeout (Design, "Request"). If a later SDK changes this, Q7 fails.
+
+## Review
+
+_Grade the plan, 2026-12-15. A separate session; it did not write this plan. Read against `checks.py`, `tips.py`, `prompt.py`, `rule_plan.py`, `facts.py`, `rules.py`, `rules-1.toml`, `claude_planner.py`, `config.py`, `runner.py`, the named tests and the research fixture. SDK checked in `anthropic` 2.21.0 (the main checkout's `worker/.venv`), with a local mock transport; no paid call._
+
+### PR1. The explanation rule still lets through numbers the check rejects (Medium)
+
+- **Where:** Design, `prompt-3`, the explanation line. Invariant 1.
+- **Why it breaks:** `checks._NUMBER` is `\d+(?:\.\d+)?` with no word boundary. It finds digits inside words. Three likely ways to fail that the prompt does not forbid in plain words:
+  - A finding id in the explanation. "Based on F005, ..." gives `005`, which is 5. The prompt shows ids everywhere and the research line itself says "such as `F005`". Models often cite ids in prose.
+  - "in the last 28 days". The fact is named `usable_nights_last_28_days`, and the rule plan's own reason text says "over 18 usable nights in the last 28 days". 28 is not allowed.
+  - "24-hour". The explanation line itself says "`HH:MM` on a 24-hour clock". An echo of that fails on 24.
+  Checked: `_NUMBER` on "Based on F005, stop caffeine by 13:30." finds `['005']`; on "18 usable nights in the last 28 days" finds `['18', '28']`. Phase 2a expects 9 of 9; this is the most likely way to miss it.
+- **Smallest fix:** Add one sentence to the explanation line: "No finding ids in `explanation` (`F005` holds a number), and no other number, such as the 28 days the facts look back." Q6 checks it word for word, as it does the rest of the line.
+
+### PR2. The tip line still offers tips that the tip checks reject (Medium)
+
+- **Where:** Design, the tip line; Goal ("an answer that does what the prompt says can pass every check"); D4.
+- **Why it breaks:** Invariant 1 covers facts, rules and words only. The tip checks reject three things the prompt allows:
+  - `tip_numbers`: a number in a tip's `text` must be a numeric evidence `value` or the finding's `param_low`/`param_high`. The prompt never shows those params and never says this. "Keep your bedtime within 30 minutes" fails unless 30 is an evidence value.
+  - `tip_finding`: a finding whose factor is in `TIP_BLOCKED_FACTORS` fails even with a recommendation. In the research fixture, `F100` (factor `referral`) has a "Suggested action" line, so the new tip line offers it. The `TASK` text says "referral, the ring's accuracy, shift work or jet lag" in words, not the factor names the prompt shows (`wearable_accuracy`, `shift_work`, `jet_lag`).
+  - `tip_evidence`: a cell must be non-empty, and a bool cell needs a JSON `true`/`false`, not the CSV's `True`. Most columns are empty on the fixture.
+  Tips only get dropped (the plan is still stored), so this is not a plan failure. But phase 2b judges tips on real nights, and these drops will look like "no tips".
+- **Smallest fix:** Needs the user, since D4 says one tip line only. Extend that one line: "A tip cites only a finding that has a "Suggested action" line and whose factor is not `referral`, `wearable_accuracy`, `shift_work` or `jet_lag`. Its `text` has no number except a `value` from its own evidence. Evidence cells are never empty." Build the factor list from `tips.TIP_BLOCKED_FACTORS`, sorted. Add one gate: the factor names on the tip line, as a set, equal `tips.TIP_BLOCKED_FACTORS`.
+
+### PR3. Q3 and Q4 read backticked words from the lead-in too (Low)
+
+- **Where:** Gates Q3, Q4.
+- **Why it breaks:** The rule lead-in has `` `rule` `` twice. The words lead-in has `` `explanation` ``, `` `text` `` and `` `text` ``. "The names on the rule line" and "the words on the words line", read literally, take those too. Q3's set then holds `rule` (5, not 4); Q4's list has 16 items, not 13. The gate fails after a correct build, and the gates or build session has to bend it. Q2 already avoids this ("between the lead-in and the first `.`").
+- **Smallest fix:** Q3 and Q4 read the backticked names **after the lead-in**, as Q2 does.
+
+### PR4. Q7's timeout part passes before the build (Low)
+
+- **Where:** Gate Q7, and "Expected failures before the build".
+- **Why it breaks:** `AGENTS.md`: "A gate that passes before the work exists is not a gate." The plan says so itself ("a guard: it passes today"). If the gates session writes it as its own test function, that test is green before the build, which reads as a plan defect by the plan's own rule.
+- **Smallest fix:** Move "`ClaudePlanner("claude-haiku-5-5").client.timeout == 600` and `.max_retries == 1`" out of Q7 into "Regression guards" as its own named guard. Q7 keeps the 32000 parts, which fail today on `16000 == 32000`.
+
+### PR5. One claim in "What the real calls showed" is wrong (Low)
+
+- **Where:** "`reasons_cited`", gap 2: "the model has no research id for the wind-down either, so it is pushed to guess a rule name". A1 leans on it.
+- **Why it breaks:** The research has one. The rule plan cites `F028` (factor `light`, `evening_dim_light_start_h`) for `wind_down_start_local` (`rule_plan.py` line 103), right after the `wind_down_minutes_before_bedtime` rule reason. `F028` is in the fixture and in the prompt. A guessed rule name is still a likely cause of Sonnet's failure; the reason given is not. No gate changes.
+- **Smallest fix:** Replace the sentence with: "The prompt names no knob, so any `rule` reason is a guess. (The rule plan cites both the rule and `F028` for the wind-down.)"
+
+### PR6. `TASK` now points at the wrong end of the prompt (Nit)
+
+- **Where:** Design, "Why at the end"; invariant 2.
+- **Why it breaks:** `TASK` says "Answer with JSON in the shape at the end". After prompt-3 the answer shape is second to last; the rules section is last. Invariant 2 keeps `TASK` word for word, so the text stays slightly wrong. Unlikely to break a check.
+- **Smallest fix:** Open the new section with one fixed line, "These rules add to the answer shape above.", and check it in Q6. Or accept it as is.
+
+### Checked, no finding
+
+- **`max_tokens` 32000 without streaming: confirmed.** `messages.create` calls `_calculate_nonstreaming_timeout` only when `self._client.timeout == DEFAULT_TIMEOUT` (`resources/messages/messages.py` line 1277; `DEFAULT_TIMEOUT = httpx2.Timeout(timeout=600, connect=5.0)`, `_constants.py` line 10). It raises when `3600 * max_tokens / 128000 > 600`. Run locally (mock transport, no network): a default client sends 21,333 and raises `ValueError` at 21,334 and at 32,000. A client built with `timeout=600, max_retries=1` has `timeout` `600` (`== DEFAULT_TIMEOUT` is `False`) and sends 32000 in the body. `anthropic.Anthropic(api_key=..., timeout=600, max_retries=1)`, as `ClaudePlanner` builds it, gives `client.timeout == 600`. L3b's current client (an `httpx2.Client` with no timeout of its own) gets `DEFAULT_TIMEOUT` (`_base_client.py` lines 1216 to 1220), so it would raise at 32000, as the plan says. `MODEL_NONSTREAMING_TOKENS` lists only Opus 4 ids, so no per-model cap applies to Haiku or Sonnet 5.5. The claude-api reference (cached 2026-11-03) gives Haiku 5.5 a 128K output limit, adaptive thinking, and effort `high` as valid (its default is `medium`).
+- **Facts and rules lines match `_reasons_cited`.** The check accepts a key of `facts` with a non-null value, equal as a float, and a knob with `user_choice` true. The plan builds the lists from the same two sources. In `rules-1` the user-choice knobs are the plan's four plus `banned_words`. On the fixture with no ratings, `rested_nights_count` is 0, not null, so Q2's 4 names are right.
+- **Expected failures.** `build_prompt` takes keywords only and has no `**kwargs`, so Q2 to Q6 fail on `TypeError` before the build, not on a typo. Q1 fails on `'prompt-2' == 'prompt-3'`, Q8 on the unset case, Q7 (without the guard, PR4) on `16000 == 32000`.
+- **Tests changed on purpose: the list is complete.** A search for `prompt-2`, `sonnet`, `16000`, `build_prompt`, `PROMPT_VERSION` and `planner_model` under `worker/` finds only: `test_llm_claude.py` lines 60 and 72 and the L3b client (line 108); `test_llm_tips.py` lines 158, 205 and 210; `test_checks_flow.py` lines 159 and 234 (P8, `test_p8_prompt`). The other hits (`llm_fakes.MODEL`, the L3 and L3b model asserts, L4's canned `output_tokens=16000`) do not depend on the default model or the request value, so they need no change. P8's "not in text" list (`refs`, `nap_sleep_ids`, ids, `173.25`) does not occur in the new section.
