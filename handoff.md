@@ -4,7 +4,7 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 
 ## Where things stand
 
-- On `main` (PR #8 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`, prompt-3).
+- On `main` (PR #8 merged): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`, prompt-3). Both plans are **done** (user, 2026-12-15). No `build-reviewer` pass will be run on them.
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening.
 - First real run on `sleep_planner` (2026-12-15): Claude plan stored, 9 of 9 checks, 1 tip kept; 52,642 tokens in, 11,795 out. Migrations `0004`, `0005` applied there.
 - Last full check on the PR #8 code: `make test-full` 148 passed, `vet`, `lint`, `build` exit 0.
@@ -34,5 +34,4 @@ _Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The fu
 
 ## Open work
 
-- A `build-reviewer` pass over PR #8's code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`); never done.
 - `BACKLOG.md`: the wind-down reason text says three hours, the rule is 60 minutes; no check catches reason texts.

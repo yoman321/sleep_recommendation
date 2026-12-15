@@ -1,6 +1,6 @@
 # Plan: a real AI planner (Claude picks tonight's times and gives tips)
 
-_Status: **frozen 2026-12-15 by the user** ("Yes, freeze it"). Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Changed once after freezing (user, 2026-12-15, "Yes, change it"): the key goes only in `Authorization: Bearer <key>`, not `x-api-key` (L9; invariant 6 and gate L3b). The plan stays frozen with this change. Next: a "Write the gates" session changes L3b, then phase 1 is built. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
+_Status: **frozen 2026-12-15 by the user** ("Yes, freeze it"). Written 2026-12-14 by a Plan session, graded the same day ("Review", LR1 to LR16). On 2026-12-15 the user answered the review ("fix the issues", see "Arbitration" at the end). The body below carries every finding's smallest fix, marked "(Review LRn)". Changed once after freezing (user, 2026-12-15, "Yes, change it"): the key goes only in `Authorization: Bearer <key>`, not `x-api-key` (L9; invariant 6 and gate L3b). The plan stays frozen with this change. **Done** (user, 2026-12-15): built and merged in PR #8. Builds on `plans/sleep-plan.md` (frozen, built): it fills the `Planner` slot that plan left empty (its S4) and adds tips._
 
 ## Goal
 
