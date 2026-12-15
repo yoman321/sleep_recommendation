@@ -8,10 +8,10 @@ On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth,
 
 New on this branch: **`plans/llm-planner.md`, a draft plan for the real AI planner.** Claude fills the empty `Planner` slot: it picks tonight's four times and gives up to 3 tips. The 9 existing checks still gate the times; new tip checks gate each tip; any failure gives the rule plan. It is **not frozen**. No code, no gates yet.
 
-The user's answers this session (2026-12-14), recorded as L1 to L4 in the plan:
+The user's answers this session (2026-12-14), recorded as L1 to L5 in the plan:
 
 - L1: plan only now; the normal flow follows (grade, freeze, gates, build).
-- L2: the Claude API, default model `claude-opus-5-5`. The prompt (night summaries, tonight's facts, research; no ids, name or heart-rate series) goes to Anthropic. Off unless `PLANNER=claude`.
+- L2: the Claude API. L5: the default model is `claude-sonnet-5-5` ("there is simple data, it will only need something like sonnet"; first `claude-opus-5-5`, changed the same day). The prompt (night summaries, tonight's facts, research; no ids, name or heart-rate series) goes to Anthropic. Off unless `PLANNER=claude`.
 - L3: the `anthropic` Python SDK is approved, with what it pulls in. A dry run on 2026-12-14 resolved `anthropic 2.21.0` plus 15 packages, all wheels for Python 3.14 arm64 (list in the plan).
 - L4: the four times plus 1 to 3 tips, each citing a finding and cells from the person's own nights.
 
@@ -45,7 +45,7 @@ Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `
 
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
-- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L4; plan not frozen, not built). Until it is built, every plan is a rule plan.
+- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L5; Sonnet 5.5 by default; plan not frozen, not built). Until it is built, every plan is a rule plan.
 - **Python is the worker's language, with psycopg, pandas and pytest only** (user, 2026-12-14, `plans/oura-nights.md` D5).
 
 - **Upserts by natural key** live in `internal/store` table specs (`conflict` field). Recommendations are the exception. `Tokens.Connect`, `Tokens.Locked` and `SyncState` are hand-written connection SQL, not CRUD. `DeleteBySource` is generated from the spec.

@@ -17,7 +17,8 @@ Asked by this session.
 | # | Question | Answer |
 | --- | --- | --- |
 | L1 | Plan only, or plan and build now? | **Plan only.** The normal flow in `AGENTS.md`: grade, freeze, gates, build. |
-| L2 | Which model, and where? (`sleep-plan.md` S4) | **The Claude API.** The prompt (S5: night summaries, tonight's facts, research; no heart-rate series, ids or name) goes to Anthropic once per person per evening. Default model `claude-opus-5-5`. |
+| L2 | Which model, and where? (`sleep-plan.md` S4) | **The Claude API.** The prompt (S5: night summaries, tonight's facts, research; no heart-rate series, ids or name) goes to Anthropic once per person per evening. Default model: see L5. |
+| L5 | Which Claude model? | **Sonnet, not Opus**: "there is simple data, it will only need something like sonnet". Default `claude-sonnet-5-5`. First chosen `claude-opus-5-5`, changed the same day. |
 | L3 | New package? | **Yes: the official `anthropic` Python SDK.** Approved for this feature, with what it pulls in (list below). |
 | L4 | What should the AI recommend? | **The four times plus 1 to 3 tips.** Each tip is picked from the person's data, cites a research finding, and is checked by code. |
 
@@ -69,7 +70,7 @@ Out (to `BACKLOG.md` by the build session):
 | Variable | Values | Default |
 | --- | --- | --- |
 | `PLANNER` | `none`, `claude` | `none`. Unset or empty is `none`. Anything else → the worker exits at start with a message naming `PLANNER`. |
-| `PLANNER_MODEL` | a model id | `claude-opus-5-5` |
+| `PLANNER_MODEL` | a model id | `claude-sonnet-5-5` |
 
 `PLANNER=none` keeps today's behaviour exactly: `NoModel`, nothing leaves the machine. **`claude` is opt-in.**
 
@@ -82,7 +83,7 @@ Credentials are **not** a setting of ours. The SDK's default client finds them b
 ```python
 class ClaudePlanner(planner.Planner):
     def __init__(self, model: str, client=None): ...   # client=None → the SDK's default client; tests pass a fake
-    name                  # = model, so engine_version is "llm-claude-opus-5-5-prompt-2"
+    name                  # = model, so engine_version is "llm-claude-sonnet-5-5-prompt-2"
     last_call             # None, or {"served_model", "input_tokens", "output_tokens"} after a call
     def propose(self, prompt_text: str) -> str: ...
 ```
@@ -190,8 +191,8 @@ The `plan attempt` line gains `planner` (`none` or `claude`), `tips_kept` (a cou
 | # | Gate | Asserts | Inv. |
 | --- | --- | --- | --- |
 | L1 | Package | `import anthropic` works in `worker/.venv`; `anthropic.__version__` equals the pin in `worker/requirements.txt`. | — |
-| L2 | Settings | `PLANNER` unset or `""` → `none`; `claude` → `claude`; `Claude` or `openai` → `SystemExit` whose message names `PLANNER`. `PLANNER_MODEL` unset → `claude-opus-5-5`. | 1 |
-| L3 | Request | `ClaudePlanner("claude-opus-5-5", client=fake).propose("PROMPT-TEXT")` → one call. Its kwargs: `model` `claude-opus-5-5`, `max_tokens` 16000, `thinking` `{"type": "adaptive"}`, `output_config.effort` `high`, `output_config.format.type` `json_schema`, `betas` `["server-side-fallback-2026-07-01"]`, `fallbacks` `"default"`, `messages` exactly `[{"role": "user", "content": "PROMPT-TEXT"}]`, no `system`. No kwarg value contains `sk-`. | 2, 6 |
+| L2 | Settings | `PLANNER` unset or `""` → `none`; `claude` → `claude`; `Claude` or `openai` → `SystemExit` whose message names `PLANNER`. `PLANNER_MODEL` unset → `claude-sonnet-5-5`. | 1 |
+| L3 | Request | `ClaudePlanner("claude-sonnet-5-5", client=fake).propose("PROMPT-TEXT")` → one call. Its kwargs: `model` `claude-sonnet-5-5`, `max_tokens` 16000, `thinking` `{"type": "adaptive"}`, `output_config.effort` `high`, `output_config.format.type` `json_schema`, `betas` `["server-side-fallback-2026-07-01"]`, `fallbacks` `"default"`, `messages` exactly `[{"role": "user", "content": "PROMPT-TEXT"}]`, no `system`. No kwarg value contains `sk-`. | 2, 6 |
 | L4 | Answer | Fake `end_turn` with blocks `[thinking, text "ABC"]` → returns `"ABC"`; `last_call` = `{"served_model": <response.model>, "input_tokens": 1200, "output_tokens": 300}` from the fake. `refusal`, `max_tokens`, and `end_turn` with no text block → each raises `ModelAnswerUnusable`. Through `make_plan`, each of those and a fake raising `anthropic.APIConnectionError` → rule plan, `fallback_reason` `model_error`, `llm_checks` null, `tips` `[]`. | 4 |
 | L5 | Schema matches checks | `SCHEMA["required"]` as a set equals the keys of `checks.REQUIRED` plus `tips`; `additionalProperties` false; the reason `anyOf` key sets == `checks.REASON_KEYS` values. | 3 |
 | L6 | Tip checks | A base tip (`F038`, a sentence with no numbers, two evidence cells copied from the fixture's flat nights) passes. One change each, the named check fails: (a) `finding_id` `F999` → `tip_finding`; (b) `F003` (blank `recommendation`) → `tip_finding`; (c) `F100` (`referral`) → `tip_finding`; (d) evidence `day` `2026-12-20` → `tip_evidence`; (e) `column` `refs` → `tip_evidence`; (f) `value` one more than the cell → `tip_evidence`; (g) a cell that is empty → `tip_evidence`; (h) `evidence` `[]` → `tip_shape`; (i) an extra key `why` → `tip_shape`; (j) "around 22:30" in `text` → `tip_numbers`; (k) "for 45 minutes" with no such value → `tip_numbers`; (l) "insomnia" → `tip_wording`. Passing: the cited finding's `param_low` in the text; an evidence value in the text. | 3 |
@@ -213,9 +214,9 @@ Changed on purpose, not relaxed: `test_checks_flow.py` line 159, `llm-fake-promp
 ## Assumptions (stated, building goes on)
 
 - **A1. One switch for everyone.** `PLANNER=claude` sends the prompt of every person in the database. Today that is only the user. Per-person consent is in "Out".
-- **A2. Cost.** About 25,000 input tokens (138 findings, 28 nights, the legend) and a few thousand output tokens with thinking, at $4 / $20 per million tokens: roughly 10 to 20 cents per person per evening. Phase 3 measures it.
-- **A3. Effort `high`.** The skill's guide puts judgment-heavy work at `high` or above, and this is one call a day. The eval suite (Out) is where a lower level would be tested.
+- **A2. Cost.** About 25,000 input tokens (138 findings, 28 nights, the legend) and a few thousand output tokens with thinking, at Sonnet 5.5's $2 / $10 per million tokens: roughly 5 to 10 cents per person per evening. Phase 3 measures it.
+- **A3. Effort `high`.** It is Sonnet 5.5's own default, so the request states it only to pin it. One call a day. The eval suite (Out) is where a lower level would be tested.
 - **A4. The call stays inside the plan transaction.** A call can take a minute or more. That keeps one Postgres connection idle in a transaction, and the plan lock held, while it waits. This is fine for one worker and one person, and it keeps the "still due?" check and the insert atomic. Moving the call outside is a Review question, not done here.
-- **A5. Server-side fallback on.** When Claude Opus 5.5 declines, the API retries on another Claude model inside the same call. `engine.model_call.served_model` records which model answered. The same prompt goes to Anthropic either way.
+- **A5. Server-side fallback on.** When Claude Sonnet 5.5 declines, the API retries on another Claude model inside the same call (`fallbacks: "default"`, the form suggested for Sonnet 5.5). `engine.model_call.served_model` records which model answered. The same prompt goes to Anthropic either way.
 - **A6. Anthropic keeps request data** under its own retention terms. The user accepted that by choosing L2.
 
