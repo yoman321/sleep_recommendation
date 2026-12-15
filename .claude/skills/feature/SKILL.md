@@ -49,7 +49,7 @@ Launch the `planner` agent again to decide the findings. Check its decisions. Un
 
 ## 6. Build
 
-Write the code. If the plan turns out wrong: stop, fix the plan, have a fresh `plan-grader` grade the change, log it under `## Decisions`, then go on.
+Write the code. Commit each chunk. Same failure after 3 fix attempts → stop: open a draft pull request that names the failure, pastes the output and says what was tried. If the plan turns out wrong: stop, fix the plan, have a fresh `plan-grader` grade the change, log it under `## Decisions`, then go on.
 
 ## 7. Verify
 
