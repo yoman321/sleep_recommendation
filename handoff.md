@@ -1,6 +1,23 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Build session: **phases 1 and 2 of `plans/llm-planner.md` done**; branch `llm-planner-plan`, PR #8. Phase 3, the real run, needs the user's credentials.)_
+_Last updated: 2026-12-15 (Plan session: **wrote `plans/llm-prompt-3.md`**, draft, with the user's answers D1 to D4. Branch `llm-planner-plan`, PR #8. Next: "Grade the plan" for it. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+
+## New plan: `plans/llm-prompt-3.md` (draft, not graded)
+
+Why: the two real calls (below) failed checks because the prompt never says what the checks accept. Read against the code, not proven (answers were not kept):
+
+- `reasons_cited`: the prompt never says which names are facts. Four "Tonight's facts" lines (`evening_of`, `night`, `timezone`, `plan made at`) and null facts fail; nights-table columns fail (Haiku's case). It never names a single rule knob either, so a `rule` reason is a guess.
+- `explanation_matches`: "10:30 pm", dates, "60 minutes" all fail; the allowed `param_low`/`param_high` numbers are never shown to the model.
+- `wording`: the 13 banned words are never listed, and the research text in the prompt holds `apnea`, `diagnosis`, `disorder`, `you have` and more.
+- No tips: the fixture's nights are all the same, so there is no pattern. Skipping is right there.
+
+The plan: `prompt-3` adds one last section, "## Rules for the answer", built from the facts and the rules file (fact names, user-choice rule names, banned words) plus fixed lines on ids, the explanation and tips. Old prompt text stays word for word. `build_prompt` gains a required `rules`. Gates Q1 to Q8; L2, L3, L3b, L9 and two `llm-fake-prompt-2` lines change on purpose (listed in the plan).
+
+User answers (2026-12-15), in the plan's Decisions table: **D1** default model `claude-haiku-5-5` (replaces `llm-planner.md` L5). **D2** effort stays `high`. **D3** `max_tokens` 16000 → 32000. **D4** no push for more tips; one line only (cite a finding with a "Suggested action"); judge tips on a real run.
+
+Found in the SDK (this session): `max_tokens` above 21,333 makes `messages.create` raise "Streaming is required" **only when the client keeps the SDK's default timeout**. `ClaudePlanner` sets `timeout=600`, so 32000 is fine. Gate L3b's own client uses the default timeout, so the plan has it built with `timeout=600, max_retries=1` (gate Q7).
+
+`AGENTS.md` Stack still says `PLANNER_MODEL` default `claude-sonnet-5-5`. After D1 that line is wrong. Only the user may change it; the build session asks.
 
 ## Where things stand
 
@@ -102,6 +119,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
+- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet; the plan is a draft until graded and frozen.
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
 - **The API key goes only in the `Authorization` header, as `Bearer <key>`, not `x-api-key`** (user, 2026-12-15, "Yes, change it"; `plans/llm-planner.md` L9, invariant 6, gate L3b). The plan stays frozen with this change. Reason: `anthropic` 2.21.0 sends the key only that way (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`).
@@ -142,7 +160,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-Phase 3 of `plans/llm-planner.md` (Needs a human, item 1). Then a "Review the build" session for `plans/llm-planner.md` (writes `plans/llm-planner.impl-review.md`).
+A "Grade the plan" session for `plans/llm-prompt-3.md` (writes its `## Review` section). Then the user freezes it, then "Write the gates" (Q1 to Q8), then build its phase 1. Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
 
 ```bash
 make test-full
