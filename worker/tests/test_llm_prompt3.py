@@ -96,7 +96,7 @@ def base(f, r, df):
 
 
 def test_q1_version():
-    assert planner.PROMPT_VERSION == "prompt-3"
+    assert planner.PROMPT_VERSION == "prompt-4"
 
 
 # Q2 ---------------------------------------------------------------------------
