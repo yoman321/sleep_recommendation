@@ -14,14 +14,17 @@ Read fully before writing code.
 ## Commands
 
 ```bash
-make setup                                       # .env from .env.example if missing; go mod download
-make test-unit                                   # test-fast: unit tests only, no database
-make test-full                                   # unit + database tests; fails if TEST_DATABASE_URL is unset
-make test-one RUN=TestName PKG=./internal/api    # test-single: verbose, no cache
-make vet                                         # typecheck: go vet compiles the tests too
+make setup                                       # .env from .env.example if missing; go mod download; make worker-setup
+make worker-setup                                # worker/.venv from worker/requirements.txt (wheels only)
+make test-unit                                   # test-fast: Go and pytest unit tests only, no database
+make test-full                                   # Go and pytest, with database tests; fails if TEST_DATABASE_URL is unset
+make test-one RUN=TestName PKG=./internal/api    # test-single: one Go test, verbose, no cache
+make vet                                         # typecheck: go vet compiles the tests too; byte-compiles the worker
 make lint                                        # fails if any Go file is not gofmt-formatted
 make build                                       # binary at gateway/bin/gateway
 ```
+
+One worker test: `cd worker && .venv/bin/python -m pytest -q tests/test_x.py -k name`. Pass `TEST_DATABASE_URL`/`DATABASE_URL` yourself, as `make test-full` does.
 
 Dev server and database (allowed without asking):
 
@@ -31,6 +34,8 @@ LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 -l /opt/homebrew/va
 make migrate                                     # apply pending migrations
 make run                                         # gateway on :8080
 make smoke                                       # curl every endpoint (gateway must be running)
+make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
+make worker-once                                 # one worker pass, then exit
 ```
 
 `.env` is loaded by the Makefile only. A bare `go test` does not see it, so database tests skip. Run tests through `make`.
@@ -135,14 +140,16 @@ If a test failed, say so and paste what it printed. If you skipped a step, say s
 ## Stack
 
 - Go 1.25+ (`go.mod` says `go 1.25.0`). Module `sleepplanner/gateway`, in `gateway/`. Run Go commands from there, or through `make`.
-- Dependencies: `github.com/jackc/pgx/v5` v5.13.0 (`pgxpool`, `pgx.NamedArgs`) and `github.com/google/uuid` v1.6.0. Nothing else. Lockfile is `gateway/go.sum`; source is under `$(go env GOMODCACHE)`.
+- Go dependencies: `github.com/jackc/pgx/v5` v5.13.0 (`pgxpool`, `pgx.NamedArgs`) and `github.com/google/uuid` v1.6.0. Nothing else. Lockfile is `gateway/go.sum`; source is under `$(go env GOMODCACHE)`.
 - HTTP is the standard library `net/http` ServeMux with method and wildcard patterns (`"GET /v1/users/{userID}"`, `r.PathValue`). No router or framework.
 - Logging is `log/slog`, JSON to stdout.
 - Postgres 16. Docker compose maps it to host port 55432; Homebrew Postgres uses 5432. `.env.example` points at 55432.
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
 - `time/tzdata` is embedded in the binary, so zone checks work in a bare container.
-- Planned, not started: a Python worker sharing the same database and migrations folder.
+- Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's rule plan in `recommendations` (`plans/sleep-plan.md`). No LLM is called yet.
+- Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`. Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
+- Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-1.toml`).
 
 ## Style
 

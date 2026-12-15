@@ -82,9 +82,8 @@ G2 to G4 (`gateway/internal/api/nights_read_test.go`) first failed with 404 `no 
 1. **Merge the research PR** (#4, branch `claude/sleep-research-4f312b`), so `data/research/` exists. Until then the worker logs `plan step off` and makes no plans; gate P2b skips.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. **Review and merge this branch's pull request.** Agents may not merge.
-4. **`AGENTS.md`** still says the Python worker is "planned, not started" and lists no worker commands (`make worker-setup`, `worker-run`, `worker-once`). Agents may not edit it.
-5. Check the first real scheduled-sync `daily` run (from the last handoff), if not done yet.
-6. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
+4. Check the first real scheduled-sync `daily` run (from the last handoff), if not done yet.
+5. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
 
 ## Next step
 
