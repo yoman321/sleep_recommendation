@@ -266,7 +266,8 @@ def _make(conn, uid, night, now, pl, setup: PlanSetup) -> dict:
     text = prompt.build_prompt(night=night, tz=tz_of(conn, uid), plan_time=now, facts=f, nights_rows=rows,
                                research=setup.research, legend=setup.legend)
     return planner.make_plan(pl, prompt_text=text, night=night, tz=tz_of(conn, uid), plan_time=now, facts=f,
-                             rules=setup.rules, research=setup.research)
+                             rules=setup.rules, research=setup.research,
+                             nights_flat=prompt.recent_flat(rows, night))
 
 
 def _store(conn, uid, night, now, out: dict, t0) -> dict:
@@ -284,7 +285,7 @@ def _store(conn, uid, night, now, out: dict, t0) -> dict:
     )
     _plan_run_row(conn, uid, night, "ok", None, out["engine_version"], now, t0)
     return {"outcome": "ok", "engine_kind": plan["engine"]["kind"], "fallback_reason": plan["engine"]["fallback_reason"],
-            **out["log"]}
+            "tips_kept": len(plan["tips"]), **out["log"]}
 
 
 def tz_of(conn, uid) -> str:

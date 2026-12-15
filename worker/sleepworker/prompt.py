@@ -20,7 +20,12 @@ TASK = """# Task
 Propose tonight's sleep plan for one person: when to be in bed, when to start winding down, the last time for
 caffeine and the last time to finish a hard workout, with a short explanation. This is for wellness, not
 medicine: no diagnosis, no medical advice. Give a reason for every time, and cite a research finding id or one
-of the person's facts below for every reason. Answer with JSON in the shape at the end, and nothing else."""
+of the person's facts below for every reason. Answer with JSON in the shape at the end, and nothing else.
+
+Also give up to 3 tips: things the person could do differently, based on patterns in their own nights. Each tip
+cites one research finding and 1 to 5 cells from the nights table as evidence (its `day`, column name and exact
+value). A tip has no clock times. Skip a tip rather than guess. Do not give tips about referral, the ring's
+accuracy, shift work or jet lag."""
 
 OUTPUT_SHAPE = """## Answer shape (JSON object, these keys only)
 
@@ -31,7 +36,8 @@ OUTPUT_SHAPE = """## Answer shape (JSON object, these keys only)
 - `sleep_need_hours`: hours of sleep the plan aims for, a number.
 - `reasons`: a list of objects, each with `about` (one of the keys above), `source` (`research`, `your_nights` or `rule`), `text` (one plain sentence), and `finding_id` (research), `fact` and `value` (your_nights, the exact value given), or `rule` (rule).
 - `warnings`: a list, any of `caffeine_cutoff_already_passed`, `workout_cutoff_already_passed`, `wind_down_already_passed`, `bedtime_already_passed`.
-- `explanation`: two to four plain sentences. Every clock time and number in it must appear in the plan."""
+- `explanation`: two to four plain sentences. Every clock time and number in it must appear in the plan.
+- `tips`: a list of 0 to 3 objects, each with `finding_id`, `text` (one plain sentence, no clock times) and `evidence` (a list of 1 to 5 objects with `day`, `column`, `value`)."""
 
 
 def load_legend(spec_path) -> dict:
@@ -55,8 +61,7 @@ def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict
                   f"- timezone: {tz}", f"- plan made at (local): {local_now}"]
     fact_lines += [f"- {k}: {'null' if v is None else v}" for k, v in facts.items()]
 
-    past = sorted((n for n in nights_rows if n["day"] < night), key=lambda n: n["day"])[-MAX_NIGHTS:]
-    flat = pd.DataFrame([nights.flatten_night(n["day"], n["labels"], n["flags"]) for n in past])
+    flat = pd.DataFrame(recent_flat(nights_rows, night))
     csv_text = flat.to_csv(index=False).strip() if len(flat) else "(no nights)"
     legend_lines = [f"- `{c}`: {legend.get(c, '')}" for c in flat.columns]
 
@@ -69,6 +74,12 @@ def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict
         "## Research findings\n\n" + findings,
         OUTPUT_SHAPE,
     ]) + "\n"
+
+
+def recent_flat(nights_rows, night: dt.date) -> list[dict]:
+    """The nights the prompt shows, flat: before `night`, oldest first, the last 28. Tips are checked against these."""
+    past = sorted((n for n in nights_rows if n["day"] < night), key=lambda n: n["day"])[-MAX_NIGHTS:]
+    return [nights.flatten_night(n["day"], n["labels"], n["flags"]) for n in past]
 
 
 def _finding_text(r) -> str:

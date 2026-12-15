@@ -7,9 +7,9 @@ leaves the machine. ClaudePlanner (claude_planner.py) is the real one
 
 import json
 
-from . import checks, rule_plan
+from . import checks, rule_plan, tips
 
-PROMPT_VERSION = "prompt-1"
+PROMPT_VERSION = "prompt-2"
 
 
 class NoModelConfigured(Exception):
@@ -30,8 +30,12 @@ class NoModel(Planner):
         raise NoModelConfigured
 
 
-def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rules, research) -> dict:
-    """Ask the planner, check its answer, fall back to the rule plan.
+def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rules, research,
+              nights_flat=()) -> dict:
+    """Ask the planner, check its answer and its tips, fall back to the rule plan.
+
+    `nights_flat` is what the prompt showed (prompt.recent_flat); tip evidence is
+    checked against it. Tips are kept only on an LLM plan; a stored plan always has `tips`.
 
     Returns {"plan": the stored object or None, "confidence", "explanation_source",
     "engine_version", "skip_reason"}. skip_reason is "rule_plan_failed_checks" when
@@ -41,6 +45,7 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     rule = rule_plan.make_rule_plan(facts, rules, research, tz=tz, night=night, plan_time=plan_time)
 
     llm_checks, fallback, error_class = None, None, None
+    tip_out = {"kept": [], "tip_checks": None, "tips_dropped_reason": None}  # no model answered
     try:
         raw = pl.propose(prompt_text)
     except NoModelConfigured:
@@ -61,26 +66,36 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
             proposal = json.loads(raw)
         except (TypeError, ValueError):
             proposal = raw  # not JSON: shape fails
+        # The 9 checks never see tips: they are taken out and checked apart.
+        given = proposal.pop("tips", None) if isinstance(proposal, dict) else None
+        tctx = tips.TipContext(research=research, nights_flat=list(nights_flat),
+                               banned_words=rules.value("banned_words"))
+        tip_out = tips.check_tips(given, tctx)
         llm_checks = checks.run_checks(proposal, ctx)
         if checks.all_passed(llm_checks):
             engine = {"kind": "llm", "rules_version": rules.version, "prompt_version": PROMPT_VERSION,
                       "fallback_reason": None, "checks": llm_checks, "llm_checks": llm_checks,
-                      "model_call": model_call}
-            return _result(proposal, engine, rule["confidence"], "llm", f"llm-{pl.name}-{PROMPT_VERSION}", logged)
+                      "model_call": model_call, "tip_checks": tip_out["tip_checks"],
+                      "tips_dropped_reason": tip_out["tips_dropped_reason"]}
+            return _result(proposal, tip_out["kept"], engine, rule["confidence"], "llm",
+                           f"llm-{pl.name}-{PROMPT_VERSION}", logged)
         fallback = "check_failed"
 
     own = checks.run_checks(rule["proposal"], ctx)
     if not checks.all_passed(own):
         return {"plan": None, "confidence": None, "explanation_source": None, "engine_version": rules.version,
                 "skip_reason": "rule_plan_failed_checks", "log": logged}
+    # A rule plan never holds model text: its tips are always [] (L6); the results stay for debugging.
     engine = {"kind": "rules", "rules_version": rules.version, "prompt_version": None,
-              "fallback_reason": fallback, "checks": own, "llm_checks": llm_checks, "model_call": model_call}
-    return _result(rule["proposal"], engine, rule["confidence"], "template", rules.version, logged)
+              "fallback_reason": fallback, "checks": own, "llm_checks": llm_checks, "model_call": model_call,
+              "tip_checks": tip_out["tip_checks"], "tips_dropped_reason": tip_out["tips_dropped_reason"]}
+    return _result(rule["proposal"], [], engine, rule["confidence"], "template", rules.version, logged)
 
 
-def _result(proposal, engine, confidence, source, version, logged):
+def _result(proposal, kept_tips, engine, confidence, source, version, logged):
     plan = dict(proposal)
     plan.update(rule_plan.utc_times(proposal))
+    plan["tips"] = kept_tips
     plan["engine"] = engine
     return {"plan": plan, "confidence": confidence, "explanation_source": source,
             "engine_version": version, "skip_reason": None, "log": logged}
