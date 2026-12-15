@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"sleepplanner/gateway/internal/auth"
+	"sleepplanner/gateway/internal/mail"
 	"sleepplanner/gateway/internal/store"
 )
 
@@ -43,6 +44,8 @@ type Server struct {
 	store *store.Store
 	cfg   Config
 	mux   *http.ServeMux
+	// hashSlots: stub for the email-auth gates.
+	hashSlots chan struct{}
 }
 
 // Config is what the server needs beyond the store. The zero value serves
@@ -53,6 +56,8 @@ type Config struct {
 	// CORSOrigins are the exact origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	CORSOrigins []string
+	// Mail: stub for the email-auth gates.
+	Mail mail.Sender
 }
 
 // OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty
@@ -73,9 +78,15 @@ func NewServer(s *store.Store) http.Handler {
 
 // NewServerWithConfig serves the API with the given settings.
 func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
+	srv := newServer(s, cfg)
+	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
+}
+
+// newServer: stub for the email-auth gates (the old body of NewServerWithConfig).
+func newServer(s *store.Store, cfg Config) *Server {
 	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux()}
 	srv.routes()
-	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
+	return srv
 }
 
 func (s *Server) routes() {
