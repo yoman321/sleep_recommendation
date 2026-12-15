@@ -58,8 +58,9 @@ type TypeReport struct {
 // A type refused for a missing scope is skipped_scope, and its scopes (or its
 // own name, when Oura names none) are added to connections.missing_scopes at
 // once; that is not a failure and is not undone. Any other refusal or error
-// marks that type failed. Either way the sync moves on to the next type, so
-// the report is complete. last_synced_at is set when the run is kept and at
+// marks that type failed. A sample type with a failed window stays failed
+// even if a later window is refused for a scope. Either way the sync moves on
+// to the next type, so the report is complete. last_synced_at is set when the run is kept and at
 // least one type is ok.
 //
 // ErrReconnectNeeded and ErrNotConnected stop the whole sync, undo it, and
@@ -307,7 +308,9 @@ func sampleWindows(from, to string) ([][2]time.Time, error) {
 // window's samples into time_series in one batch. Nothing goes to
 // raw_payloads. A window that fails marks the type failed, and the next
 // window is still fetched, so one bad window loses only itself. A missing
-// scope stops the type at once; a database error stops it too.
+// scope stops the type at once; a database error stops it too. A type that
+// already has a failed window stays failed when a scope is then refused, so
+// the run is still undone (plans/oura-keep-failed.md).
 func (c *Client) syncSamples(ctx context.Context, data *store.Store, s *Session, userID string, t DataType, from, to string) (TypeReport, error) {
 	ws, err := sampleWindows(from, to)
 	if err != nil {
@@ -325,10 +328,13 @@ func (c *Client) syncSamples(ctx context.Context, data *store.Store, s *Session,
 			if err != nil {
 				return TypeReport{}, err
 			}
-			r.Status = status
 			if status == StatusSkippedScope {
+				if r.Status != StatusFailed {
+					r.Status = status
+				}
 				return r, nil
 			}
+			r.Status = status
 			continue
 		}
 		r.Fetched += len(docs)
