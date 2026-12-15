@@ -25,7 +25,7 @@ Phase 2, "Tips" (this commit):
 - `runner.py`: `tips_kept` on the `plan attempt` line.
 - `README.md` (tips, `tips_kept`), `BACKLOG.md` (the plan's "Out" items).
 
-No real API call was made. This Mac has no credentials: no `ant` CLI, no `ANTHROPIC_API_KEY` in `.env`, no `~/.config/anthropic`.
+No real Messages call has been made. Credentials (2026-12-15, the user's go-ahead): `ant` 2.20.0 installed with `brew install anthropics/tap/ant`; `ant auth login` done, the user approved in the browser; the profile `default` (`~/.config/anthropic/`) is active. `ant models list` works (free), and `build_planner()` with `PLANNER=claude` returns a `ClaudePlanner` that finds the profile. Whether the Console organization has credits is not known: only a Messages call shows it.
 
 Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
@@ -120,7 +120,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Needs a human
 
-1. **Phase 3 of `plans/llm-planner.md`, the real run.** Sign in: `ant auth login` (the `ant` CLI is not installed yet), or put `ANTHROPIC_API_KEY=...` in `.env`. Set `PLANNER=claude` in `.env`. Run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-run`, or `make worker-once` after 15:00 local). Then read the newest `recommendations` row in `psql`: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`. `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError` in the log. Each call costs roughly 5 to 10 cents (plan A2). An agent can run it and report tokens and cost once credentials exist, if the user says so.
+1. **Phase 3 of `plans/llm-planner.md`, the real run.** Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. Check the first real scheduled-sync `daily` run, if not done yet.
 4. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
