@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: **Claude plans are on.** The first real run on `sleep_planner` stored a Claude plan (9 of 9 checks, 1 tip). `PLANNER=claude` is now in `.env`, and the worker loop runs in a Terminal tab of the main checkout. Branch `llm-planner-plan`, PR #8. Left: the `AGENTS.md` Stack line on `PLANNER_MODEL` (user's yes), and "Review the build" sessions.)_
+_Last updated: 2026-12-15 (Plan session: **Claude plans are on.** The first real run on `sleep_planner` stored a Claude plan (9 of 9 checks, 1 tip). `PLANNER=claude` is now in `.env`, and the worker loop runs in a Terminal tab of the main checkout. Branch `llm-planner-plan`, PR #8. Left: "Review the build" sessions.)_
 
 ## Claude plans every evening (2026-12-15, the user: "Yes, turn it on")
 
@@ -216,6 +216,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
+- **`AGENTS.md` Stack line updated by an agent, with the user's yes** (2026-12-15, "yes, update AGENTS.md"): `PLANNER_MODEL` default `claude-haiku-5-5`. One-time permission for this line only.
 - **Claude plans every evening** (user, 2026-12-15, "Yes, turn it on"): `PLANNER=claude` in `.env`; the worker loop started.
 - **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Built 2026-12-15 (phase 1). **Plan frozen 2026-12-15** (user: "ok freeze, grade, and build"), all Review findings applied (D5: a longer tip line; D6: PR1, PR3 to PR6).
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
@@ -251,7 +252,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Needs a human
 
-0. **The `AGENTS.md` Stack line** (`PLANNER_MODEL` default `claude-sonnet-5-5` → `claude-haiku-5-5`). Needs the user's yes.
+0. Done 2026-12-15: the `AGENTS.md` Stack line now says `PLANNER_MODEL` default `claude-haiku-5-5`.
 1. **Done 2026-12-15: phase 3 of `plans/llm-planner.md`, the real run** (see "Real run on `sleep_planner`" above). The old notes follow. Signed in already (`ant auth login`, 2026-12-15). Left: credits in the Console organization (claim the Max plan's monthly API credits on claude.ai → Settings → Billing, linking that same organization; or buy some; leave auto-reload off for a hard stop); then `PLANNER=claude` in `.env`; then run the worker past `PLAN_AT_LOCAL` on a day with no plan yet for tomorrow (`make worker-once` after 15:00 local). Read the newest `recommendations` row: `engine.kind` `llm`, or a `fallback_reason` with `engine.llm_checks` naming the failed check, or `engine.model_call.stop_reason`; `engine.model_call` has the token counts. A 400 from the API (first time it sees `SCHEMA`) shows as `model_error_class` `BadRequestError`; no credits shows as a `model_error` too. About 5 to 10 cents per call with Sonnet (plan A2). An agent can run it and report tokens and cost, if the user says so.
 2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 3. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -261,7 +262,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 The user reads the real plan (above) and the plans that follow, and says whether the times, reasons and tips make sense. The worker loop now plans with Claude every evening (see "Claude plans every evening"). Both phases of `plans/llm-prompt-3.md` and phase 3 of `plans/llm-planner.md` are done.
 
-Also waiting on the user: the `AGENTS.md` Stack line (`PLANNER_MODEL` default `claude-haiku-5-5`). A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
+A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
 
 ```bash
 make test-full
