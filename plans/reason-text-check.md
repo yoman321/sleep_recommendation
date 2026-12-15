@@ -1,6 +1,6 @@
 # Plan: check the numbers in a plan's reason texts
 
-_Status: **draft, waiting on the user's pick (U1, U2).** Written 2026-12-15 on branch `reason-text-check`, from `main` at 407d4ff. Worker only (`worker/sleepworker`, `worker/tests`). Not graded yet._
+_Status: **picked by the user 2026-12-15 (U1: A, drop; U2: yes, prompt-4); being graded.** Written 2026-12-15 on branch `reason-text-check`, from `main` at 407d4ff. Worker only (`worker/sleepworker`, `worker/tests`)._
 
 ## Goal
 
@@ -175,4 +175,7 @@ _Not graded yet._
 
 ## Decisions
 
-_None yet._
+| # | Question | Answer |
+| --- | --- | --- |
+| U1 | What happens to a reason whose text has a wrong number? | **A: drop that reason** (the user, 2026-12-15: "Drop that reason (Recommended)"). |
+| U2 | Also tell the model (prompt-4)? | **Yes** (the user, 2026-12-15: "Yes, prompt-4 (Recommended)"). |
