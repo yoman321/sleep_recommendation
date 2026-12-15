@@ -30,6 +30,8 @@ Launch the `planner` agent (`docs/project.md`, Models). Give it the user's words
 
 The plan names real files and functions. Never a library call from memory: the installed source is checked.
 
+**Overlap check.** If this task was started by `triage` next to other tasks, compare the files the plan will edit with the files your brief says you must not touch. If your plan touches a file another running task owns, stop and tell the user before building. Name the file and the other task. Do not grade, gate or build until they answer.
+
 ## 3. Grade
 
 Launch the `plan-grader` agent. Give it the plan path and the code paths to read. Not your reasoning.
