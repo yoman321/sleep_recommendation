@@ -60,8 +60,8 @@ type TypeReport struct {
 // once; that is not a failure and is not undone. Any other refusal or error
 // marks that type failed. A sample type with a failed window stays failed
 // even if a later window is refused for a scope. Either way the sync moves on
-// to the next type, so the report is complete. last_synced_at is set when the run is kept and at
-// least one type is ok.
+// to the next type, so the report is complete. last_synced_at is set when the
+// run is kept and at least one type is ok.
 //
 // ErrReconnectNeeded and ErrNotConnected stop the whole sync, undo it, and
 // are returned with no report; last_synced_at is then left alone.

@@ -153,6 +153,7 @@ func TestOuraSyncKeepsFailedAfterScope(t *testing.T) {
 			t.Errorf("heartrate requests %d, want 5", n)
 		}
 	})
+
 	// Guard, not a gate: passes before the fix. A scope refusal with no
 	// failed window before it is still skipped_scope, and the run is kept.
 	t.Run("plain scope refusal still skips (guard)", func(t *testing.T) {
