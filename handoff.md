@@ -1,11 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-15 (project-status-skill). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (feature-branch-from-origin). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: rename the `status` skill to `project-status` (branch `project-status-skill`)
+## Current work: `feature` skill branches from `origin/main` (branch `feature-branch-from-origin`)
 
-- The user found `/status` does nothing in a new chat: Claude Code has a built-in `/status`, which wins over a skill of the same name (and its dialog does not open in the app). Renamed to `project-status`; `triage`, `docs/project.md` and this file follow. Rule for new skills: never use a built-in command's name.
-- Next: the user reviews the PR. After it merges, `/project-status` in a new chat on an up-to-date `main` (`git pull`).
+- Found while building `email-auth` (PR #19): step 1 of `.claude/skills/feature/SKILL.md` said `git checkout -b <feature> main`. Local `main` was 2 commits behind GitHub, so the feature started from old code. In the sandbox, `git checkout -b` without `--no-track` also prints "could not lock config file .git/config".
+- Fix: step 1 is now `git fetch origin`, then `git checkout --no-track -b <feature> origin/main`. Step 9's review diff is `git diff origin/main...<feature>`, for the same reason. One gotcha line in `docs/gotchas.md`. Docs only; `triage` had no branch command.
+- Next: the user reviews the PR.
+
+## Done: rename the `status` skill to `project-status` (PR #17, merged)
+
+- Claude Code has a built-in `/status`, which wins over a skill of the same name. Rule for new skills: never use a built-in command's name.
 
 ## Done: skills and a shorter `AGENTS.md` (PR #16, merged)
 
