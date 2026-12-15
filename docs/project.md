@@ -113,4 +113,4 @@ Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its 
 | `triage` | Any request; always when one message asks for several things. Picks a skill per task and decides what runs in parallel. | No |
 | `feature` | Build or change behavior, plan to pull request. | Yes |
 | `investigate` | "Why does X happen?", a failing test, an error. | No |
-| `status` | "What is left?", "What blocks the front end?", "What next?" | No |
+| `project-status` | "What is left?", "What blocks the front end?", "What next?" | No |
