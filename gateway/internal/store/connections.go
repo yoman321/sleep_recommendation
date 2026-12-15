@@ -21,8 +21,10 @@ type Connection struct {
 	TokenExpiresAt *time.Time `db:"token_expires_at" json:"token_expires_at"`
 	LastSyncedAt   *time.Time `db:"last_synced_at" json:"last_synced_at"`
 	HasTokens      bool       `db:"has_tokens" json:"has_tokens"`
-	CreatedAt      time.Time  `db:"created_at" json:"created_at"`
-	UpdatedAt      time.Time  `db:"updated_at" json:"updated_at"`
+	// MissingScopes: stub for the fe-ready gates; not read yet.
+	MissingScopes []string  `db:"-" json:"missing_scopes"`
+	CreatedAt     time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt     time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // ConnectionInput upserts on (user_id, provider): one connection per provider.

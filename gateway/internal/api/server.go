@@ -49,6 +49,8 @@ type Server struct {
 type Config struct {
 	Sealer *auth.Sealer // nil when TOKEN_ENC_KEY is unset
 	Oura   OuraConfig
+	// CORSOrigins: stub for the fe-ready gates; not used yet.
+	CORSOrigins []string
 }
 
 // OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty

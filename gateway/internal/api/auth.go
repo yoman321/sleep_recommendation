@@ -26,6 +26,10 @@ func (s *Server) handle(pattern string, h http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, s.requireOwner(h))
 }
 
+// handleSelf: stub for the fe-ready gates; registers nothing yet.
+func (s *Server) handleSelf(pattern string, h func(w http.ResponseWriter, r *http.Request, userID string)) {
+}
+
 // requireOwner runs h only for the owner's live token. Order: token (401),
 // then the path id (400), then owner (404). A token for someone else gets the
 // same 404 as an unknown id, so a token holder cannot tell which ids exist.

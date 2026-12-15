@@ -46,6 +46,8 @@ type config struct {
 	// ouraScheduler is false when OURA_SCHEDULER=off. Even when true, the
 	// scheduler starts only if Oura is configured.
 	ouraScheduler bool
+	// corsOrigins: stub for the fe-ready gates; not filled yet.
+	corsOrigins []string
 }
 
 func loadConfig() (config, error) {
@@ -89,6 +91,12 @@ func loadSealer(v string) (*auth.Sealer, error) {
 	}
 	return auth.NewSealer(key)
 }
+
+// loadCORSOrigins: stub for the fe-ready gates; checks nothing yet.
+func loadCORSOrigins(v string) ([]string, error) { return nil, nil }
+
+// apiConfig: stub for the fe-ready gates.
+func apiConfig(c config) api.Config { return api.Config{Sealer: c.sealer, Oura: c.oura} }
 
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
