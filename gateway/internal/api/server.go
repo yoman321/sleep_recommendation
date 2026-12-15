@@ -61,7 +61,8 @@ type Config struct {
 	// Mail sends the sign-in codes (SMTP_*). Nil: sign-up and forgot answer
 	// 503 not_configured; login, verify and reset still work.
 	Mail mail.Sender
-	// WebAppURL: stub for the web-app gates.
+	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura callback
+	// sends the browser back there. Empty: the callback answers JSON.
 	WebAppURL string
 }
 
