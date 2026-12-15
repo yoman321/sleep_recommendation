@@ -1,12 +1,12 @@
 # Plan: prompt-3 (tell Claude what it may cite), Haiku by default, room to think
 
-_Status: **draft, not graded, not frozen.** Written 2026-12-15 by a Plan session, on branch `llm-planner-plan`, after `plans/llm-planner.md` (frozen, phases 1 and 2 built). The user answered D1 to D4 in this session. Next: a "Grade the plan" session writes `## Review` at the end of this file._
+_Status: **frozen 2026-12-15 by the user** ("ok freeze, grade, and build"; findings decided the same day, D5 and D6). Written 2026-12-15 by a Plan session, on branch `llm-planner-plan`, after `plans/llm-planner.md` (frozen, phases 1 and 2 built). Graded the same day ("Review", PR1 to PR6). The body below carries every finding's smallest fix, marked "(Review PRn)". Next: "Write the gates" (Q1 to Q9), then build phase 1._
 
 ## Goal
 
 Two real calls on the test fixture (`handoff.md`, "First real call", "Second real call") showed that Claude's plan fails the checks because **the prompt never tells it what the checks accept**. This plan changes the prompt text so that an answer that does what the prompt says can pass every check. It also moves the default model to Haiku and gives the model more room to think.
 
-**Done when** gates Q1 to Q8 pass, `make test-full`, `make vet`, `make lint`, `make build` pass, and (phase 2, needs the user) one Haiku call on the fixture passes all 9 checks.
+**Done when** gates Q1 to Q9 pass, `make test-full`, `make vet`, `make lint`, `make build` pass, and (phase 2, needs the user) one Haiku call on the fixture passes all 9 checks.
 
 ## Decisions (the user, 2026-12-15)
 
@@ -15,7 +15,9 @@ Two real calls on the test fixture (`handoff.md`, "First real call", "Second rea
 | D1 | Default model when `PLANNER_MODEL` is not set? | **Haiku: `claude-haiku-5-5`.** Replaces `plans/llm-planner.md` L5 (Sonnet). Haiku passed 8 of 9 checks for about 0.6 cents; Sonnet passed 6 of 9 for about 4.5 cents. |
 | D2 | Effort? | **Keep `high`.** No change to `output_config.effort`. A month of `high` on Haiku is about 20 cents; `medium` might save about 8 cents, and a failed check wastes the whole call. |
 | D3 | `max_tokens`? | **Raise from 16000 to 32000.** Haiku used 10,276 output tokens on the 16-finding fixture; the real table has 138 findings. A cut-off answer (`stop_reason` `max_tokens`) is a rule plan. Unused room costs nothing. Changes the request field in `plans/llm-planner.md` L3. |
-| D4 | Tips? | **No push for more tips.** Keep "Skip a tip rather than guess". Add only one line: a tip cites a finding that has a "Suggested action" line. Test tips on a real run, with real nights (phase 2). |
+| D4 | Tips? | **No push for more tips.** Keep "Skip a tip rather than guess". Add only one line: a tip cites a finding that has a "Suggested action" line. Test tips on a real run, with real nights (phase 2). Widened by D5. |
+| D5 | Review PR2: let the one tip line say more? | **Yes, a longer tip line** ("Yes, longer tip line"). Still one line, still no push for more tips: it names the blocked factors, the number rule and the cell rule, so a tip that follows it passes the tip checks. New gate Q9. |
+| D6 | Review PR1, PR3, PR4, PR5, PR6? | **Apply all five smallest fixes** ("Apply all five"). |
 
 `plans/llm-planner.md` stays frozen and is not edited. Where this plan and that one differ (L5, the `max_tokens` value in its Design and gate L3, the `prompt-2` text), this plan wins once it is frozen.
 
@@ -34,7 +36,7 @@ All three failures come from the same gap: the checks accept a narrow set of nam
 What the prompt says: only "`fact` and `value` (your_nights, the exact value given), or `rule` (rule)". Three gaps:
 
 1. **Facts.** "Tonight's facts" lists 9 lines. Four of them (`evening_of`, `night`, `timezone`, `plan made at`) are not in the facts dict, so citing them fails. In the fixture `personal_sleep_need_hours` is `null`, so citing it fails too. The source is named `your_nights` and the CSV header is "Your recent nights", so a column of that table looks like a fact. Haiku cited `total_sleep_minutes` = 450, a column. This is the failure seen.
-2. **Rules.** The prompt never names a single knob. A `rule` reason can only be a guess. The rule plan itself cites `wind_down_minutes_before_bedtime` for the wind-down time (`rule_plan.py` line 101), and the model has no research id for the wind-down either, so it is pushed to guess a rule name. A likely cause of Sonnet's failure (not proven: the answer was not kept).
+2. **Rules.** The prompt names no knob, so any `rule` reason is a guess. (The rule plan cites both the rule `wind_down_minutes_before_bedtime` and `F028` for the wind-down, `rule_plan.py` lines 101 to 103.) A likely cause of Sonnet's failure (not proven: the answer was not kept) (Review PR5).
 3. **Research ids** are shown as `Finding F005 (...)`, so this gap is small. One line costs little.
 
 ### `explanation_matches` (Sonnet)
@@ -99,12 +101,14 @@ The prompt keeps every part it has today, in the same order, word for word: `TAS
 ```text
 ## Rules for the answer
 
+These rules add to the answer shape above.
+
 - A `your_nights` reason's `fact` is one of: `usable_nights_last_28_days`, `usual_wake_minutes_after_6pm`, `usual_minutes_to_fall_asleep`, `rested_nights_count`. Its `value` is that fact's number exactly as given under "Tonight's facts". Nothing else is a fact: not a column of the nights table, and not `evening_of`, `night`, `timezone` or `plan made at`.
 - A `rule` reason's `rule` is one of: `wind_down_minutes_before_bedtime`, `personal_sleep_need_min_rested_nights`, `min_usable_nights`, `llm_max_wake_shift_minutes`.
 - A `research` reason's `finding_id` is an id exactly as written under "Research findings", such as `F005`.
-- In `explanation`, write each clock time as one of the plan's five times, `HH:MM` on a 24-hour clock (`22:30`, not `10:30 pm`). The only other numbers allowed are `sleep_need_hours` and the `value` of one of your `your_nights` reasons. No dates. Write "an hour", not "60 minutes".
+- In `explanation`, write each clock time as one of the plan's five times, `HH:MM` on a 24-hour clock (`22:30`, not `10:30 pm`). The only other numbers allowed are `sleep_need_hours` and the `value` of one of your `your_nights` reasons. No dates. Write "an hour", not "60 minutes". No finding ids in `explanation` (`F005` holds a number), and no other number, such as the 28 days the facts look back.
 - Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a research finding uses them: `diagnose`, `diagnosis`, `disease`, `disorder`, `insomnia`, `apnea`, `cure`, `treat`, `treatment`, `prescribe`, `medication`, `causes`, `you have`.
-- A tip cites only a finding that has a "Suggested action" line.
+- A tip cites only a finding that has a "Suggested action" line and whose factor is not `jet_lag`, `referral`, `shift_work` or `wearable_accuracy`. Its `text` has no number except a `value` from its own evidence. Evidence cells are never empty, and a `True` or `False` cell is cited as JSON `true` or `false`.
 ```
 
 The text above is the fixture's case. What is built, line by line:
@@ -113,14 +117,15 @@ The text above is the fixture's case. What is built, line by line:
 | --- | --- | --- |
 | facts | lead-in `` - A `your_nights` reason's `fact` is one of: `` and the two sentences after the list | the keys of `facts` whose value is not `None`, in dict order, each in backticks, joined by `, `, then `.` |
 | rule | lead-in `` - A `rule` reason's `rule` is one of: `` | the knobs of `rules.knobs` with `rules.is_user_choice(k)` true, except `banned_words`, in file order, same format |
+| opening | the line `These rules add to the answer shape above.` (Review PR6: `TASK` says the shape is "at the end") | — |
 | research | all fixed | — |
-| explanation | all fixed | — |
+| explanation | all fixed (its last sentence is Review PR1) | — |
 | words | lead-in `` - Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a research finding uses them: `` | `rules.value("banned_words")`, in file order, same format |
-| tip | all fixed | — |
+| tip | lead-in `` - A tip cites only a finding that has a "Suggested action" line and whose factor is not `` and the two sentences after the list, fixed (Review PR2, D5) | `sorted(tips.TIP_BLOCKED_FACTORS)`, each in backticks, joined by `, ` with ` or ` before the last |
 
 `banned_words` is left out of the rule list: it is a list of words, not a reason for a time. (Citing it would pass the check; the prompt just does not offer it.)
 
-Why at the end, as a new section: the old lines stay byte for byte, so gate L9's `TASK_TIPS` and `SHAPE_TIPS` asserts and P8 still hold. A model also reads the last part of a long prompt well, right before it answers.
+Why at the end, as a new section (its opening line points back to the answer shape, Review PR6): the old lines stay byte for byte, so gate L9's `TASK_TIPS` and `SHAPE_TIPS` asserts and P8 still hold. A model also reads the last part of a long prompt well, right before it answers.
 
 The values themselves are not repeated in the rules section (they are under "Tonight's facts"), and rule values are not shown. Fewer numbers in the prompt, fewer numbers copied into the explanation.
 
@@ -148,7 +153,7 @@ The catch: **gate L3b's own test client is built with the default timeout**, so 
 
 ## Invariants
 
-1. **The prompt offers exactly what the checks accept.** Every fact name the prompt lists passes `reasons_cited` with the value under "Tonight's facts", and every fact the check would accept is listed. Same for rule names (except `banned_words`, never listed). Every word in `rules.value("banned_words")` is listed.
+1. **The prompt offers exactly what the checks accept.** Every fact name the prompt lists passes `reasons_cited` with the value under "Tonight's facts", and every fact the check would accept is listed. Same for rule names (except `banned_words`, never listed). Every word in `rules.value("banned_words")` is listed. Every factor in `tips.TIP_BLOCKED_FACTORS` is named on the tip line (Review PR2).
 2. The old prompt text is kept word for word; only the new last section and nothing else is added.
 3. The prompt holds nothing about the person beyond what S5 and L8 allow (P8 still passes).
 4. The request sends the same keys as today (`model`, `max_tokens`, `thinking`, `output_config`, `messages`). Only `max_tokens` changes, to 32000. Effort stays `high`.
@@ -164,12 +169,13 @@ The catch: **gate L3b's own test client is built with the default timeout**, so 
 | --- | --- | --- | --- |
 | Q1 | Version | `planner.PROMPT_VERSION == "prompt-3"`. | — |
 | Q2 | Facts line | Build the prompt from the fixture (`fx.nights_rows()`, no ratings, so `personal_sleep_need_hours` is `None`). The text after `## Rules for the answer` has exactly one line that starts with the facts lead-in. The backticked names between the lead-in and the first `.` after the list, as a set, equal `{k for k, v in facts.items() if v is not None}` (4 names here). `total_sleep_minutes`, `personal_sleep_need_hours` and `evening_of` are not among them. Again with 10 rated-rested nights (`fx.rating(..., 5)`, so the need is not `None`): the set now holds `personal_sleep_need_hours` too (5 names). | 1 |
-| Q3 | Rule line | Same prompt. The names on the rule line, as a set, equal `{k for k in rules.knobs if rules.is_user_choice(k)} - {"banned_words"}` (4 names in `rules-1`). | 1 |
-| Q4 | Words line | The words on the words line, as a list, equal `rules.value("banned_words")` (13, same order). | 1 |
+| Q3 | Rule line | Same prompt. The backticked names **after the lead-in** on the rule line (Review PR3), as a set, equal `{k for k in rules.knobs if rules.is_user_choice(k)} - {"banned_words"}` (4 names in `rules-1`). | 1 |
+| Q4 | Words line | The backticked words **after the lead-in** on the words line (Review PR3), as a list, equal `rules.value("banned_words")` (13, same order). | 1 |
 | Q5 | What the prompt offers passes the check | Base: the rule plan's own proposal (`rule_plan.make_rule_plan(...)["proposal"]`, which passes all 9 checks). For each fact name read from the Q2 line: replace `reasons` with one `your_nights` reason citing it, `value` = `facts[name]` → `reasons_cited` `passed`. For each rule name read from the Q3 line: one `rule` reason → `passed`. The Haiku answer's reason (`fact` `total_sleep_minutes`, `value` 450) → `failed`, and that name is not on the line. | 1, 6 |
-| Q6 | Fixed lines and old text | The section `## Rules for the answer` comes after `## Answer shape` and is the last section. It holds the research, explanation and tip lines word for word as in Design. L9's `TASK_TIPS` and `SHAPE_TIPS` are still found (squashed), and `TASK` and `OUTPUT_SHAPE` appear in the prompt unchanged (`prompt.TASK in text`, `prompt.OUTPUT_SHAPE in text`). | 2 |
-| Q7 | Request | `ClaudePlanner(lf.MODEL, client=fake).propose("PROMPT-TEXT")` → kwargs as L3 lists them, with `max_tokens` 32000 and `output_config.effort` `high`. L3b's real-SDK client is built with `timeout=600, max_retries=1` and the same request goes through the local transport without `ValueError`; the JSON body has `max_tokens` 32000. With `ANTHROPIC_API_KEY` set to the sentinel key (no call made): `ClaudePlanner("claude-haiku-5-5").client.timeout == 600` and `.max_retries == 1` (a guard: it passes today; it pins what lets 32000 go without streaming). | 4, 7 |
+| Q6 | Fixed lines and old text | The section `## Rules for the answer` comes after `## Answer shape` and is the last section. It opens with `These rules add to the answer shape above.` (Review PR6) and holds the research and explanation lines word for word as in Design (the explanation line with its PR1 sentence), and the tip line's fixed text. L9's `TASK_TIPS` and `SHAPE_TIPS` are still found (squashed), and `TASK` and `OUTPUT_SHAPE` appear in the prompt unchanged (`prompt.TASK in text`, `prompt.OUTPUT_SHAPE in text`). | 2 |
+| Q7 | Request | `ClaudePlanner(lf.MODEL, client=fake).propose("PROMPT-TEXT")` → kwargs as L3 lists them, with `max_tokens` 32000 and `output_config.effort` `high`. L3b's real-SDK client is built with `timeout=600, max_retries=1` and the same request goes through the local transport without `ValueError`; the JSON body has `max_tokens` 32000. | 4, 7 |
 | Q8 | Default model | `PLANNER_MODEL` unset → `config.planner_model() == "claude-haiku-5-5"`; `""` → the same; set → that value. | 5 |
+| Q9 | Tip line (Review PR2, D5) | Same prompt as Q2. Exactly one line starts with the tip lead-in. The backticked names after the lead-in, up to the first `.`, as a set, equal `tips.TIP_BLOCKED_FACTORS`. The two fixed sentences after the list follow word for word. | 1 |
 
 Changed on purpose, not relaxed (the gates session edits them and says so in `handoff.md`):
 
@@ -178,13 +184,15 @@ Changed on purpose, not relaxed (the gates session edits them and says so in `ha
 - L9 `test_l9_prompt_version`: `prompt-2` → `prompt-3`. L9's `build` helper and P8's `build_prompt` call gain `rules=r`.
 - `test_checks_flow.py` line 159 and `test_llm_tips.py` line 158: `llm-fake-prompt-2` → `llm-fake-prompt-3`.
 
-Expected failures before the build: Q1 on `'prompt-2' == 'prompt-3'`; Q2 to Q6 on `TypeError: build_prompt() got an unexpected keyword argument 'rules'`; Q7 on `16000 == 32000`; Q8 on `'claude-sonnet-5-5' == 'claude-haiku-5-5'`. Q7's `timeout` part passes before the build (a guard, as said). If any other part passes before the build, it is a plan defect: stop and report it.
+Expected failures before the build: Q1 on `'prompt-2' == 'prompt-3'`; Q2 to Q6 and Q9 on `TypeError: build_prompt() got an unexpected keyword argument 'rules'`; Q7 on `16000 == 32000`; Q8 on `'claude-sonnet-5-5' == 'claude-haiku-5-5'`. If any part passes before the build, it is a plan defect: stop and report it.
 
 Regression guards, kept as they are: P8 (only the `rules=r` argument added), P10 to P13, L1, L4 to L8, L10 to L13.
 
+New regression guard **G-timeout** (Review PR4; passes today, so not a gate): with `ANTHROPIC_API_KEY` set to the sentinel key (no call made), `ClaudePlanner("claude-haiku-5-5").client.timeout == 600` and `.max_retries == 1`. It pins what lets 32000 go without streaming (Design, "Request").
+
 ## Phases (build one at a time, stop at each boundary)
 
-1. **prompt-3, Haiku, 32000.** Everything in "Scope, In". `README.md` and `.env.example`: default model `claude-haiku-5-5`. Ask the user before changing the `AGENTS.md` Stack line. Gates Q1 to Q8.
+1. **prompt-3, Haiku, 32000.** Everything in "Scope, In". `README.md` and `.env.example`: default model `claude-haiku-5-5`. Ask the user before changing the `AGENTS.md` Stack line. Gates Q1 to Q9, guard G-timeout.
 2. **Real calls (needs the user's yes; costs money).**
    a. One Haiku call on the test fixture, the same way as the second real call (`make_plan` with `build_planner()`, `PLANNER=claude`, nothing stored, the answer printed to the session only). About 0.7 cents. Report the 9 check results, the token counts, and `stop_reason`. Expected: 9 of 9 passed. Any failure: report which reason or sentence broke it; a new plan, not a quick fix.
    b. Then `plans/llm-planner.md` phase 3 (the real run on `sleep_planner`, the user's real nights). Read the newest `recommendations` row: `engine.kind`, `engine.llm_checks`, `engine.model_call`, `tips`, `engine.tip_checks`. The user reads the times, reasons and tips and says whether they make sense. This is where D4 (tips) is judged.
@@ -250,3 +258,16 @@ _Grade the plan, 2026-12-15. A separate session; it did not write this plan. Rea
 - **Facts and rules lines match `_reasons_cited`.** The check accepts a key of `facts` with a non-null value, equal as a float, and a knob with `user_choice` true. The plan builds the lists from the same two sources. In `rules-1` the user-choice knobs are the plan's four plus `banned_words`. On the fixture with no ratings, `rested_nights_count` is 0, not null, so Q2's 4 names are right.
 - **Expected failures.** `build_prompt` takes keywords only and has no `**kwargs`, so Q2 to Q6 fail on `TypeError` before the build, not on a typo. Q1 fails on `'prompt-2' == 'prompt-3'`, Q8 on the unset case, Q7 (without the guard, PR4) on `16000 == 32000`.
 - **Tests changed on purpose: the list is complete.** A search for `prompt-2`, `sonnet`, `16000`, `build_prompt`, `PROMPT_VERSION` and `planner_model` under `worker/` finds only: `test_llm_claude.py` lines 60 and 72 and the L3b client (line 108); `test_llm_tips.py` lines 158, 205 and 210; `test_checks_flow.py` lines 159 and 234 (P8, `test_p8_prompt`). The other hits (`llm_fakes.MODEL`, the L3 and L3b model asserts, L4's canned `output_tokens=16000`) do not depend on the default model or the request value, so they need no change. P8's "not in text" list (`refs`, `nap_sleep_ids`, ids, `173.25`) does not occur in the new section.
+
+## Arbitration
+
+_The user, 2026-12-15, in the Plan session (Decisions D5, D6)._
+
+| Finding | Decision |
+| --- | --- |
+| PR1 | Apply: the explanation line gains its last sentence; Q6 checks it. |
+| PR2 | Apply, widening D4 (D5): the tip line names the blocked factors and the number and cell rules; gate Q9. |
+| PR3 | Apply: Q3 and Q4 read names after the lead-in. |
+| PR4 | Apply: the timeout check leaves Q7 and becomes guard G-timeout. |
+| PR5 | Apply: gap 2's sentence corrected (`F028`). |
+| PR6 | Apply: the section opens with "These rules add to the answer shape above."; Q6 checks it. |

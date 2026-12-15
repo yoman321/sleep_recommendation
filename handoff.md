@@ -1,10 +1,10 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Grade the plan session: **graded `plans/llm-prompt-3.md`**; findings PR1 to PR6 are in its `## Review` section. Branch `llm-planner-plan`, PR #8. Next: the user decides the findings and freezes the plan. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+_Last updated: 2026-12-15 (Plan session: **`plans/llm-prompt-3.md` frozen** by the user, with every Review finding applied (D5, D6). Branch `llm-planner-plan`, PR #8. Next: "Write the gates" Q1 to Q9, then build its phase 1. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
 
-## Review of `plans/llm-prompt-3.md` (graded, not frozen)
+## Review of `plans/llm-prompt-3.md` (graded, decided, frozen)
 
-Written by a separate Grade session; no code changed, no paid call. Six findings, none acted on:
+The user decided all six on 2026-12-15 ("Apply all five" for PR1, PR3 to PR6; "Yes, longer tip line" for PR2). The plan body now carries each smallest fix, marked "(Review PRn)", and an `## Arbitration` table at the end. What changed in the plan: the explanation line forbids finding ids and other numbers like 28 (PR1); the tip line names the blocked factors (built from `tips.TIP_BLOCKED_FACTORS`) and the number and cell rules, and new gate Q9 checks it (PR2, D5); Q3 and Q4 read names after the lead-in (PR3); the timeout check left Q7 and is now guard G-timeout (PR4); gap 2's sentence is fixed (PR5); the section opens with "These rules add to the answer shape above." (PR6). The findings were:
 
 - **PR1 (Medium)**: the explanation check finds digits inside words (`F005` → 5, "last 28 days" → 28, "24-hour" → 24). The prompt does not forbid those in plain words. Fix: one more sentence on the explanation line.
 - **PR2 (Medium)**: the tip line still allows tips the tip checks drop: numbers not from evidence (`tip_numbers`), blocked factors (fixture `F100`, `referral`, has a "Suggested action"), empty or wrongly typed cells. Fix needs the user, since D4 allows one tip line only.
@@ -15,7 +15,7 @@ Written by a separate Grade session; no code changed, no paid call. Six findings
 
 Confirmed in the installed SDK (`anthropic` 2.21.0, mock transport, no network): the "Streaming is required" `ValueError` runs only when the client keeps `DEFAULT_TIMEOUT`. A default client raises at 21,334 and at 32,000; a client built with `timeout=600, max_retries=1` sends 32000. The plan's list of tests changed on purpose is complete.
 
-## The plan: `plans/llm-prompt-3.md` (graded, not frozen)
+## The plan: `plans/llm-prompt-3.md` (frozen 2026-12-15)
 
 Why: the two real calls (below) failed checks because the prompt never says what the checks accept. Read against the code, not proven (answers were not kept):
 
@@ -24,7 +24,7 @@ Why: the two real calls (below) failed checks because the prompt never says what
 - `wording`: the 13 banned words are never listed, and the research text in the prompt holds `apnea`, `diagnosis`, `disorder`, `you have` and more.
 - No tips: the fixture's nights are all the same, so there is no pattern. Skipping is right there.
 
-The plan: `prompt-3` adds one last section, "## Rules for the answer", built from the facts and the rules file (fact names, user-choice rule names, banned words) plus fixed lines on ids, the explanation and tips. Old prompt text stays word for word. `build_prompt` gains a required `rules`. Gates Q1 to Q8; L2, L3, L3b, L9 and two `llm-fake-prompt-2` lines change on purpose (listed in the plan).
+The plan: `prompt-3` adds one last section, "## Rules for the answer", built from the facts and the rules file (fact names, user-choice rule names, banned words) plus fixed lines on ids, the explanation and tips. Old prompt text stays word for word. `build_prompt` gains a required `rules`. Gates Q1 to Q9 and guard G-timeout; L2, L3, L3b, L9 and two `llm-fake-prompt-2` lines change on purpose (listed in the plan).
 
 User answers (2026-12-15), in the plan's Decisions table: **D1** default model `claude-haiku-5-5` (replaces `llm-planner.md` L5). **D2** effort stays `high`. **D3** `max_tokens` 16000 → 32000. **D4** no push for more tips; one line only (cite a finding with a "Suggested action"); judge tips on a real run.
 
@@ -132,7 +132,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
-- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet. Graded (Review PR1 to PR6); not frozen until the user decides the findings.
+- **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Not built yet. **Plan frozen 2026-12-15** (user: "ok freeze, grade, and build"), all Review findings applied (D5: a longer tip line; D6: PR1, PR3 to PR6).
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
 - **The API key goes only in the `Authorization` header, as `Bearer <key>`, not `x-api-key`** (user, 2026-12-15, "Yes, change it"; `plans/llm-planner.md` L9, invariant 6, gate L3b). The plan stays frozen with this change. Reason: `anthropic` 2.21.0 sends the key only that way (`anthropic/_client.py` lines 337 to 342, `_api_key_auth`).
@@ -173,7 +173,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-The user decides the findings in `plans/llm-prompt-3.md` `## Review` (PR1 to PR6; PR2 touches D4) and freezes the plan. Then "Write the gates" (Q1 to Q8, plus any gate a kept finding adds), then build its phase 1. Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
+"Write the gates" for `plans/llm-prompt-3.md` (Q1 to Q9; guard G-timeout; the existing tests it changes on purpose), then build its phase 1. The user asked for both ("ok freeze, grade, and build"). Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
 
 ```bash
 make test-full
