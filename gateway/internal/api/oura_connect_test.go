@@ -34,7 +34,7 @@ func TestOuraAuthorize(t *testing.T) {
 
 	t.Run("redirect to Oura", func(t *testing.T) {
 		uid := env.newUser(t)
-		status, hdr, body := rawGet(t, env.srv.URL+authorizePath(uid))
+		status, hdr, body := rawGetAuth(t, env.srv.URL+authorizePath(uid), tokenOf(uid))
 		if status != 302 {
 			t.Fatalf("status %d, want 302; body %s", status, body)
 		}
@@ -114,10 +114,10 @@ func TestOuraAuthorize(t *testing.T) {
 	t.Run("unknown user", func(t *testing.T) {
 		// The route must exist for a known user, or a 404 below would prove nothing.
 		known := env.newUser(t)
-		if status, _, body := rawGet(t, env.srv.URL+authorizePath(known)); status != 302 {
+		if status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(known), tokenOf(known)); status != 302 {
 			t.Fatalf("known user: status %d, want 302 (route not served); body %s", status, body)
 		}
-		status, _, body := rawGet(t, env.srv.URL+authorizePath(uuid.NewString()))
+		status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(uuid.NewString()), tokenOf(known))
 		if status != 404 || errorCode(body) != "not_found" {
 			t.Errorf("unknown user: status %d code %q, want 404 not_found; body %s", status, errorCode(body), body)
 		}
@@ -130,7 +130,7 @@ func TestOuraAuthorize(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			env := newOuraEnv(t, edit)
 			uid := env.newUser(t)
-			status, _, body := rawGet(t, env.srv.URL+authorizePath(uid))
+			status, _, body := rawGetAuth(t, env.srv.URL+authorizePath(uid), tokenOf(uid))
 			if status != 503 || errorCode(body) != "not_configured" {
 				t.Errorf("status %d code %q, want 503 not_configured; body %s", status, errorCode(body), body)
 			}

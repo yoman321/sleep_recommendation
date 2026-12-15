@@ -42,8 +42,9 @@ func newTestServer(t *testing.T) *httptest.Server {
 }
 
 type client struct {
-	t    *testing.T
-	base string
+	t     *testing.T
+	base  string
+	token string // sent as Authorization: Bearer when set
 }
 
 func (c client) do(method, path string, body any) (int, map[string]any) {
@@ -59,6 +60,9 @@ func (c client) do(method, path string, body any) (int, map[string]any) {
 	}
 	req, _ := http.NewRequest(method, c.base+path, rdr)
 	req.Header.Set("Content-Type", "application/json")
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		c.t.Fatal(err)
@@ -80,19 +84,16 @@ func (c client) must(want int, method, path string, body any) map[string]any {
 
 func TestCRUD(t *testing.T) {
 	srv := newTestServer(t)
-	c := client{t: t, base: srv.URL}
+	st := seedStore(t)
+	prep := int32(45)
+	uid, tok := newTokenUser(t, st, store.UserInput{DisplayName: "test", Timezone: "America/Toronto", PrepMinutes: &prep})
+	u := "/v1/users/" + uid
+	c := client{t: t, base: srv.URL, token: tok}
 
 	c.must(200, "GET", "/healthz", nil)
 
-	user := c.must(201, "POST", "/v1/users", map[string]any{
-		"display_name": "test", "timezone": "America/Toronto", "prep_minutes": 45,
-	})
-	uid := user["id"].(string)
-	u := "/v1/users/" + uid
-	t.Cleanup(func() { c.do("DELETE", u, nil) })
-
-	if user["default_sleep_need_minutes"].(float64) != 480 {
-		t.Errorf("default sleep need not applied: %v", user)
+	if user := c.must(200, "GET", u, nil); user["default_sleep_need_minutes"] != 480.0 || user["prep_minutes"] != 45.0 {
+		t.Errorf("default sleep need or prep minutes not applied: %v", user)
 	}
 	c.must(200, "PUT", u, map[string]any{"timezone": "Europe/Paris", "settings": map[string]any{"work_start": "09:00"}})
 	if got := c.must(200, "GET", u, nil)["timezone"]; got != "Europe/Paris" {
@@ -156,7 +157,7 @@ func TestCRUD(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
-			c := client{t: t, base: srv.URL}
+			c := client{t: t, base: srv.URL, token: tok}
 			coll := u + "/" + tc.path
 
 			row := c.must(201, "POST", coll, tc.create)
@@ -189,9 +190,9 @@ func TestCRUD(t *testing.T) {
 	}
 
 	t.Run("errors", func(t *testing.T) {
-		c := client{t: t, base: srv.URL}
-		c.must(400, "POST", "/v1/users", map[string]any{"timezone": "Mars/Base"})
-		c.must(400, "POST", "/v1/users", `{"display_name": "x", "nope": 1}`)
+		c := client{t: t, base: srv.URL, token: tok}
+		c.must(400, "PUT", u, map[string]any{"timezone": "Mars/Base"})
+		c.must(400, "PUT", u, `{"display_name": "x", "nope": 1}`)
 		c.must(400, "GET", "/v1/users/not-a-uuid", nil)
 		c.must(404, "GET", "/v1/users/00000000-0000-0000-0000-000000000000", nil)
 		c.must(400, "POST", u+"/busy-blocks", map[string]any{"source": "gcal", "source_id": "x",
@@ -205,7 +206,7 @@ func TestCRUD(t *testing.T) {
 	})
 
 	t.Run("list filter", func(t *testing.T) {
-		c := client{t: t, base: srv.URL}
+		c := client{t: t, base: srv.URL, token: tok}
 		for i, day := range []string{"2026-12-01", "2026-12-02", "2026-12-03"} {
 			c.must(201, "POST", u+"/busy-blocks", map[string]any{"source": "gcal", "source_id": fmt.Sprint("f", i),
 				"start_at": day + "T14:00:00Z", "end_at": day + "T15:00:00Z", "tz": "UTC"})
@@ -221,14 +222,19 @@ func TestCRUD(t *testing.T) {
 	})
 
 	t.Run("delete user cascades", func(t *testing.T) {
-		c := client{t: t, base: srv.URL}
-		other := c.must(201, "POST", "/v1/users", map[string]any{})
-		ou := "/v1/users/" + other["id"].(string)
+		other, otok := newTokenUser(t, st, store.UserInput{})
+		c := client{t: t, base: srv.URL, token: otok}
+		ou := "/v1/users/" + other
 		c.must(201, "POST", ou+"/workouts", map[string]any{"source": "manual", "source_id": "x", "sport": "lift",
 			"start_at": "2026-12-12T13:00:00Z", "end_at": "2026-12-12T14:00:00Z", "tz": "UTC"})
 		c.must(204, "DELETE", ou, nil)
-		if items := c.must(200, "GET", ou+"/workouts", nil)["items"].([]any); len(items) != 0 {
-			t.Fatalf("workouts survived user delete: %v", items)
+		var n int
+		if err := st.Pool.QueryRow(context.Background(), `SELECT count(*) FROM workouts WHERE user_id = $1`, other).Scan(&n); err != nil {
+			t.Fatal(err)
 		}
+		if n != 0 {
+			t.Fatalf("%d workouts survived user delete", n)
+		}
+		c.must(401, "GET", ou+"/workouts", nil)
 	})
 }

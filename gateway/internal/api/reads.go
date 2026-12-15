@@ -21,9 +21,9 @@ var ouraDocumentTypes = func() []string {
 }()
 
 func (s *Server) mountReads() {
-	s.mux.HandleFunc("GET /v1/users/{userID}/nights/{day}/detail", s.nightDetail)
-	s.mux.HandleFunc("GET /v1/users/{userID}/time-series", s.timeSeries)
-	s.mux.HandleFunc("GET /v1/users/{userID}/provider-documents", s.providerDocuments)
+	s.handle("GET /v1/users/{userID}/nights/{day}/detail", s.nightDetail)
+	s.handle("GET /v1/users/{userID}/time-series", s.timeSeries)
+	s.handle("GET /v1/users/{userID}/provider-documents", s.providerDocuments)
 }
 
 func (s *Server) nightDetail(w http.ResponseWriter, r *http.Request) {

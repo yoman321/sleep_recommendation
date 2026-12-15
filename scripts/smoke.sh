@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# Walks through the API against a running gateway: creates a user, adds one row of
-# each kind, lists them, then deletes the user (which deletes everything they own).
+# Walks through the API against a running gateway: makes a user and a token with
+# the gateway's CLI, adds one row of each kind, lists them, checks that a call
+# without the token is refused, then deletes the user (which deletes everything
+# they own, the token included).
+# The CLI uses DATABASE_URL, so the gateway must run on the same database.
 # Usage: ./scripts/smoke.sh [base-url]   (default http://localhost:8080)
 set -euo pipefail
 BASE="${1:-http://localhost:8080}"
+GATEWAY_DIR="$(cd "$(dirname "$0")/../gateway" && pwd)"
+
+admin() { (cd "$GATEWAY_DIR" && go run ./cmd/gateway "$@"); }
 
 call() { # method path [json]
   local method=$1 path=$2 body=${3:-}
-  local args=(-sS -X "$method" -H 'Content-Type: application/json' -w '\n%{http_code}')
+  # The token goes in through a file descriptor, so it never shows in the process list.
+  local args=(-sS -X "$method" -H 'Content-Type: application/json' -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") -w '\n%{http_code}')
   [ -n "$body" ] && args+=(-d "$body")
   local out code
   out=$(curl "${args[@]}" "$BASE$path")
@@ -18,10 +25,29 @@ call() { # method path [json]
   echo "$out"
 }
 
-call GET /healthz >/dev/null
-USER_ID=$(call POST /v1/users '{"display_name":"smoke","timezone":"America/Toronto","prep_minutes":60}' | jq -r .id)
+expect() { # status method path: a call without the token
+  local want=$1 method=$2 path=$3 code
+  code=$(curl -sS -o /dev/null -w '%{http_code}' -X "$method" "$BASE$path")
+  printf '%-6s %-60s %s (no token)\n' "$method" "$path" "$code" >&2
+  [ "$code" = "$want" ] || { echo "expected $want, got $code" >&2; exit 1; }
+}
+
+TOKEN=
+cleanup() {
+  if [ -n "$TOKEN" ]; then
+    call DELETE "$U" >/dev/null
+  elif [ -n "${USER_ID:-}" ]; then
+    echo "no token, so user $USER_ID was left in the database" >&2
+  fi
+}
+trap cleanup EXIT
+USER_ID=$(admin user create --name smoke --timezone America/Toronto)
 U=/v1/users/$USER_ID
-trap 'call DELETE "$U" >/dev/null' EXIT
+TOKEN=$(admin token create --user "$USER_ID" --name smoke)
+
+expect 200 GET /healthz
+expect 401 GET "$U"
+expect 401 GET "$U/workouts"
 
 call POST $U/connections '{"provider":"oura","scopes":["daily","heartrate"]}' >/dev/null
 SLEEP_ID=$(call POST $U/sleep-sessions '{"source":"oura","source_id":"smoke-sleep-1","day":"2026-12-12","start_at":"2026-12-11T23:05:00-05:00","end_at":"2026-12-12T06:50:00-05:00","tz":"America/Toronto","sleep_type":"long_sleep","total_sleep_seconds":25800,"deep_seconds":5400,"rem_seconds":6000,"latency_seconds":600,"efficiency":90}' | jq -r .id)
@@ -39,4 +65,8 @@ for r in connections sleep-sessions workouts busy-blocks daily-scores manual-log
   [ "$n" = 1 ] || { echo "expected 1 $r, got $n" >&2; exit 1; }
 done
 call GET "$U/sleep-sessions/$SLEEP_ID" | jq '{start_at, end_at, tz, efficiency}'
+# Creating and listing users is not an HTTP route any more.
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$BASE/v1/users")
+printf '%-6s %-60s %s\n' GET /v1/users "$code" >&2
+[ "$code" = 404 ] || { echo "expected 404 for GET /v1/users, got $code" >&2; exit 1; }
 echo "smoke test passed" >&2

@@ -4,7 +4,7 @@ export
 
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help setup worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down run test test-unit test-full test-one smoke up down logs build fmt vet lint
+.PHONY: help setup worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin run test test-unit test-full test-one smoke up down logs build fmt vet lint
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-13s %s\n", $$1, $$2}'
@@ -43,8 +43,11 @@ migrate: ## Apply pending migrations
 migrate-down: ## Roll back the latest migration
 	cd gateway && go run ./cmd/gateway migrate down
 
-run: ## Run the gateway locally on :8080 (needs DATABASE_URL)
+run: ## Run the gateway locally on 127.0.0.1:8080 (needs DATABASE_URL)
 	cd gateway && go run ./cmd/gateway
+
+admin: ## Run a gateway user or token command: make admin ARGS='token create --user <id>'
+	cd gateway && go run ./cmd/gateway $(ARGS)
 
 build: ## Build the gateway binary into gateway/bin
 	cd gateway && go build -o bin/gateway ./cmd/gateway
@@ -76,7 +79,7 @@ lint: ## Fail if any Go file is not gofmt-formatted
 fmt: ## gofmt
 	cd gateway && gofmt -w .
 
-smoke: ## Exercise the running API with curl (needs the gateway on :8080)
+smoke: ## Exercise the running API with curl (needs the gateway on 127.0.0.1:8080, same DATABASE_URL)
 	./scripts/smoke.sh
 
 up: ## Build and run Postgres and the gateway in docker
