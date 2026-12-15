@@ -41,6 +41,11 @@ OUTPUT_SHAPE = """## Answer shape (JSON object, these keys only)
 
 RULES_HEADER = "## Rules for the answer"
 RULES_OPENING = "These rules add to the answer shape above."
+REASON_TEXT_RULE = ("- In a `rule` or `your_nights` reason's `text`, numbers count whether written as digits or "
+                    "words (\"three\"). A `rule` reason's only number is its rule's value, in its own unit or turned "
+                    "into hours or minutes (\"an hour\" for 60 minutes). A `your_nights` reason's numbers are values "
+                    "under \"Tonight's facts\", `sleep_need_hours`, or the 28 days the facts look back. A clock time "
+                    "is one of the plan's five times, and in a `your_nights` reason may also be the usual wake time.")
 RESEARCH_RULE = ("- A `research` reason's `finding_id` is an id exactly as written under \"Research findings\", "
                  "such as `F005`.")
 EXPLANATION_RULE = ("- In `explanation`, write each clock time as one of the plan's five times, `HH:MM` on a 24-hour "
@@ -88,7 +93,8 @@ def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict
 
 
 def answer_rules(facts: dict, rules) -> str:
-    """prompt-3's last section: exactly the names the checks accept (plans/llm-prompt-3.md, "Design")."""
+    """The last section: exactly what the checks accept (plans/llm-prompt-3.md; rule values and the
+    reason-text line from plans/reason-text-check.md, prompt-4)."""
     fact_names = [k for k, v in facts.items() if v is not None]
     rule_names = [k for k in rules.knobs if rules.is_user_choice(k) and k != "banned_words"]
     blocked = [f"`{x}`" for x in sorted(tips.TIP_BLOCKED_FACTORS)]
@@ -96,7 +102,9 @@ def answer_rules(facts: dict, rules) -> str:
         f"- A `your_nights` reason's `fact` is one of: {_ticked(fact_names)}. Its `value` is that fact's number "
         "exactly as given under \"Tonight's facts\". Nothing else is a fact: not a column of the nights table, "
         "and not `evening_of`, `night`, `timezone` or `plan made at`.",
-        f"- A `rule` reason's `rule` is one of: {_ticked(rule_names)}.",
+        "- A `rule` reason's `rule` is one of: "
+        + ", ".join(f"`{k}` ({rules.value(k)})" for k in rule_names) + ".",
+        REASON_TEXT_RULE,
         RESEARCH_RULE,
         EXPLANATION_RULE,
         "- Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a "
