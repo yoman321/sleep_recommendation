@@ -122,7 +122,9 @@ func (s *Server) record(ctx context.Context, row store.NewAuthEmail, m mail.Mess
 		slog.Warn("email limit reached", "kind", row.Kind)
 		return nil
 	}
-	if err := s.cfg.Mail.Send(ctx, m); err != nil {
+	// Not cancelled when the caller hangs up: the row is in, so the limits
+	// would block a retry. SMTP.Send has its own 20 s bound.
+	if err := s.cfg.Mail.Send(context.WithoutCancel(ctx), m); err != nil {
 		code := 0
 		var te *textproto.Error
 		if errors.As(err, &te) {

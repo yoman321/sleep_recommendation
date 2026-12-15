@@ -57,7 +57,7 @@ make worker-once                                 # one worker pass, then exit
 - A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL. Exception: tables that hold secrets (`api_tokens`, `user_logins`, `auth_emails`) are never mounted; their stores are hand-written and no route returns their rows.
 - The five sign-in routes register through `s.handleAuth` (`internal/api/email_auth.go`), which refuses any other pattern.
 - Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The one token-only route with no id, `GET /v1/me`, uses `s.handleSelf`, which refuses any other pattern.
-- All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`).
+- All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`, `validEmail`, `validPassword`, `validCode`).
 - A bad input returns `*store.ValidationError`. The API turns it into a 400 that names the field.
 - Errors go out through `writeError` / `writeStoreError` as `{"error": {"code", "message", "field"}}`. Never `http.Error`.
 - Nullable columns are pointer fields (`*int32`, `*string`, `*time.Time`). Dates are `YYYY-MM-DD` strings.

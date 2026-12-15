@@ -131,7 +131,9 @@ func (s *Logins) Create(ctx context.Context, userID, email string, hash, salt []
 }
 
 // SetEmail gives a user a login email, or changes it; a password is kept.
-// ErrEmailTaken if another user has it; ErrNotFound for an unknown user.
+// Mail rows already sent to that address become the user's, so they go when
+// the user does. ErrEmailTaken if another user has it; ErrNotFound for an
+// unknown user.
 func (s *Logins) SetEmail(ctx context.Context, userID, email string) error {
 	if err := optionalUUID("user", &userID); err != nil {
 		return err
@@ -139,11 +141,16 @@ func (s *Logins) SetEmail(ctx context.Context, userID, email string) error {
 	if err := validEmail("email", &email); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(ctx, `
-		INSERT INTO user_logins (user_id, email) VALUES (@user_id, @email)
-		ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email`,
-		pgx.NamedArgs{"user_id": userID, "email": email})
-	return loginErr(err)
+	args := pgx.NamedArgs{"user_id": userID, "email": email}
+	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO user_logins (user_id, email) VALUES (@user_id, @email)
+			ON CONFLICT (user_id) DO UPDATE SET email = EXCLUDED.email`, args); err != nil {
+			return loginErr(err)
+		}
+		_, err := tx.Exec(ctx, `UPDATE auth_emails SET user_id = @user_id WHERE email = @email`, args)
+		return err
+	})
 }
 
 // SetPassword sets a new password and clears the failure count and lock.
