@@ -103,3 +103,14 @@ Which model runs each step of a session (`AGENTS.md` → Sessions). Each agent's
 | Review the build | `build-reviewer` | sonnet |
 
 The worker's planner model is a product setting, not an agent's: `PLANNER_MODEL` (see Stack). A costlier default there is a Stop-and-ask item.
+
+## Skills
+
+Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
+
+| Skill | Use for | Changes code |
+|---|---|---|
+| `triage` | Any request; always when one message asks for several things. Picks a skill per task and decides what runs in parallel. | No |
+| `feature` | Build or change behavior, plan to pull request. | Yes |
+| `investigate` | "Why does X happen?", a failing test, an error. | No |
+| `status` | "What is left?", "What blocks the front end?", "What next?" | No |

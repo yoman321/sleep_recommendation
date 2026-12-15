@@ -1,25 +1,32 @@
 # Handoff
 
-_Last updated: 2026-12-15 (fe-ready). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (agent-skills, after fe-ready merged). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
-## Current work: make the API usable from a browser front end (`plans/fe-ready.md`, branch `fe-ready`)
+## Current work: skills and a shorter `AGENTS.md` (branch `agent-skills`, PR #16)
+
+- Four skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `status`); the user wrote the new `AGENTS.md` (`bf21bbc`). Details under "How agents work now" below. No code changes. `make test-full`, `vet`, `lint`, `build` pass.
+- Next: the user reviews PR #16. After it merges, test in a new chat: `/triage` with two tasks at once.
+
+## Done: the API is usable from a browser front end (`plans/fe-ready.md`, PR #15, merged)
 
 - Asked by the user, 2026-12-15: "fix all 3 things stopping the FE from being built, and also the good fix". Their request is the approval for the security items (CORS, a token route, the Oura connect route).
 - **Built.** `CORS_ORIGINS` (exact local origins only; a bad one stops the gateway and the CLI) and `withCORS` (`gateway/internal/api/cors.go`). `GET /v1/me` (the token's own user; `handleSelf` takes only that pattern). The Oura authorize route answers 200 `{"authorize_url"}`, not 302. `missing_scopes` is on the public connection. The generic connections route refuses `status: "active"`.
 - Gates G1 to G7 and G5b seen failing before the code (commit `107ed03`): e.g. `loadCORSOrigins("*") = [], <nil>; want an error`, `/v1/me ... status 404, want 200`, `authorize: status 302, want 200`, `POST status active: status 201, want 400`.
 - Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0. Sandbox note: `make` prints `stat: .env: Operation not permitted`; harmless (`docs/gotchas.md`).
 - Old tests that asserted the 302 or set `active` by hand were moved to the new spec in the gates commit (listed in the plan, Design 2 and 5).
-- Build review (`plans/fe-ready.impl-review.md`): 0 high, 0 medium, 3 low. Applied 1 (a Style line in `docs/project.md`), logged 1 (`CORS_ORIGINS` port range, `BACKLOG.md`), no change 1. Next: the user reviews the PR.
+- Build review (`plans/fe-ready.impl-review.md`): 0 high, 0 medium, 3 low. Applied 1 (a Style line in `docs/project.md`), logged 1 (`CORS_ORIGINS` port range, `BACKLOG.md`), no change 1. Merged as PR #15.
 
 ## Where things stand
 
-- On `main` (PRs #10 to #14 merged; #14 is `plans/log-ids-localhost.md`; #12 is API auth, `plans/api-auth.md`): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
+- On `main` (PRs #10 to #15 merged; #15 is `plans/fe-ready.md`; #14 is `plans/log-ids-localhost.md`; #12 is API auth, `plans/api-auth.md`): the Go gateway (schema, CRUD, Oura OAuth and 19-type sync, hourly scheduler, night read routes), research tables in `data/research/`, and the Python worker: `nights`, then one plan per person per evening, by Claude when `PLANNER=claude`, checked by code (`plans/llm-planner.md`, `plans/llm-prompt-3.md`). Both plans are **done** (user, 2026-12-15).
 - **Claude plans every evening.** The main checkout's `.env` has `PLANNER=claude`, `PLANNER_MODEL=claude-haiku-5-5`. `make worker-run` runs in a Terminal tab of the Claude app (only while it is open and the Mac awake; not a service). Plans from 15:00 Toronto time. About 1.1 cents per evening. The worker talks to Postgres directly, so API auth does not touch it.
 - Also on `main` since this branch started: PR #11, `plans/oura-keep-failed.md` (a sample type with a failed window stays `failed` after a later scope refusal, so the run is undone); PR #13, `plans/reason-text-check.md` (an LLM plan reason whose text has a wrong number is dropped, the plan kept; the prompt is `prompt-4`, so `engine_version` ends `-prompt-4`). Merged into `api-auth` on 2026-12-15.
 
 ## How agents work now (user, 2026-12-15)
 
 - `AGENTS.md`: one session goes plan → grade → gates → build → review → pull request. Stop only for its "Stop and ask" list.
+- Skills (user, 2026-12-15, branch `agent-skills`): `.claude/skills/` holds `triage`, `feature`, `investigate`, `status` (listed in `docs/project.md`, Skills). The user will lean mainly on `triage` and `feature`. `triage` starts each request and splits several tasks: different files → parallel sessions, each in its own worktree with its own plan and PR; same files → one after another; read-only → subagents. `feature` runs the session above, with the `planner` agent writing the plan and deciding findings, and stops before building if its plan touches another running task's files.
+- `AGENTS.md` for the skills (written by the user, 2026-12-15, commit `bf21bbc`): start with `triage`, build with `feature`; `planner` plans and decides findings, the main agent checks; the parallel-task and overlap rules. "Sessions" is short now: the step details (commit each step, plan wrong mid-build, 3 failures → draft PR, how graders write) live in `.claude/skills/feature/SKILL.md` and `.claude/agents/`. Keep each rule in one place.
 - Split (user, 2026-12-15): `AGENTS.md` holds only fixed rules; agents never change it. `docs/project.md` holds what changes (commands, stack, style, invariants, models); agents keep it current. Changing or removing an invariant there is still Stop-and-ask. `CLAUDE.md` loads both.
 - `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Opus (set by `"model": "opus"` in the user's own `~/.claude/settings.json`).
 - `.claude/settings.json` denies: push to `main`, force-push, any command with `PLANNER=claude`, reading or editing `.env`, editing `AGENTS.md`. The Bash sandbox writes only in the repo and the Go caches; `api.anthropic.com` is blocked for agent commands.
