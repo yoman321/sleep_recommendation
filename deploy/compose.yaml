@@ -11,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sleep-dev-only}
       POSTGRES_DB: sleep_planner
     ports:
-      - "55432:5432" # 55432 on the host, so it never clashes with a local Postgres on 5432
+      - "127.0.0.1:55432:5432" # this machine only; 55432 so it never clashes with a local Postgres on 5432
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

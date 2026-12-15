@@ -25,7 +25,7 @@ func withMiddleware(next http.Handler) http.Handler {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
 			if p := recover(); p != nil {
-				slog.Error("panic", "method", r.Method, "path", r.URL.Path, "panic", p, "stack", string(debug.Stack()))
+				slog.Error("panic", "method", r.Method, "pattern", r.Pattern, "panic", p, "stack", string(debug.Stack()))
 				writeError(rec, http.StatusInternalServerError, "internal", "internal error")
 			}
 			slog.Info("request",
