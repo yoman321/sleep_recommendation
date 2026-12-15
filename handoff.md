@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated: 2026-12-15. Cut down from 40 KB to the current state only. The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15. The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+
+## Current work: API auth (`plans/api-auth.md`, branch `api-auth`)
+
+- Plan frozen, findings decided (`## Decisions` in the plan). User answers U1 to U6 (2026-12-15): per-user Bearer tokens stored as SHA-256; users and tokens made by a CLI (`gateway user|token ...`); default `HTTP_ADDR` 127.0.0.1:8080; Oura connect by a curl step; tokens expire after 90 days; owner may still `DELETE` their own user.
+- Done: plan, review, decisions, gates G1 to G16 (commit `c53b67c`), phase 1 storage (migration `0006_api_tokens`, `auth.NewAPIToken`, `store.APITokens`). G1, G9, G13 pass.
+- Phase 1 failure record (gates failing on behavior once fixtures worked): G2 `POST .../connections: status 201, want 401`; G3 `no header: status 200, want 401`; G4 `... with A's token: status 200, want 404`; G6 `authorize with no header: status 302, want 401`; G7 `POST /v1/users: status 201, want 404`; G8 `after revoking T1: T1 200, want 401`; G11 `no header: status 200, want 401`; G12 `made 90 days ago: status 200, want 401`; G10 `cli: not built`; G16 `199 bytes on stdout, want 0`; G14 `httpAddr = ":8080"`; G15 `no panic`. G5 passes (regression guard, as planned).
+- Next: phase 2 (CLI: `internal/cli`, `main.go` CLI path, `make admin`; G10, G16), phase 3 (HTTP auth + the six test edits; G2 to G8, G11, G12, G15), phase 4 (address, `.env.example`, `smoke.sh`, README, BACKLOG; G14), then `make test-full TEST_DATABASE_URL=...`, vet, lint, build, `build-reviewer`, PR.
+- Tests in the sandbox: `make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"` works (a make variable beats the hidden `.env`).
 
 ## Where things stand
 
