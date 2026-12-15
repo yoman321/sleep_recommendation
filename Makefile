@@ -4,14 +4,28 @@ export
 
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help setup db-up db-down db-reset migrate migrate-down run test test-unit test-full test-one smoke up down logs build fmt vet lint
+.PHONY: help setup worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down run test test-unit test-full test-one smoke up down logs build fmt vet lint
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-13s %s\n", $$1, $$2}'
 
-setup: ## Make .env from .env.example if missing, and download Go modules
+setup: ## Make .env from .env.example if missing, download Go modules, make the worker venv
 	@[ -f .env ] || { cp .env.example .env && echo "made .env from .env.example"; }
 	cd gateway && go mod download
+	$(MAKE) worker-setup
+
+# The Python worker (plans/oura-nights.md). Its own venv; wheels only, never a build from source.
+PY := worker/.venv/bin/python
+
+worker-setup: ## Make worker/.venv and install worker/requirements.txt
+	[ -x $(PY) ] || python3 -m venv worker/.venv
+	$(PY) -m pip install -q --only-binary=:all: -r worker/requirements.txt
+
+worker-run: ## Run the worker loop (needs DATABASE_URL); Ctrl-C stops it
+	cd worker && .venv/bin/python -m sleepworker run
+
+worker-once: ## Run one worker pass, then exit
+	cd worker && .venv/bin/python -m sleepworker once
 
 db-up: ## Start Postgres only (docker), on localhost:55432
 	$(COMPOSE) up -d --wait postgres
@@ -40,17 +54,21 @@ test: ## Unit tests, plus database tests when TEST_DATABASE_URL is set
 
 test-unit: ## Fast: unit tests only, no database
 	cd gateway && TEST_DATABASE_URL= go test -count=1 ./...
+	cd worker && TEST_DATABASE_URL= .venv/bin/python -m pytest -q
 
 test-full: ## Unit and database tests. Fails if TEST_DATABASE_URL is not set
 	@[ -n "$(TEST_DATABASE_URL)" ] || { echo "TEST_DATABASE_URL is not set, so database tests would skip. See .env.example."; exit 1; }
 	cd gateway && go test -count=1 ./...
+	cd gateway && DATABASE_URL="$(TEST_DATABASE_URL)" go run ./cmd/gateway migrate
+	cd worker && DATABASE_URL="$(TEST_DATABASE_URL)" .venv/bin/python -m pytest -q
 
 test-one: ## One test, verbose, no cache: make test-one RUN=TestCRUD [PKG=./internal/api]
 	@[ -n "$(RUN)" ] || { echo "usage: make test-one RUN=TestName [PKG=./internal/api]"; exit 1; }
 	cd gateway && go test -count=1 -v -run '$(RUN)' $(or $(PKG),./...)
 
-vet: ## Typecheck: go vet (compiles the tests too)
+vet: ## Typecheck: go vet (compiles the tests too); byte-compile the worker
 	cd gateway && go vet ./...
+	$(PY) -m compileall -q worker/sleepworker worker/tests
 
 lint: ## Fail if any Go file is not gofmt-formatted
 	@cd gateway && out=$$(gofmt -l .); [ -z "$$out" ] || { echo "not gofmt-formatted:"; echo "$$out"; exit 1; }

@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. Not yet: webhooks, the Python worker and the LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -15,7 +15,7 @@ handoff.md                where the work stands, next step
 plans/                    one spec per feature (made by plan sessions)
 docs/gotchas.md           known issues, symptom → fix
 data/research/            published sleep findings as CSV, for the recommendation engine
-db/migrations/            SQL migrations shared by the gateway and (later) the worker
+db/migrations/            SQL migrations shared by the gateway and the worker (the gateway runs them)
 gateway/                  Go service
   cmd/gateway/            entry point: serve, or `migrate` / `migrate down`
   internal/api/           HTTP routes, JSON errors, request logging
@@ -27,6 +27,7 @@ gateway/                  Go service
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
 scripts/smoke.sh          curl walkthrough of every endpoint
+worker/                   Python worker (plans/oura-nights.md): sleepworker package, tests, requirements.txt
 ```
 
 ## Run it locally
@@ -55,6 +56,8 @@ make run
 
 **With a Homebrew Postgres instead:** create a database (`createdb sleep_planner`), set `DATABASE_URL` in `.env` to point at it (for example `postgres://localhost:5432/sleep_planner?sslmode=disable`), and `TEST_DATABASE_URL` at a second one (`createdb sleep_planner_test`) so tests never share a database with real Oura data, then `make migrate` and `make run`.
 
+**The Python worker** needs Python 3.12 or newer. `make setup` (or `make worker-setup`) makes `worker/.venv` and installs `worker/requirements.txt` from wheels only (`--only-binary=:all:`): psycopg, pandas and pytest, each pinned. The worker never runs migrations; the gateway does.
+
 Then check it:
 
 ```bash
@@ -69,7 +72,7 @@ make smoke
 
 **Oura.** Register an app at `https://developer.ouraring.com/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
 
-`make setup` makes `.env` from `.env.example` if it's missing and downloads Go modules. `make test-unit` runs the unit tests only. `make test-full` also runs the database tests, and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
+`make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules and makes the worker venv. `make test-unit` runs the unit tests only (Go and the worker's pytest). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
 ## API
 
@@ -86,6 +89,9 @@ All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any of
 | `GET /v1/users/{userID}/connections/oura/authorize` | Open in a browser. Saves a one-time state (10 minutes) and sends a 302 to Oura's allow screen. Unknown user: 404. |
 | `GET /v1/oauth/oura/callback?code=&state=` | Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it. Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
 | `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
+| `GET /v1/users/{userID}/nights/{day}/detail` | One night (`day` = wake date, `YYYY-MM-DD`) with the rows it was built from: `{"night", "main_sleep", "naps", "fragments", "scores": {"oura_sleep_score", "oura_readiness_score", "oura_activity_score_day_before"}}`. Rows come only by the ids the night stores; a missing row is left out or `null`. No night: 404. |
+| `GET /v1/users/{userID}/time-series?metric=&from=&to=&source=&context=` | Samples, oldest first. `metric`: `heart_rate` or `ring_battery`. `from`, `to`: required, date or RFC 3339, half-open, at most 7 days apart. `source`: `oura` or `whoop`. `context` (heart rate only): e.g. `rest`. |
+| `GET /v1/users/{userID}/provider-documents?type=&from=&to=&limit=` | Raw Oura documents, newest version of each, newest `day` first. `type`: one of the 17 document types (all sync types but `heartrate` and `ring_battery_level`). `from`/`to` filter on `day` and leave out documents with no day. |
 
 | Resource | Natural key (upsert) | Filtered on |
 | --- | --- | --- |
@@ -162,6 +168,45 @@ GROUP BY 1, 2, 3 ORDER BY 1 DESC, 2, 3;
 -- Has the import been kept?
 SELECT status, imported_at, last_synced_at FROM connections
 WHERE user_id = '<user id>' AND provider = 'oura';
+```
+
+### The worker builds nights
+
+`make worker-run` starts the Python worker (`make worker-once` runs one pass and exits). It reads `DATABASE_URL` from `.env`, the same database as the gateway. It looks once a minute for who is due, and builds one `nights` row per night for each person with Oura sleep data (`plans/oura-nights.md`):
+
+- A person's first build, a new label version, a fresh Oura import, or a change to their earliest sleep day gives a **full** build: every night from their first Oura sleep day. After that, a **recent** build every hour redoes the last 14 nights.
+- A night's date is the wake date (Oura's `day`). Its `labels` and `flags` are defined, one sentence each, in [docs/label-spec.md](docs/label-spec.md). Bad data is flagged, never deleted: `flags.usable_for_baseline` says whether a night counts in the 28-day baselines, and `flags.unusable_reasons` says why not.
+- A build is all or nothing. A failed build leaves `nights` as it was and tries again an hour later. A night whose values did not change is not rewritten (`updated_at` stays).
+- Ctrl-C (or SIGTERM) stops it; a build cut that way leaves nothing.
+
+Each build logs one JSON line: `kind`, `outcome`, `duration_ms`, `nights_written`. No user id, date or health value. Each build is one row in `label_runs`:
+
+```sql
+SELECT kind, label_version, from_day, to_day, outcome, nights_written, started_at
+FROM label_runs WHERE user_id = '<user id>' ORDER BY started_at DESC LIMIT 20;
+
+SELECT day, labels->>'total_sleep_minutes' AS asleep, labels->>'main_sleep_start_local_time' AS bed,
+       flags->>'usable_for_baseline' AS usable, flags->'unusable_reasons' AS why_not
+FROM nights WHERE user_id = '<user id>' ORDER BY day DESC LIMIT 14;
+```
+
+### The worker makes tonight's plan
+
+After its night builds, each worker pass also makes **one plan for tonight** per person (`plans/sleep-plan.md`): when to be in bed, when to start winding down, the last time for caffeine and the last time to finish a hard workout, each with its reasons. It goes into `recommendations`, readable at `GET /v1/users/{id}/recommendations`.
+
+- It is made once, at or after **`PLAN_AT_LOCAL`** (default `15:00`) in the person's own zone, for the night ahead (the wake date). An evening the worker missed gets no plan. A plan is never changed; a re-plan would add a row.
+- No LLM is chosen yet, so every plan is a **rule plan**: wake at the person's usual wake time (median of their usable nights in the last 28 days), bedtime = wake − sleep need (8 h from research, or their own once 10 nights are rated rested) − time to fall asleep, cutoffs from the rules file `worker/rules/rules-1.toml`. Each number in that file cites a research finding, checked against `RESEARCH_DIR` at start. Nothing leaves the machine.
+- Every plan passes 9 checks before it is stored. It needs at least 7 usable nights in the last 28 days; with fewer, no plan (`plan_runs` says `skipped`, `not_enough_nights`).
+- If `RESEARCH_DIR` (default `data/research`) or `RULES_FILE` (default `worker/rules/rules-1.toml`) cannot be read, the worker logs one ERROR line and makes no plans; night builds go on. The research files come from their own pull request.
+
+Each attempt logs one JSON line (`outcome`, `engine_kind`, `fallback_reason`, `duration_ms`) and is one row in `plan_runs`:
+
+```sql
+SELECT night, outcome, reason, engine_version, started_at FROM plan_runs
+WHERE user_id = '<user id>' ORDER BY started_at DESC LIMIT 14;
+
+SELECT night, confidence, explanation, plan->>'bedtime_target_local' AS bed, plan->'engine'->>'fallback_reason' AS why_rules
+FROM recommendations WHERE user_id = '<user id>' ORDER BY created_at DESC LIMIT 7;
 ```
 
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.

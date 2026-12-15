@@ -7,17 +7,28 @@ Work not yet started. Roughly in build-plan order.
 - Scheduled sync: `plans/oura-scheduled-sync.md` (frozen). Phases 1 to 4 built and green. Phase 5, a real run against the user's ring for a day, needs a human. See `handoff.md`.
 - Frontend: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
-- API routes to read Oura data beyond the typed tables (`provider_documents`, `time_series`). Decide with the LLM plan.
+- Oura nights phase 5 and sleep plan phase 5: real runs on the user's data. Need a human, and the research PR merged for the plans.
 - Whoop in: same shape as Oura.
 - Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
-- Python worker: night labeller, rules engine, plan explanations (LLM, with a template fallback).
-- LLM plan: which data the model may see, where it runs, and what leaves the machine. A privacy decision.
+- Python worker: night labeller and rule plans with a template explanation are built (`plans/oura-nights.md`, `plans/sleep-plan.md`). Still to come: a real LLM planner.
+- LLM plan: which model, where it runs, and what leaves the machine. A privacy decision. The prompt, checks and fallback exist (`plans/sleep-plan.md`); only a `Planner` that calls a model is missing.
+- The offline eval suite for LLM plans (50 to 100 cases, pass rate). Needs a model.
+- Plan delivery: calendar events and notifications.
+- Re-plans in the evening (a calendar change). One plan per night for now.
+- Wake time from the calendar (first commitment − prep time). The usual wake is used for now.
+- Personal statistics (Layer 2) and experiments (Layer 3) for plans.
+- A way to log rested ratings and caffeine (a form). `POST .../manual-logs` exists.
+- The worker in `deploy/compose.yaml`. Agents may not edit it; the worker runs by hand (`make worker-run`).
+- Whoop, calendar and manual-log labels on nights (strain, busy hours, caffeine, rested rating).
+- Workout reconciling (`workout_links`) across sources.
+- Removing the `nights` CRUD write routes; the worker owns those rows.
+- Parquet export of nights.
 - Write the plan back into the person's calendar.
 - Webhooks from providers, with verification.
 - Auth on the API. Required before the gateway is reachable from anywhere but localhost.
 - Per-source consent screens.
 - Export all of a user's data as JSON and Parquet.
-- Tables not made yet: `jobs`, `deliveries`, `eval_results`.
+- Tables not made yet: `jobs` (`label_runs` and `plan_runs` plus a timer are enough for one worker), `deliveries`, `eval_results`.
 - No endpoints yet for `workout_links` and `raw_payloads`. Add only if something needs them.
 
 ## Found while working
@@ -31,3 +42,5 @@ Work not yet started. Roughly in build-plan order.
 - A sync's 5xx and 429 retries really wait (1 s, 2 s, or `Retry-After` up to 60 s), inside the HTTP request. A sync with many failing types can take minutes, and the caller's HTTP timeout may cut it off. Found while building phase 4. Still open for the hand route: the scheduler (2026-12-13) has no HTTP caller, so there the waits are harmless, under its 10-minute run limit.
 - In `syncSamples` (`gateway/internal/providers/oura/sync.go`), a sample window that fails (status `failed`) and a later window refused for a missing scope leave the type `skipped_scope`. The failure is lost, so the run is kept with the windows that worked, not undone as D5 of `plans/oura-scheduled-sync.md` wants. Rare (a 5xx, then a scope refusal, in one type). Fix: keep `failed` once set. No gate covers it. Found while building scheduled-sync phase 2.
 - Two gateways on one database: an undone run (`failed`, `discarded`) writes its `sync_runs` row after its rollback, so after the per-person lock is let go. In that gap a second gateway can take the lock, find the person still due, and run them again. The plan puts the row there on purpose, and accepts one gateway (A8). G18 covers only a kept run. Fix if two gateways ever run: undo the data to a savepoint inside the run's transaction, then add the row and commit, so the lock is held until the row is in. Found while building scheduled-sync phase 4.
+- Daytime heart-rate gaps: v1 night flags look only at what touches the main sleep. Out of `plans/oura-nights.md`.
+- `AGENTS.md` "Stack" and "Commands" still say the Python worker is not started, and do not list `make worker-setup`, `worker-run`, `worker-once`. Agents may not edit it; the user decides.

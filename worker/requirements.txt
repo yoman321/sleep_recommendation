@@ -1,0 +1,15 @@
+# Approved by the user (plans/oura-nights.md, D5): psycopg, pandas, pytest.
+# Install with: pip install --only-binary=:all: -r requirements.txt
+psycopg[binary]==3.3.10
+pandas==3.1.2
+pytest==9.2.0
+
+# Pulled in by the three above, pinned so the venv is repeatable.
+psycopg-binary==3.3.10
+numpy==2.5.5
+python-dateutil==4.0.0
+tzdata==2026.6
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0

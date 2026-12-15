@@ -57,6 +57,7 @@ type Store struct {
 	Tokens      *Tokens
 	SyncState   *SyncState
 	SyncRuns    *SyncRuns
+	Reads       *Reads
 }
 
 func New(pool *pgxpool.Pool) *Store {
@@ -83,6 +84,7 @@ func newStore(pool *pgxpool.Pool, db dbtx) *Store {
 		Tokens:      &Tokens{db: db},
 		SyncState:   &SyncState{db: db},
 		SyncRuns:    &SyncRuns{db: db},
+		Reads:       &Reads{db: db},
 	}
 }
 

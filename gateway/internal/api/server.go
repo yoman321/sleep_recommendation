@@ -19,6 +19,11 @@
 //	GET    /v1/users/{userID}/connections/oura/authorize   302 to Oura's allow screen
 //	GET    /v1/oauth/oura/callback                         stores the connection and its sealed tokens
 //	POST   /v1/users/{userID}/connections/oura/sync        fetches Oura data now, ?from=&to=&types=
+//
+//	Reads (reads.go, plans/oura-nights.md):
+//	GET    /v1/users/{userID}/nights/{day}/detail          a night with its sessions and scores
+//	GET    /v1/users/{userID}/time-series                  ?metric=&from=&to=&source=&context=, at most 7 days
+//	GET    /v1/users/{userID}/provider-documents           ?type=&from=&to=&limit=, newest version of each
 package api
 
 import (
@@ -79,6 +84,7 @@ func (s *Server) routes() {
 	mount(s.mux, "nights", s.store.Nights)
 	mount(s.mux, "recommendations", s.store.Recommendations)
 	s.mountOura()
+	s.mountReads()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")
