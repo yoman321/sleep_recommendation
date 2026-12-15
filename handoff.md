@@ -1,6 +1,14 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: **the first real run on `sleep_planner` stored a Claude plan** (`engine.kind` `llm`, 9 of 9 checks, 1 tip kept). That is `plans/llm-prompt-3.md` phase 2b and `plans/llm-planner.md` phase 3. Branch `llm-planner-plan`, PR #8. Left: the `AGENTS.md` Stack line on `PLANNER_MODEL` (user's yes), and "Review the build" sessions.)_
+_Last updated: 2026-12-15 (Plan session: **Claude plans are on.** The first real run on `sleep_planner` stored a Claude plan (9 of 9 checks, 1 tip). `PLANNER=claude` is now in `.env`, and the worker loop runs in a Terminal tab of the main checkout. Branch `llm-planner-plan`, PR #8. Left: the `AGENTS.md` Stack line on `PLANNER_MODEL` (user's yes), and "Review the build" sessions.)_
+
+## Claude plans every evening (2026-12-15, the user: "Yes, turn it on")
+
+- `PLANNER=claude` set in the main checkout's `.env` (and this worktree's copy). `PLANNER_MODEL=claude-haiku-5-5` was already there. `PLAN_AT_LOCAL` is unset, so plans are made from 15:00 Toronto time. `.env` is not tracked.
+- The main checkout is on `llm-planner-plan` at `b0376a9` (phase 1 of `plans/llm-prompt-3.md` built; later commits are docs only).
+- `make worker-run` started at 11:19 Toronto time in a Terminal tab of the Claude app, from the main checkout. It logged `worker started` and no `planner off` line, so the Claude credentials were found. Tonight's plan (night 2026-12-16) is already stored, so the next Claude plan is tomorrow from 15:00, for night 2026-12-17.
+- The loop runs only while that Terminal tab is open and the Mac is awake. Ctrl-C there stops it. It is not a service: after a restart, run `make worker-run` again. About 1.1 cents per evening.
+
 
 ## Real run on `sleep_planner` (2026-12-15, the user: "Yes, run real")
 
@@ -208,6 +216,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Decisions made so far
 
+- **Claude plans every evening** (user, 2026-12-15, "Yes, turn it on"): `PLANNER=claude` in `.env`; the worker loop started.
 - **Haiku by default, effort `high`, `max_tokens` 32000, no tips push** (user, 2026-12-15, `plans/llm-prompt-3.md` D1 to D4). Built 2026-12-15 (phase 1). **Plan frozen 2026-12-15** (user: "ok freeze, grade, and build"), all Review findings applied (D5: a longer tip line; D6: PR1, PR3 to PR6).
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
@@ -250,7 +259,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-The user reads the real plan (above) and says whether the times, reasons and tip make sense. To have the worker loop plan with Claude every evening, the user sets `PLANNER=claude` in `.env` (about 1.1 cents a day). Both phases of `plans/llm-prompt-3.md` and phase 3 of `plans/llm-planner.md` are done.
+The user reads the real plan (above) and the plans that follow, and says whether the times, reasons and tips make sense. The worker loop now plans with Claude every evening (see "Claude plans every evening"). Both phases of `plans/llm-prompt-3.md` and phase 3 of `plans/llm-planner.md` are done.
 
 Also waiting on the user: the `AGENTS.md` Stack line (`PLANNER_MODEL` default `claude-haiku-5-5`). A "Review the build" session for `plans/llm-planner.md` and for `plans/llm-prompt-3.md` phase 1 is open too.
 
