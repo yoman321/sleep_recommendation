@@ -8,7 +8,7 @@ _Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 88
 - Gates G1, G2 (`gateway/internal/api/log_ids_test.go`), G3 (`gateway/cmd/gateway/compose_test.go`) seen failing before the code: G1 and G2 `log line holds id 6f1c…` and `pattern = <nil>`; G3 `published port "55432:5432" is not bound to 127.0.0.1`.
 - Verified 2026-12-15: `make test-full` (Go all ok; worker 157 passed), `make vet`, `make lint`, `make build` exit 0.
 - **Not run:** `make db-up` (Docker Desktop was off). Tested instead: `localhost` falls back from `::1` to `127.0.0.1` in libpq and pgx (`plans/log-ids-localhost.impl-review.md`, decision 1). Run `make db-up` once by hand.
-- Build review: 1 medium (applied another way), 1 low (no change). Next: the PR, then the user reviews it. After that, the user asked (2026-12-15) to set up auth on the real database: `make migrate` on `sleep_planner` (Homebrew, port 5432; it was at migration 0005, no `api_tokens`), then the user makes a token.
+- Build review: 1 medium (applied another way), 1 low (no change). Next: the PR, then the user reviews it. Real database: migration 0006 applied to `sleep_planner` (Homebrew, port 5432) on 2026-12-15, at the user's request; `api_tokens` is empty. The user makes their own token (Needs the user, 2), so it never passes through an agent.
 
 ## Where things stand
 
