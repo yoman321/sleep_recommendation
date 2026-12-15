@@ -3,17 +3,24 @@
 
 export const DASH = "—";
 
-// stub for the web-app gates
-export function num(_n: number | null | undefined): string {
-  return "";
+function missing(n: number | null | undefined): n is null | undefined {
+  return n == null || !Number.isFinite(n);
 }
 
-// stub for the web-app gates
-export function kcal(_n: number | null | undefined): string {
-  return "";
+export function num(n: number | null | undefined): string {
+  return missing(n) ? DASH : Math.round(n).toLocaleString("en-US");
 }
 
-// stub for the web-app gates
-export function duration(_seconds: number | null | undefined): string {
-  return "";
+export function kcal(n: number | null | undefined): string {
+  return missing(n) ? DASH : num(n) + " kcal";
+}
+
+// duration is "7 h 30 min", "1 h" or "45 min".
+export function duration(seconds: number | null | undefined): string {
+  if (missing(seconds)) return DASH;
+  const m = Math.round(seconds / 60);
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h === 0) return `${rest} min`;
+  return rest === 0 ? `${h} h` : `${h} h ${rest} min`;
 }

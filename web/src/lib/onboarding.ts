@@ -4,31 +4,50 @@
 export const STEPS = ["welcome", "profile", "sleep", "oura", "done"] as const;
 export type Step = (typeof STEPS)[number];
 
-// stub for the web-app gates
-export function stepFrom(_settings: unknown): Step {
-  return "done";
+function isStep(v: unknown): v is Step {
+  return typeof v === "string" && (STEPS as readonly string[]).includes(v);
 }
 
-// stub for the web-app gates
+function asObject(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+}
+
+// stepFrom is where setup stands; anything unknown starts it again.
+export function stepFrom(settings: unknown): Step {
+  const s = asObject(settings).onboarding_step;
+  return isStep(s) ? s : "welcome";
+}
+
 export function next(step: Step): Step {
-  return step;
+  return STEPS[Math.min(STEPS.indexOf(step) + 1, STEPS.length - 1)];
 }
 
-// stub for the web-app gates
-export function withStep(_settings: unknown, _step: Step): Record<string, unknown> {
-  return {};
+// withStep keeps every other setting: PUT replaces the whole settings object.
+export function withStep(settings: unknown, step: Step): Record<string, unknown> {
+  return { ...asObject(settings), onboarding_step: step };
 }
 
 export type SleepCheck =
   | { ok: true; needMinutes: number; prepMinutes: number }
   | { ok: false; field: "default_sleep_need_minutes" | "prep_minutes"; message: string };
 
-// stub for the web-app gates
-export function checkSleep(_needHours: number, _prepMinutes: number): SleepCheck {
-  return { ok: true, needMinutes: 0, prepMinutes: 0 };
+// checkSleep uses the gateway's own bounds (store.UserInput): need 180 to
+// 900 minutes, prep 0 to 600.
+export function checkSleep(needHours: number, prepMinutes: number): SleepCheck {
+  const need = Math.round(needHours * 60);
+  if (!Number.isFinite(need) || need < 180 || need > 900) {
+    return { ok: false, field: "default_sleep_need_minutes", message: "Pick a sleep need between 3 and 15 hours." };
+  }
+  if (!Number.isInteger(prepMinutes) || prepMinutes < 0 || prepMinutes > 600) {
+    return { ok: false, field: "prep_minutes", message: "Pick a morning prep time between 0 and 600 minutes." };
+  }
+  return { ok: true, needMinutes: need, prepMinutes };
 }
 
-// stub for the web-app gates
-export function ouraReturn(_search: string): string | null {
-  return null;
+// The words the Oura callback may send back (gateway ouraReturn).
+const OURA_WORDS = ["connected", "not_configured", "invalid_state", "oauth_denied", "invalid", "oauth_exchange_failed", "not_found", "internal"];
+
+export function ouraReturn(search: string): string | null {
+  const w = new URLSearchParams(search).get("oura");
+  return w !== null && OURA_WORDS.includes(w) ? w : null;
 }

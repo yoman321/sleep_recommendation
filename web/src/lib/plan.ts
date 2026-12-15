@@ -1,6 +1,8 @@
 // Tonight's plan, as the worker writes it (worker/sleepworker/rule_plan.py,
 // planner.py). The page reads it; it never changes it.
 
+import { hhmm } from "./time.ts";
+
 export interface Reason {
   about: string;
   source: string;
@@ -51,17 +53,40 @@ export interface TimelineItem {
   passed: boolean;
 }
 
-// stub for the web-app gates
-export function pickTonight(_items: Recommendation[], _night: string): { plan: Recommendation | null; latest: Recommendation | null } {
-  return { plan: null, latest: null };
+// newest orders rows by night, then by when they were made: the newest row
+// for a night is its current plan (docs/project.md).
+function newest(a: Recommendation, b: Recommendation): number {
+  return b.night.localeCompare(a.night) || Date.parse(b.created_at) - Date.parse(a.created_at);
 }
 
-// stub for the web-app gates
-export function timeline(_plan: Plan, _now: Date): TimelineItem[] {
-  return [];
+export function pickTonight(items: Recommendation[], night: string): { plan: Recommendation | null; latest: Recommendation | null } {
+  const sorted = [...items].sort(newest);
+  return { plan: sorted.find((r) => r.night === night) ?? null, latest: sorted[0] ?? null };
 }
 
-// stub for the web-app gates
-export function warningText(_code: string): string {
-  return "";
+const TIMES: [key: string, label: string][] = [
+  ["caffeine_cutoff", "Last caffeine"],
+  ["workout_cutoff", "Finish hard workouts"],
+  ["wind_down_start", "Start winding down"],
+  ["bedtime_target", "In bed"],
+  ["wake_time", "Wake up"],
+];
+
+export function timeline(plan: Plan, now: Date): TimelineItem[] {
+  const p = plan as unknown as Record<string, string>;
+  return TIMES.map(([key, label]) => {
+    const at = p[key + "_utc"];
+    return { key, label, hhmm: hhmm(p[key + "_local"]), utc: at, passed: Date.parse(at) <= now.getTime() };
+  }).sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
+}
+
+const WARNINGS: Record<string, string> = {
+  caffeine_cutoff_already_passed: "Your caffeine cutoff has already passed today. Skip coffee from here on.",
+  workout_cutoff_already_passed: "Your workout cutoff has passed. Keep any movement light tonight.",
+  wind_down_already_passed: "It is already wind-down time. Dim the lights and put the screens away.",
+  bedtime_already_passed: "Your bedtime has passed. Head to bed when you can.",
+};
+
+export function warningText(code: string): string {
+  return WARNINGS[code] ?? "";
 }
