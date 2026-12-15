@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-15 ("Write the gates" session on `plans/llm-planner.md`; branch `llm-planner-plan`, PR #8)_
+_Last updated: 2026-12-15 (Build session, phase 1 of `plans/llm-planner.md`, **stopped before any code**: the plan is wrong about the key header, "Needs a human" item 1; branch `llm-planner-plan`, PR #8)_
 
 ## Where things stand
 
@@ -116,8 +116,14 @@ No gate passed before the work exists.
 
 ## Needs a human
 
-1. **Possible plan defect in L3b and invariant 6: the key header.** The plan says the key goes only in `x-api-key`. A read of the SDK's GitHub source (`main`, `_version.py` `2.21.0`, `src/anthropic/_client.py`) found `_api_key_auth` returning `{"Authorization": f"Bearer {api_key}"}`, and nothing that sets `X-Api-Key`. Not checked against an installed copy (not installed yet). If the installed 2.21.0 does the same, L3b fails on `req.headers.get("x-api-key") == KEY` and cannot pass without working around the SDK. The gate is written as the plan says. The build session must check `_client.py` first in phase 1, and stop and ask if it confirms this. The likely fix is a plan change (the key only in the one auth header the SDK uses), which the user decides.
-2. **Start a Build session, phase 1**, on branch `llm-planner-plan` (or on `main` once PR #8 is merged) (package, settings, `ClaudePlanner`, `build_planner`, the runner change, `model_call`, logs). Gates L1 to L5, L10 to L13.
+1. **Plan defect, confirmed (Build session, 2026-12-15): invariant 6 and gate L3b say the key goes only in `x-api-key`. SDK 2.21.0 sends it in `Authorization: Bearer`.** The build stopped here, before any code (`AGENTS.md`: "Plan is wrong → stop"). Evidence:
+   - Installed `worker/.venv/lib/python3.14/site-packages/anthropic/_client.py` lines 337 to 342: `def _api_key_auth(self)` ... `return {"Authorization": f"Bearer {api_key}"}`. `auth_headers` (line 335) is `{**self._bearer_auth, **self._api_key_auth}`. No line in `anthropic/` sets `X-Api-Key` for this client; it is only read, in `_validate_headers` (lines 371, 374). Only `lib/foundry.py` (Azure) sends `x-api-key`.
+   - A local run (scratch script, `httpx2.MockTransport`, no network): `anthropic.Anthropic(api_key="sk-test-SENTINEL-KEY", http_client=...)`, then `messages.create(...)`. The request had `authorization: Bearer sk-test-SENTINEL-KEY` and no `x-api-key`.
+   - So L3b (`worker/tests/test_llm_claude.py` lines 119 to 120: `req.headers.get("x-api-key") == lf.KEY`, and no other header holds the key) can never pass on this SDK without a workaround.
+   - Smallest fix, the user's call: invariant 6 and L3b say "only in the `Authorization` header, as `Bearer <key>`" (and the gate asserts that header). Then a gates session changes L3b to match, and phase 1 starts again.
+   - Every other name the plan asked to check is right in the installed source: `Anthropic.api_key`, `.auth_token`, `.credentials` (lines 194, 195, 252); env vars `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, `ANTHROPIC_CONFIG_DIR` (`_client.py`, `lib/credentials/_chain.py`); `httpx2.MockTransport` (`httpx2/_transports/mock.py`); `messages.create` takes `model`, `max_tokens`, `messages`, `thinking`, `output_config` (and `system`; no `betas`/`fallbacks` on the plain endpoint); `APIConnectionError`, `RateLimitError`, `APIStatusError` (`_exceptions.py`); loggers `anthropic` and `httpx2` (`_utils/_logs.py`), and `httpcore2.*` (`httpcore2/_async/*.py`, children of `httpcore2`); psycopg `conn.info.transaction_status`.
+   - The wheels-only dry run gave exactly the plan's 16 versions (`anthropic 2.21.0` and the 15 listed in the plan). Nothing is pinned or committed yet.
+2. **Start a Build session, phase 1** (after item 1 is settled), on branch `llm-planner-plan` (or on `main` once PR #8 is merged) (package, settings, `ClaudePlanner`, `build_planner`, the runner change, `model_call`, logs). Gates L1 to L5, L10 to L13.
 3. **Credentials for phase 3.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`.
 4. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
 5. Check the first real scheduled-sync `daily` run, if not done yet.
@@ -125,7 +131,7 @@ No gate passed before the work exists.
 
 ## Next step
 
-A Build session on `plans/llm-planner.md`, **phase 1 only**. First: read the installed SDK source for item 1 above. Then install `anthropic` from wheels (`worker/.venv/bin/pip install --only-binary=:all: anthropic==2.21.0`, pin all 16 in `worker/requirements.txt`). Phase 1 is green when L1 to L5 and L10 to L13 pass. L6 to L9 and P7's `prompt-2` line stay red until phase 2.
+The user decides item 1 in "Needs a human" (the key header). Then: if the plan changes, a gates session fixes L3b; then a Build session on `plans/llm-planner.md`, **phase 1 only**. It installs `anthropic` from wheels (`worker/.venv/bin/pip install --only-binary=:all: anthropic==2.21.0`, pin all 16 in `worker/requirements.txt`). Phase 1 is green when L1 to L5 and L10 to L13 pass. L6 to L9 and P7's `prompt-2` line stay red until phase 2.
 
 ```bash
 make test-full
