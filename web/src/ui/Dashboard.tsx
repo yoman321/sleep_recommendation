@@ -122,7 +122,7 @@ function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation 
         <p className="eyebrow">
           <Moon size={16} /> {isTonight ? "Tonight" : `Latest plan, night of ${row.night}`}
         </p>
-        {row.confidence && <span className={"chip chip-" + row.confidence}>{row.confidence} confidence</span>}
+        {row.confidence && <span className={"chip chip-" + row.confidence}>{row.confidence[0].toUpperCase() + row.confidence.slice(1)} confidence</span>}
       </div>
       <h2 id="tonight-title" className="tonight-title">
         In bed by <strong>{items.find((i) => i.key === "bedtime_target")?.hhmm ?? DASH}</strong>
@@ -199,6 +199,8 @@ function TodayCard({ steps, workouts, hr, today, tz }: { steps: L<Document[]>; w
   const week = stepsWeek(docs, today).map((w) => ({ ...w, label: new Date(w.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) }));
   const points = hrPoints(hr.data ?? []).map((p) => ({ ...p, t: clock(p.ts, tz) }));
   const anyError = steps.error ?? workouts.error ?? hr.error;
+  // The API lists newest first; a day reads in time order.
+  const dayWorkouts = [...(workouts.data ?? [])].sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
   return (
     <section className="card today" aria-labelledby="today-title">
       <p className="eyebrow">
@@ -224,7 +226,7 @@ function TodayCard({ steps, workouts, hr, today, tz }: { steps: L<Document[]>; w
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--ink-soft)", fontSize: 12 }} />
                 <YAxis hide />
                 <Tooltip cursor={{ fill: "rgba(34,184,165,0.08)" }} formatter={(v) => [num(v as number), "steps"]} />
-                <Bar dataKey="steps" radius={[6, 6, 0, 0]}>
+                <Bar dataKey="steps" radius={[6, 6, 0, 0]} isAnimationActive={false}>
                   {week.map((w) => (
                     <Cell key={w.day} fill={w.day === today ? "var(--coral)" : "var(--teal)"} />
                   ))}
@@ -257,11 +259,11 @@ function TodayCard({ steps, workouts, hr, today, tz }: { steps: L<Document[]>; w
 
       <div className="workouts">
         <h3>Workouts</h3>
-        {(workouts.data ?? []).length === 0 ? (
+        {dayWorkouts.length === 0 ? (
           <p className="muted">No workouts today.</p>
         ) : (
           <ul>
-            {(workouts.data ?? []).map((w) => (
+            {dayWorkouts.map((w) => (
               <li key={w.id}>
                 <span className="wo-sport">{w.sport.replaceAll("_", " ")}</span>
                 <span className="wo-time">

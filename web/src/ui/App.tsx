@@ -65,6 +65,9 @@ export function App() {
   };
 
   const screen = chooseScreen({ hasToken, me, hash });
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screen]);
   const showBanner = banner && !(ouraWord === "connected" && me && stepFrom(me.settings) === "oura");
 
   if (screen === "login") return <Login api={api} onSignedIn={signedIn} />;

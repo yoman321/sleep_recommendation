@@ -16,10 +16,14 @@ export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; 
         </div>
       </header>
       <div className="settings-grid">
-        <Account api={api} onLoggedOut={onLoggedOut} />
-        <Profile api={api} me={me} setMe={setMe} />
-        <Password api={api} />
-        <OuraCard api={api} />
+        <div className="settings-col">
+          <Account api={api} onLoggedOut={onLoggedOut} />
+          <Password api={api} />
+        </div>
+        <div className="settings-col">
+          <Profile api={api} me={me} setMe={setMe} />
+          <OuraCard api={api} />
+        </div>
       </div>
     </div>
   );
