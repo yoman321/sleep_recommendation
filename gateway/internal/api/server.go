@@ -8,6 +8,7 @@
 //	GET    /healthz
 //	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
 //	GET    /v1/me                          the token's own user
+//	GET    /v1/me/login, POST /v1/me/logout|password   the token's own login (self.go)
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //
 //	For each resource below:
@@ -109,6 +110,7 @@ func (s *Server) routes() {
 	s.mountOura()
 	s.mountReads()
 	s.mountEmailAuth()
+	s.mountSelf()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

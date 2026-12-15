@@ -218,7 +218,14 @@ func TestChangePassword(t *testing.T) {
 		t.Errorf("another user's token: %d, want 200", s)
 	}
 
-	// Wrong current password: counted, and the 5th locks.
+	// Wrong current password: counted, and the 5th locks. A good login first
+	// clears the count left by the old-password login above.
+	if s, b := e.post(t, "/v1/auth/login", map[string]string{"email": addr, "password": pw2}); s != 200 {
+		t.Fatalf("login with the new password: %d %s, want 200", s, b)
+	}
+	if f := failed(a0.UserID); f != 0 {
+		t.Fatalf("failed_logins %d after a good login, want 0", f)
+	}
 	hashBefore := hashOf(a0.UserID)
 	status, wrong := change(n.Token, map[string]string{"current_password": "wrong-password-x", "new_password": pw3})
 	if status != 400 || errorCode(wrong) != "wrong_password" || errorFieldOf(wrong) != "current_password" {
