@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
+_Last updated: 2026-12-15 (agent-skills). The full old file is `git show 889565f:handoff.md`: every build decision, gate API, real-call log and verification up to then._
 
 ## Current work: no ids in error logs, Postgres on 127.0.0.1 (`plans/log-ids-localhost.md`, branch `log-ids-localhost`)
 
@@ -19,6 +19,8 @@ _Last updated: 2026-12-15 (log-ids-localhost). The full old file is `git show 88
 ## How agents work now (user, 2026-12-15)
 
 - `AGENTS.md`: one session goes plan → grade → gates → build → review → pull request. Stop only for its "Stop and ask" list.
+- Skills (user, 2026-12-15, branch `agent-skills`): `.claude/skills/` holds `triage`, `feature`, `investigate`, `status` (listed in `docs/project.md`, Skills). The user will lean mainly on `triage` and `feature`. `triage` starts each request and splits several tasks: different files → parallel sessions, each in its own worktree with its own plan and PR; same files → one after another; read-only → subagents. `feature` runs the session above, with the `planner` agent writing the plan and deciding findings, and stops before building if its plan touches another running task's files.
+- `AGENTS.md` for the skills: the user pastes it in by hand (agents may not edit it). The new text says to start with `triage`, run features with `feature`, that `planner` plans and decides findings (the main agent checks), and adds the parallel-task and overlap rules. Until it is in, the old table says "main agent" plans; `docs/project.md` (Models) and the skills say `planner`.
 - Split (user, 2026-12-15): `AGENTS.md` holds only fixed rules; agents never change it. `docs/project.md` holds what changes (commands, stack, style, invariants, models); agents keep it current. Changing or removing an invariant there is still Stop-and-ask. `CLAUDE.md` loads both.
 - `.claude/agents/`: `planner` (opus) writes plans and decides findings. `plan-grader` and `build-reviewer` (sonnet) grade with fresh eyes. The main session runs on Opus (set by `"model": "opus"` in the user's own `~/.claude/settings.json`).
 - `.claude/settings.json` denies: push to `main`, force-push, any command with `PLANNER=claude`, reading or editing `.env`, editing `AGENTS.md`. The Bash sandbox writes only in the repo and the Go caches; `api.anthropic.com` is blocked for agent commands.
