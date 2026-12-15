@@ -28,7 +28,7 @@ make db-up                                       # Postgres in docker on localho
 LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 -l /opt/homebrew/var/log/postgresql@16.log start   # or Homebrew Postgres on :5432
 make migrate                                     # apply pending migrations
 make run                                         # gateway on 127.0.0.1:8080
-make admin ARGS='token create --user <id>'       # CLI: user create|list, token create|list|revoke
+make admin ARGS='token create --user <id>'       # CLI: user create|list|set-email, token create|list|revoke
 make smoke                                       # curl every endpoint (gateway must be running)
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
@@ -45,6 +45,7 @@ make worker-once                                 # one worker pass, then exit
 - Postgres 16. Docker compose maps it to host port 55432; Homebrew Postgres uses 5432. `.env.example` points at 55432.
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
+- Sign-in mail: `internal/mail`, standard library `net/smtp` with STARTTLS required and the certificate checked (never `smtp.SendMail`: no timeout, and it goes on in clear). Settings `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, read only by `run()`, never by the CLI. Passwords use standard library `crypto/pbkdf2`.
 - `time/tzdata` is embedded in the binary, so zone checks work in a bare container.
 - Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's plan in `recommendations` (`plans/sleep-plan.md`). With `PLANNER=claude`, Claude proposes the plan and up to 3 tips, and code checks them (`plans/llm-planner.md`); otherwise it is a rule plan and no LLM is called.
 - Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`, `anthropic` (the Claude SDK, 2.x; approved in `plans/llm-planner.md` L3). Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
@@ -53,7 +54,8 @@ make worker-once                                 # one worker pass, then exit
 
 ## Style
 
-- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL.
+- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL. Exception: tables that hold secrets (`api_tokens`, `user_logins`, `auth_emails`) are never mounted; their stores are hand-written and no route returns their rows.
+- The five sign-in routes register through `s.handleAuth` (`internal/api/email_auth.go`), which refuses any other pattern.
 - Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The one token-only route with no id, `GET /v1/me`, uses `s.handleSelf`, which refuses any other pattern.
 - All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`).
 - A bad input returns `*store.ValidationError`. The API turns it into a 400 that names the field.
@@ -88,8 +90,10 @@ func (in *ConnectionInput) Normalize() error {
 - Request logs hold method, route pattern, status and duration. Never bodies, IDs, query strings or health values.
 - Deleting a user deletes every row they own, `raw_payloads` included.
 - Unknown JSON fields in a request are rejected with a 400.
+- Passwords are stored only as PBKDF2-HMAC-SHA256 (600000 rounds, 16-byte salt), email codes only as salted SHA-256. Neither is returned or logged. Emails are stored lowercase, ASCII, one login per address (`plans/email-auth.md`).
+- The `/v1/auth/` routes never tell whether an email has an account: signup and forgot answer the same bytes and send one mail either way, login has one 401 body, every bad code is one 400 body, none answers 409. At most 4 password hashes run at once (429 past that). A password reset revokes every other token of that user.
 - A missing value stays null. Never fill it with zero or a guess.
-- Every API route but `GET /healthz` and the Oura callback needs a Bearer token (`plans/api-auth.md`), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
+- Every API route but `GET /healthz`, the Oura callback and the five `POST /v1/auth/` routes needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
 
 ## Models
 

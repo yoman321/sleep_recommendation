@@ -48,6 +48,11 @@ TOKEN=$(admin token create --user "$USER_ID" --name smoke)
 expect 200 GET /healthz
 expect 401 GET "$U"
 expect 401 GET "$U/workouts"
+# Email sign-in needs no token; an unknown email is the one 401 (plans/email-auth.md).
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -d '{"email":"smoke-nobody@example.com","password":"not-a-real-password"}' "$BASE/v1/auth/login")
+printf '%-6s %-60s %s (no token)\n' POST /v1/auth/login "$code" >&2
+[ "$code" = 401 ] || { echo "expected 401, got $code" >&2; exit 1; }
 
 call POST $U/connections '{"provider":"oura","scopes":["daily","heartrate"]}' >/dev/null
 SLEEP_ID=$(call POST $U/sleep-sessions '{"source":"oura","source_id":"smoke-sleep-1","day":"2026-12-12","start_at":"2026-12-11T23:05:00-05:00","end_at":"2026-12-12T06:50:00-05:00","tz":"America/Toronto","sleep_type":"long_sleep","total_sleep_seconds":25800,"deep_seconds":5400,"rem_seconds":6000,"latency_seconds":600,"efficiency":90}' | jq -r .id)

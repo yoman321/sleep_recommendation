@@ -13,9 +13,10 @@ import (
 )
 
 // API auth (plans/api-auth.md). Every route but GET /healthz, the Oura
-// callback and the 404 catch-all goes through handle: the caller sends
-// "Authorization: Bearer <token>", and a token reaches only its own user's
-// /v1/users/{userID}/... routes. Tokens are made by the CLI (internal/cli).
+// callback, the five sign-in routes (handleAuth) and the 404 catch-all goes
+// through handle: the caller sends "Authorization: Bearer <token>", and a
+// token reaches only its own user's /v1/users/{userID}/... routes. Tokens are
+// made by the CLI (internal/cli) or by sign-in (email_auth.go).
 
 // handle registers a route that needs the owner's API token. A pattern with no
 // /v1/users/{userID} has no owner to check, so it panics: such a route cannot start.

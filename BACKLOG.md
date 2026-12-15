@@ -37,6 +37,8 @@ Work not yet started. Roughly in build-plan order.
 - Tables not made yet: `jobs` (`label_runs` and `plan_runs` plus a timer are enough for one worker), `deliveries`, `eval_results`.
 - No endpoints yet for `workout_links` and `raw_payloads`. Add only if something needs them.
 
+- Email sign-in follow-ups (out of `plans/email-auth.md`): logout (revoke one's own token); change the password while logged in; the email on `GET /v1/me`; sign-up from other devices (needs TLS); a mail queue, so a slow SMTP server never holds a request.
+
 ## Found while working
 
 - `raw_payloads` keeps an exact copy of every provider response, but `busy_blocks` must never hold titles, attendees or locations. A full calendar events response would put those in `raw_payloads`. Decide before calendar work: use free/busy-only APIs, or strip fields before storing raw.

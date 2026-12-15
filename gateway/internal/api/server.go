@@ -1,11 +1,12 @@
 // Package api serves the gateway's HTTP API: basic CRUD over users and the
 // tables that belong to them. Routes use Go's standard ServeMux patterns.
 //
-// Every route but GET /healthz and the Oura callback needs the owner's API
-// token, "Authorization: Bearer <token>" (auth.go). Users and tokens are made
-// by the gateway's CLI, never over HTTP.
+// Every route but GET /healthz, the Oura callback and the five sign-in routes
+// needs the owner's API token, "Authorization: Bearer <token>" (auth.go).
+// Users are made by email sign-up (email_auth.go) or by the gateway's CLI.
 //
 //	GET    /healthz
+//	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
 //	GET    /v1/me                          the token's own user
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //

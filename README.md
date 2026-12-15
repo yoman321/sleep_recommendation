@@ -76,7 +76,7 @@ make smoke
 
 ## Users and tokens
 
-There is no sign-up route. Users and API tokens are made on this machine with the gateway's own commands, against `DATABASE_URL`:
+A person can make their own account with an email and a password (see "Sign in with email" below). Users and API tokens can also be made on this machine with the gateway's own commands, against `DATABASE_URL`:
 
 ```bash
 make admin ARGS='user create --name Me --timezone America/Toronto'
@@ -87,6 +87,17 @@ make admin ARGS='token create --user <user id> --name laptop'
 ```
 
 `user create` prints the new user's id. `token create` prints the token once; only its SHA-256 hash is stored, so it cannot be shown again. Keep it in a password manager or your shell, for example `export TOKEN=slp_...`. A token stops working **90 days** after it is made; make a new one the same way. `make admin ARGS='token list --user <id>'` shows each token's id, name, made, expires and revoked times, never the token. `make admin ARGS='token revoke --id <token id>'` stops one now. `make admin ARGS='user list'` lists users. A failed command prints one `gateway: <reason>` line and exits 1.
+
+**Sign in with email** (`plans/email-auth.md`). Put `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env` (with Gmail: `smtp.gmail.com` and an app password, never your real one). The gateway needs STARTTLS and a valid certificate, or it sends nothing; port 465 is refused at start. With no `SMTP_HOST` the gateway still starts, and sign-up and forgot-password answer 503 `not_configured`.
+
+1. `POST /v1/auth/signup` with `{"email", "display_name", "timezone"}` mails a 6-digit code. No account is made yet.
+2. `POST /v1/auth/verify` with `{"email", "code", "password"}` makes the user and answers `{"token", "user_id", "expires_at"}`. The password is 10 to 128 characters.
+3. Later, `POST /v1/auth/login` with `{"email", "password"}` answers a new token the same way.
+4. Forgot the password: `POST /v1/auth/forgot` with `{"email"}` mails a code; `POST /v1/auth/reset` with `{"email", "code", "password"}` sets a new one, and every older token of that user stops working.
+
+A code works for 15 minutes and dies after 5 wrong tries; only the newest one counts. One email gets at most one mail a minute and five an hour, and the server sends at most 100 an hour in all. Five wrong passwords lock the login for 15 minutes. These routes never say whether an email has an account: an address that is taken gets a short notice instead of a code.
+
+A user made with `make admin` gets a login email with `make admin ARGS='user set-email --user <user id> --email you@example.com'` (it prints nothing and sends no mail), then sets a password with forgot and reset.
 
 To connect Oura, get the link with your token, then open its `authorize_url` in a browser:
 
@@ -102,11 +113,16 @@ The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this m
 
 All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any offset) and UTC on the way out.
 
-Every route except `GET /healthz` and the Oura callback needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
+Every route except `GET /healthz`, the Oura callback and the five `POST /v1/auth/` routes needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
 
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | 200 when the database is reachable |
+| `POST /v1/auth/signup` | Public. `{"email", "display_name"?, "timezone"?}`. Mails a sign-up code, or a notice if the email has an account. Always 202 `{"status":"accepted"}`. No mail set up: 503 `not_configured`. |
+| `POST /v1/auth/verify` | Public. `{"email", "code", "password"}`. Makes the user and its login: 200 `{"token", "user_id", "expires_at"}`. Any bad code: 400 `invalid_code`. |
+| `POST /v1/auth/login` | Public. `{"email", "password"}`: 200 with a new token, as verify. Anything wrong, or locked: 401 `invalid_login`. |
+| `POST /v1/auth/forgot` | Public. `{"email"}`. Mails a reset code, or a notice if no account uses the email. Always 202 `{"status":"accepted"}`. |
+| `POST /v1/auth/reset` | Public. `{"email", "code", "password"}`. Sets the password, clears a lock, revokes the user's other tokens: 200 with a new token. Any bad code: 400 `invalid_code`. |
 | `GET /v1/me` | The token's own user (same body as `GET /v1/users/{userID}`), for a page that holds only a token. |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}` | Read, replace, delete. Delete removes all of the user's data, their tokens included. |
 | `POST /v1/users/{userID}/{resource}` | Create, or update the existing row with the same natural key (201 when new, 200 when updated) |
@@ -253,6 +269,7 @@ Errors look like `{"error": {"code": "invalid", "message": "must be after start_
 Health data and work calendars are both sensitive, so these hold from the first version:
 
 - OAuth tokens are stored only encrypted (AES-256-GCM, key from `TOKEN_ENC_KEY`). The API never returns them; a connection only reports `has_tokens`.
+- Passwords are stored only as PBKDF2-HMAC-SHA256 keys (600000 rounds, a salt each), email codes only as salted hashes. Neither is ever returned or logged, and neither is the email address. Sign-in mail goes only over TLS.
 - Every user route needs that user's API token. Tokens are stored only as SHA-256 hashes, shown once by `gateway token create`, never returned by the API and never logged, and they expire after 90 days.
 - The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it.
 - Request logs record the route pattern, status and duration only: no bodies, IDs, tokens or health values.
