@@ -1,30 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-14 (Python worker: `oura-nights` phases 1 to 4 and `sleep-plan` phases 1 to 4 built, on branch `claude/upbeat-panini-634f88`, PR #5)_
+_Last updated: 2026-12-14 (Plan session: `plans/llm-planner.md`, draft, branch `llm-planner-plan`)_
 
 ## Where things stand
 
-The Go gateway is in place: schema, migrations, CRUD over every core table, Oura OAuth, the Oura sync of 19 data types, and the hourly sync scheduler (all merged to `main`, PR #3).
+On `main` (PRs #3, #4, #5, #7 merged): the Go gateway (schema, CRUD, Oura OAuth, the 19-type Oura sync, the hourly scheduler, the night read routes), the research tables in `data/research/`, and the **Python worker** in `worker/` (package `sleepworker`). The worker builds `nights` (`plans/oura-nights.md`) and one rule plan per person per evening in `recommendations` (`plans/sleep-plan.md`). No model is called: every plan has `fallback_reason` `no_model_configured`. `AGENTS.md` now describes the worker (PR #7).
 
-New on this branch, the **Python worker** in `worker/` (package `sleepworker`):
+New on this branch: **`plans/llm-planner.md`, a draft plan for the real AI planner.** Claude fills the empty `Planner` slot: it picks tonight's four times and gives up to 3 tips. The 9 existing checks still gate the times; new tip checks gate each tip; any failure gives the rule plan. It is **not frozen**. No code, no gates yet.
 
-- **Nights** (`plans/oura-nights.md`, frozen 2026-12-14): one `nights` row per night with labels, flags and 28-day baselines, logged in `label_runs`. Phases 1 to 4 built. Phase 4, the Go read routes R1 to R3 (`gateway/internal/api/reads.go`, `gateway/internal/store/reads.go`), was built last, after the sleep plan, at the user's request. Phase 5 (real run) needs a human.
-- **Tonight's plan** (`plans/sleep-plan.md`, frozen 2026-12-14): one rule plan per person per evening in `recommendations`, logged in `plan_runs`. Phases 1 to 4 built. No model is called (S4): every plan is a rule plan, `fallback_reason` `no_model_configured`. Phase 5 (real run) needs a human and the research PR merged.
+The user's answers this session (2026-12-14), recorded as L1 to L4 in the plan:
 
-How it went: the user asked the grade session of `plans/sleep-plan.md` to take over ("freeze the plan now and start building, I overwrite the command"), overriding the one-role-per-session rule. The same session froze both plans, wrote every gate, saw it fail, then built. Answers the user gave (2026-12-14): build part 1 then part 2; R2 add UTC copies of plan times; R5 loosest research limits; every other finding (both plans) gets its smallest fix. The fixes are in the plan bodies, marked "(Review n)"; each plan's "Arbitration" note at the end says so.
+- L1: plan only now; the normal flow follows (grade, freeze, gates, build).
+- L2: the Claude API, default model `claude-opus-5-5`. The prompt (night summaries, tonight's facts, research; no ids, name or heart-rate series) goes to Anthropic. Off unless `PLANNER=claude`.
+- L3: the `anthropic` Python SDK is approved, with what it pulls in. A dry run on 2026-12-14 resolved `anthropic 2.21.0` plus 15 packages, all wheels for Python 3.14 arm64 (list in the plan).
+- L4: the four times plus 1 to 3 tips, each citing a finding and cells from the person's own nights.
 
-Neither plan has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
+Neither `oura-nights` nor `sleep-plan` has been run against the real database `sleep_planner`. The worker has only run against `sleep_planner_test`.
 
-## Verification (2026-12-14, last commit on the branch)
+## Verification (2026-12-14, this branch)
 
-`make test-full` exit 0: Go `ok` in all 6 packages; pytest 93 passed, 1 skipped (P2b: waits for `data/research/findings.csv`). `make test-unit` 80 passed, 14 skipped (database tests). `make vet`, `make lint`, `make build` exit 0.
-
-G2 to G4 (`gateway/internal/api/nights_read_test.go`) first failed with 404 `no such route`, then passed. Each gate was seen failing before its build: the Go migration gates on the missing migration (`schema_migrations = [... 0003]`, `[... 0004]`), the Python gates on the missing modules or functions, then on their asserts. Extra checks, with throwaway changes, not kept:
-
-- W6 fails when `input_range` reads sessions from only 5 days back.
-- W15 cannot pass without the label lock: it waits for two lock waiters.
-- P12 fails with the plan lock made a no-op ("P12 one recommendations row").
-- `python -m sleepworker once` and `run` (SIGTERM after 2 s) on the test database: exit 0, `worker started` / `worker stopped`. With no research files: one ERROR line `plan step off: research or rules not loaded`, exit 0.
+Only `plans/llm-planner.md` and this file changed. `make test-full` exit 0: Go `ok` in all 6 packages; pytest 94 passed. `make vet`, `make lint`, `make build` exit 0.
 
 ## Build decisions (no gate covers them)
 
@@ -50,7 +45,7 @@ G2 to G4 (`gateway/internal/api/nights_read_test.go`) first failed with 404 `no 
 
 - **Oura nights and the sleep plan frozen with the review fixes** (user, 2026-12-14). R2: UTC copies (`*_utc`) of every plan time. R5: an LLM plan must keep caffeine ≥ 4 h (F007) and workout ≥ 1 h (F014) before bed, ≥ 7 h bed to wake (F044), wake within 60 min of usual, the user's zone, the computed warnings.
 - **The one-role-per-session rule was overridden once by the user** (2026-12-14) for this build.
-- **The LLM picks the plan, code checks it; no model yet** (user, 2026-12-14, `plans/sleep-plan.md` S2, S4). Until a model is chosen, every plan is a rule plan.
+- **The LLM picks the plan, code checks it** (user, 2026-12-14, `plans/sleep-plan.md` S2). **The model is Claude, via the `anthropic` SDK, opt-in with `PLANNER=claude`, and it also gives tips** (user, 2026-12-14, `plans/llm-planner.md` L2 to L4; plan not frozen, not built). Until it is built, every plan is a rule plan.
 - **Python is the worker's language, with psycopg, pandas and pytest only** (user, 2026-12-14, `plans/oura-nights.md` D5).
 
 - **Upserts by natural key** live in `internal/store` table specs (`conflict` field). Recommendations are the exception. `Tokens.Connect`, `Tokens.Locked` and `SyncState` are hand-written connection SQL, not CRUD. `DeleteBySource` is generated from the spec.
@@ -79,15 +74,17 @@ G2 to G4 (`gateway/internal/api/nights_read_test.go`) first failed with 404 `no 
 
 ## Needs a human
 
-1. **Merge the research PR** (#4, branch `claude/sleep-research-4f312b`), so `data/research/` exists. Until then the worker logs `plan step off` and makes no plans; gate P2b skips.
-2. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
-3. **Review and merge this branch's pull request.** Agents may not merge.
-4. Check the first real scheduled-sync `daily` run (from the last handoff), if not done yet.
+1. **Grade and freeze `plans/llm-planner.md`.** Next session: "Grade the plan" writes its `## Review`. Then you decide on the findings and freeze it.
+2. **Credentials for phase 3 of that plan.** This Mac has no `ANTHROPIC_API_KEY` and no `ant` CLI. Before the real run: `ant auth login` (browser sign-in), or put `ANTHROPIC_API_KEY` in `.env`.
+3. **Real runs.** `oura-nights` phase 5: `make worker-run` against `sleep_planner` for 2 hours, then check `label_runs` and `nights` (README, "The worker builds nights"). `sleep-plan` phase 5: leave it running past 15:00 local and read the plan and its reasons. Agents have not run the worker on the real database.
+4. Check the first real scheduled-sync `daily` run, if not done yet.
 5. Run `make up` once; the Docker image and `deploy/compose.yaml` have never run, and the worker is not in them.
 
 ## Next step
 
-Merge the research PR, then run the worker against the real data (item 2 above):
+Start a "Grade the plan" session on `plans/llm-planner.md`. Things worth a hard look there: the model call sits inside the plan transaction (A4); tips are kept even when the times fail; whether `effort` `high` is worth its cost (A2, A3); whether the JSON schema features are accepted by the API.
+
+Meanwhile, the real-run check from item 3 still stands:
 
 ```bash
 make worker-run
@@ -99,4 +96,4 @@ Then, in another terminal:
 set -a; . ./.env; set +a; psql "$DATABASE_URL" -c "SELECT kind, from_day, to_day, outcome, nights_written, started_at FROM label_runs ORDER BY started_at DESC LIMIT 5"
 ```
 
-What to see: one `full` row, `ok`, then about one `recent` row an hour with `nights_written` mostly 0. After 15:00 local, one `plan_runs` row `ok` and one `recommendations` row for tomorrow, `rules-1`, `low`, bedtime near 00:30. Then `GET /v1/users/{id}/nights/2026-12-07/detail` should show 1 main sleep and 1 fragment.
+What to see: one `full` row, `ok`, then about one `recent` row an hour with `nights_written` mostly 0. After 15:00 local, one `plan_runs` row `ok` and one `recommendations` row for tomorrow, `rules-1`, `low`, bedtime near 00:30.
