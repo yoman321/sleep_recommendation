@@ -11,31 +11,18 @@ Read fully before writing code.
 - `BACKLOG.md` — work not yet started.
 - `README.md` — human setup.
 - `docs/gotchas.md` — known issues, symptom → fix. Read it if it exists. Delete entries whose cause is fixed.
+- `.claude/skills/` — the step-by-step workflows. `triage` starts every request. `feature` takes one feature from plan to pull request. This file wins if they disagree.
 
 ## Sessions
 
-One session takes a feature from plan to pull request. Do not stop between steps. Stop only for "Stop and ask" below.
-
-| Step | Who | Reads | Writes |
-|---|---|---|---|
-| Plan | main agent | `AGENTS.md`, `handoff.md`, code | `plans/<feature>.md` |
-| Grade the plan | fresh subagent | plan, code | `plans/<feature>.md` — `## Review` section only |
-| Decide findings | main agent | plan, `## Review` | `plans/<feature>.md`, then it is frozen |
-| Write the gates | main agent | frozen plan | failing tests only |
-| Build | main agent | frozen plan, failing tests | code, `handoff.md` |
-| Review the build | fresh subagent | plan, diff | `plans/<feature>.impl-review.md` |
-| Fix and ship | main agent | build review | code, `handoff.md`, the pull request |
+Start every request with the `triage` skill. Build with the `feature` skill. One session takes a feature from plan to pull request, in this order: plan (`planner`), grade (fresh `plan-grader`), decide findings (`planner`, checked by the main agent), gates, build, review (fresh `build-reviewer`), fix and ship. Do not stop between steps. Stop only for "Stop and ask" below.
 
 - Read `handoff.md` first. Rewrite it whole before ending. Never append to it.
 - Write all output to disk as you go. A session can stop at a usage limit. `handoff.md` must let the next session pick up from there.
-- Grading is done by a fresh subagent (the Agent tool). Give it the file paths to read, not your reasoning. Never grade in the context that wrote the artifact.
-- Grading output: severity, location, why it breaks, smallest fix. No praise, no summary of the artifact.
-- A grader never edits the body of what it grades. Grading the plan writes back to the plan file, but only by replacing its `## Review` section — append that section if absent, overwrite it whole if present, leave every other line untouched.
-- The main agent decides every finding: apply it, or reject it with a reason. Log each one under `## Decisions` in the plan. A finding that hits "Stop and ask" goes to the user.
-- The plan freezes once its findings are decided. Never edit the plan while building against it.
-- Plan is wrong mid-build → stop building. Fix the plan, have a fresh subagent grade the change, log it under `## Decisions`, then go on. Do not work around it in code.
-- Commit after each step: plan, review, gates, each build chunk, fixes. A bad step must be easy to undo.
-- Same failure after 3 fix attempts → stop. Open a draft pull request that names the failure, pastes the output and says what was tried.
+- Graders are fresh subagents. Give them file paths, not your reasoning. Never grade in the context that wrote the work.
+- Every finding is applied or rejected with a reason, under `## Decisions`. A finding that hits "Stop and ask" goes to the user.
+- The plan freezes once its findings are decided. Never edit it while building against it.
+- Several tasks: those that edit different files run at the same time, each in its own session and worktree. Those that edit the same files run one after another. A plan that touches a file another running task owns → stop and ask.
 
 ## Stop and ask
 
