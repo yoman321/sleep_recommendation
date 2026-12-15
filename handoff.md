@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-15 (Plan session: **`plans/llm-prompt-3.md` frozen** by the user, with every Review finding applied (D5, D6). Branch `llm-planner-plan`, PR #8. Next: "Write the gates" Q1 to Q9, then build its phase 1. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
+_Last updated: 2026-12-15 (Write-the-gates session for **`plans/llm-prompt-3.md`**: gates Q1 to Q9 and guard G-timeout written, each gate seen failing on missing behaviour; the planned edits to old tests made. No implementation. Branch `llm-planner-plan`, PR #8. Next: build its phase 1. Phases 1 and 2 of `plans/llm-planner.md` are built; its phase 3, the real run, still waits.)_
 
 ## Review of `plans/llm-prompt-3.md` (graded, decided, frozen)
 
@@ -76,11 +76,45 @@ Neither `oura-nights` nor `sleep-plan` has been run against the real database `s
 
 ## Gates
 
+### `plans/llm-prompt-3.md` (written 2026-12-15, not built yet)
+
+New files and tests:
+
+- `worker/tests/test_llm_prompt3.py` (new): Q1, Q2, Q3, Q4, Q5, Q6, Q9. They read the names from the built prompt's "## Rules for the answer" section, then compare them with what the checks accept.
+- `worker/tests/test_llm_claude.py`: Q7 as two tests (`test_q7_request` on the fake client, `test_q7_request_on_real_sdk` on the real SDK with a local transport), Q8 (`test_q8_default_model`), guard G-timeout (`test_g_timeout`). New helper `real_sdk_client(seen)`, shared by L3b and Q7.
+
+Changed on purpose, not relaxed (the plan's list, nothing else):
+
+- L2: default model `claude-sonnet-5-5` → `claude-haiku-5-5` (D1).
+- L3 / L3b `check_request`: `max_tokens` 16000 → 32000 (D3). L3b's client is now `real_sdk_client`, built with `timeout=600, max_retries=1`.
+- L9: `test_l9_prompt_version` `prompt-2` → `prompt-3`; the `build` helper passes `rules=r`. P8's `build_prompt` call passes `rules=r`.
+- `test_checks_flow.py` P7 and `test_llm_tips.py` L8: `llm-fake-prompt-2` → `llm-fake-prompt-3`.
+
+Seen failing (2026-12-15, `make test-full`: 19 failed, 129 passed; Go all `ok`), each for the reason the plan names:
+
+- Q1, L9 version: `AssertionError: assert 'prompt-2' == 'prompt-3'`.
+- Q2, Q3, Q4, Q5, Q6, Q9, P8, L9 tips lines, L9 recent_flat: `TypeError: build_prompt() got an unexpected keyword argument 'rules'`.
+- Q7 (both), L3, L3b: `assert 16000 == 32000`.
+- Q8, L2: `AssertionError: assert 'claude-sonnet-5-5' == 'claude-haiku-5-5'`.
+- P7, L8: `AssertionError: assert 'llm-fake-prompt-2' == 'llm-fake-prompt-3'`.
+- G-timeout **passes** (a guard, as the plan says).
+
+Checked the gates can pass: a throwaway stand-in for `build_prompt` (scratchpad only, never in the repo), written from the plan's Design, printed exactly the plan's fixture text, and Q1 to Q6 and Q9 all passed on it.
+
+Gate choices (where the plan names nothing):
+
+1. Q6 also checks the facts line ends with its two fixed sentences (Design gives them; no other gate does).
+2. Q5 runs on both prompts: no ratings (4 facts) and 10 rested nights (5 facts, with `personal_sleep_need_hours`). Each case uses its own rule plan as the base. It also asserts `shape` passed, so `reasons_cited` really ran.
+3. Q6 and Q9 read the tip line as: lead-in, the list up to the first `.`, then `. ` and the fixed sentences. Q9 compares the factor names as a set, as the plan says (the order is the Design's `sorted`, not gated).
+4. Q6 reuses `TASK_TIPS`, `SHAPE_TIPS` and `squash` from `test_llm_tips.py` by import.
+
+### `plans/llm-planner.md`
+
 Seen failing before any build (2026-12-15), each on missing behaviour. Phase 1: L1, L3b, L12 on `ModuleNotFoundError: No module named 'anthropic'`; L2 on `config` having no `planner`; L3, L4, L5 on no `sleepworker.claude_planner`; L10, L11 on no `__main__.build_planner`; L13 on `AssertionError: INTRANS`. Phase 2 (still failing after phase 1, on missing tips): L6, L7 and three L8 tests on `TypeError: make_plan() got an unexpected keyword argument 'nights_flat'`; `test_l8_plan_due_with_no_model` on `KeyError: 'tips'`; L9 on `'prompt-1' == 'prompt-2'`, the missing tips line, and no `prompt.recent_flat`; P7 on `'llm-fake-prompt-1' == 'llm-fake-prompt-2'`.
 
 Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (regression guards) pass.
 
-## Verification (2026-12-15, this branch, after phase 2)
+## Verification (2026-12-15, this branch, after `plans/llm-planner.md` phase 2; before the prompt-3 gates)
 
 - `make test-full`: exit 0. Go `ok` in all 6 packages. pytest: **137 passed**, 0 failed.
 - `make vet`, `make lint`, `make build`: exit 0.
@@ -173,7 +207,7 @@ Now every gate passes: L1 to L13, L3b, and P7's `prompt-2` line. P10 to P13 (reg
 
 ## Next step
 
-"Write the gates" for `plans/llm-prompt-3.md` (Q1 to Q9; guard G-timeout; the existing tests it changes on purpose), then build its phase 1. The user asked for both ("ok freeze, grade, and build"). Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
+Build phase 1 of `plans/llm-prompt-3.md` (prompt-3, Haiku default, `max_tokens` 32000). The user asked for it ("ok freeze, grade, and build"). Done when Q1 to Q9 pass, G-timeout still passes, and `make test-full`, `make vet`, `make lint`, `make build` pass. Ask the user before changing the `AGENTS.md` Stack line (`PLANNER_MODEL` default). Its phase 2 (one Haiku call on the fixture, then `plans/llm-planner.md` phase 3 on real nights) needs the user's yes. A "Review the build" session for `plans/llm-planner.md` is still open too.
 
 ```bash
 make test-full

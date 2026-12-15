@@ -1,4 +1,5 @@
 """Gates L1 to L5 and L11 (plans/llm-planner.md): the package, the settings, ClaudePlanner, build_planner.
+Also Q7, Q8 and guard G-timeout (plans/llm-prompt-3.md): max_tokens 32000, the Haiku default.
 
 Only L1 and L3b import `anthropic` here (Review LR13). The rest use the fake
 client in llm_fakes, so before the build they fail on missing behaviour.
@@ -57,7 +58,7 @@ def test_l2_settings(monkeypatch):
         assert "PLANNER" in str(e.value), bad
 
     monkeypatch.delenv("PLANNER_MODEL", raising=False)
-    assert config.planner_model() == "claude-sonnet-5-5"
+    assert config.planner_model() == "claude-haiku-5-5"  # D1, plans/llm-prompt-3.md
     monkeypatch.setenv("PLANNER_MODEL", "claude-opus-5-5")
     assert config.planner_model() == "claude-opus-5-5"
 
@@ -69,7 +70,7 @@ def check_request(body):
     """What L3 lists, on the kwargs of the call or the JSON body of the request."""
     assert set(body) == REQUEST_KEYS, sorted(body)
     assert body["model"] == "claude-sonnet-5-5"
-    assert body["max_tokens"] == 16000
+    assert body["max_tokens"] == 32000  # D3, plans/llm-prompt-3.md
     assert body["thinking"] == {"type": "adaptive"}
     assert body["output_config"]["effort"] == "high"
     assert body["output_config"]["format"]["type"] == "json_schema"
@@ -91,12 +92,11 @@ def test_l3_request():
 # L3b --------------------------------------------------------------------------
 
 
-def test_l3b_request_on_real_sdk(monkeypatch):
+def real_sdk_client(seen):
+    """The real SDK on a local transport (no network). Built as ClaudePlanner builds its own:
+    timeout=600, max_retries=1, so max_tokens 32000 goes without streaming (plans/llm-prompt-3.md Q7)."""
     import anthropic
     import httpx2  # the SDK's HTTP library (anthropic 2.x)
-
-    clear_anthropic_env(monkeypatch)
-    seen = []
 
     def handler(request):
         seen.append(request)
@@ -105,7 +105,14 @@ def test_l3b_request_on_real_sdk(monkeypatch):
             "content": [{"type": "text", "text": "CANNED"}], "stop_reason": "end_turn", "stop_sequence": None,
             "usage": {"input_tokens": 10, "output_tokens": 5}})
 
-    client = anthropic.Anthropic(api_key=lf.KEY, http_client=httpx2.Client(transport=httpx2.MockTransport(handler)))
+    return anthropic.Anthropic(api_key=lf.KEY, http_client=httpx2.Client(transport=httpx2.MockTransport(handler)),
+                               timeout=600, max_retries=1)
+
+
+def test_l3b_request_on_real_sdk(monkeypatch):
+    clear_anthropic_env(monkeypatch)
+    seen = []
+    client = real_sdk_client(seen)
     got = claude().ClaudePlanner("claude-sonnet-5-5", client=client).propose("PROMPT-TEXT")
     assert got == "CANNED"
     assert len(seen) == 1
@@ -120,6 +127,49 @@ def test_l3b_request_on_real_sdk(monkeypatch):
     assert "x-api-key" not in req.headers
     others = [name for name, value in req.headers.items() if name.lower() != "authorization" and lf.KEY in value]
     assert others == [], others
+
+
+# Q7, Q8, G-timeout (plans/llm-prompt-3.md) -----------------------------------
+
+
+def test_q7_request():
+    fake = lf.FakeClient(lf.response())
+    claude().ClaudePlanner(lf.MODEL, client=fake).propose("PROMPT-TEXT")
+    assert len(fake.calls) == 1
+    kw = fake.calls[0]
+    assert kw["max_tokens"] == 32000
+    assert kw["output_config"]["effort"] == "high"
+    check_request(kw)
+
+
+def test_q7_request_on_real_sdk(monkeypatch):
+    clear_anthropic_env(monkeypatch)
+    seen = []
+    client = real_sdk_client(seen)
+    # No ValueError ("Streaming is required") at 32000 with this client.
+    assert claude().ClaudePlanner("claude-sonnet-5-5", client=client).propose("PROMPT-TEXT") == "CANNED"
+    assert len(seen) == 1
+    body = json.loads(seen[0].content.decode())
+    assert body["max_tokens"] == 32000
+    check_request(body)
+
+
+def test_q8_default_model(monkeypatch):
+    monkeypatch.delenv("PLANNER_MODEL", raising=False)
+    assert config.planner_model() == "claude-haiku-5-5"
+    monkeypatch.setenv("PLANNER_MODEL", "")
+    assert config.planner_model() == "claude-haiku-5-5"
+    monkeypatch.setenv("PLANNER_MODEL", "claude-sonnet-5-5")
+    assert config.planner_model() == "claude-sonnet-5-5"
+
+
+def test_g_timeout(monkeypatch):
+    """Regression guard (Review PR4): what lets max_tokens 32000 go without streaming. No call is made."""
+    clear_anthropic_env(monkeypatch)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", lf.KEY)
+    pl = claude().ClaudePlanner("claude-haiku-5-5")
+    assert pl.client.timeout == 600
+    assert pl.client.max_retries == 1
 
 
 # L4 ---------------------------------------------------------------------------

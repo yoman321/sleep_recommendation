@@ -155,7 +155,7 @@ def test_l8_llm_plan_keeps_passing_tips():
     assert [x["result"] for x in e["tip_checks"]] == ["passed", "failed", "passed"], e["tip_checks"]
     assert [x["finding_id"] for x in e["tip_checks"]] == ["F038", "F999", "F042"]
     assert e["tips_dropped_reason"] is None
-    assert out["engine_version"] == "llm-fake-prompt-2"
+    assert out["engine_version"] == "llm-fake-prompt-3"
 
 
 def test_l8_failed_times_drop_tips():
@@ -203,11 +203,11 @@ def build(rows):
     df, r = fx.load()
     f = facts.compute_facts(rows, [], fx.NIGHT, r)
     return prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, nights_rows=rows,
-                               research=df, legend=prompt.load_legend(SPEC))
+                               research=df, legend=prompt.load_legend(SPEC), rules=r)
 
 
 def test_l9_prompt_version():
-    assert planner.PROMPT_VERSION == "prompt-2"
+    assert planner.PROMPT_VERSION == "prompt-3"
 
 
 def test_l9_tips_lines():
