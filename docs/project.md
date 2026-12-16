@@ -75,7 +75,7 @@ The main folder (the first line of `git worktree list`) is the copy that `make r
 - Tests use the standard `testing` package only. No assertion library.
 - Unit tests sit in the package (`package store`). HTTP tests are black-box (`package api_test`) against a real Postgres through `newTestServer`, which skips when `TEST_DATABASE_URL` is unset. Each test makes its own user and deletes it.
 
-- Web app: logic lives in `web/src/lib/` as plain functions with no React, tested under `node --test`; screens in `web/src/ui/` stay thin. Imports name the `.ts`/`.tsx` file. All API calls go through `createApi` in `src/lib/api.ts`. Times show in the person's zone (`src/lib/time.ts`), 24-hour. A missing number shows as `DASH`, never 0. `make lint` refuses `localStorage`, `document.cookie`, `console.`, `dangerouslySetInnerHTML` and any URL off this machine, in comments too.
+- Web app: logic lives in `web/src/lib/` as plain functions with no React, tested under `node --test`; screens in `web/src/ui/` stay thin. What to show right now (`plans/day-plan.md` phase 3) is `src/lib/now.ts`: `pickCurrent` (last night's plan until its bedtime, then tonight's), `dayStrip`, `nowCard`, `whyLines` (a busy block shows its start and end only). Imports name the `.ts`/`.tsx` file. All API calls go through `createApi` in `src/lib/api.ts`. Times show in the person's zone (`src/lib/time.ts`), 24-hour. A missing number shows as `DASH`, never 0. `make lint` refuses `localStorage`, `document.cookie`, `console.`, `dangerouslySetInnerHTML` and any URL off this machine, in comments too.
 
 ```go
 func (in *ConnectionInput) Normalize() error {

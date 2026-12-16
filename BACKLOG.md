@@ -8,7 +8,7 @@ Work not yet started. Roughly in build-plan order.
 - Disconnect that also revokes the token at Oura.
 - Whoop in: same shape as Oura.
 - Microsoft work calendar in: busy times only, into `busy_blocks`, like Google's (`plans/day-plan.md`, out of scope).
-- Google calendars other than `primary`; a calendar step in onboarding; the web page's Google Calendar card (phase 3 of `plans/day-plan.md`).
+- Google calendars other than `primary`; a calendar step in onboarding.
 - Prune Google busy blocks that end before the sync window; they are kept for now (`plans/day-plan.md` Q4b).
 - One shared OAuth token helper for Oura and Google: `gcal.Client.token` copies `oura.Client.token` (`plans/day-plan.md` A7).
 - The offline eval suite for LLM plans (50 to 100 cases, pass rate). Possible now that a model is wired; its own plan. Out of `plans/llm-planner.md`.
