@@ -183,7 +183,7 @@ def test_r7_prompt4():
     assert planner.PROMPT_VERSION == "prompt-5"
     text, _, r, _ = case()
     names = [k for k in r.knobs if r.is_user_choice(k) and k != "banned_words"]
-    assert len(names) == 4
+    assert len(names) == 12  # rules-2: 4 from rules-1 plus the 8 day knobs
     want = " " + ", ".join(f"`{k}` ({r.value(k)})" for k in names) + "."
     assert after_lead(text, RULE_LEAD) == want
     lines = text.split(prompt.RULES_HEADER, 1)[1].splitlines()

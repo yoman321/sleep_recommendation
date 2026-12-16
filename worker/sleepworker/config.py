@@ -25,7 +25,7 @@ def research_dir() -> Path:
 
 
 def rules_file() -> Path:
-    return _path("RULES_FILE", "worker/rules/rules-1.toml")
+    return _path("RULES_FILE", "worker/rules/rules-2.toml")
 
 
 def plan_at_local() -> str:

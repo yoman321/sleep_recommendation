@@ -30,7 +30,9 @@ def make_rule_plan(facts: dict, rules, research, *, tz: str, night: dt.date, pla
     evening = night - dt.timedelta(days=1)
     personal = facts["personal_sleep_need_hours"]
     need = personal if personal is not None else float(rules.value("sleep_need_default_hours"))
-    wake = facts["usual_wake_minutes_after_6pm"]
+    # The calendar's wake when it set one (plans/day-plan.md, Design 2), else the usual wake.
+    target = facts.get("target_wake_minutes_after_6pm")
+    wake = target if target is not None else facts["usual_wake_minutes_after_6pm"]
     latency = facts["usual_minutes_to_fall_asleep"]
     bed = _floor5(wake - need * 60 - latency)
     pos = {
@@ -78,12 +80,20 @@ def _reasons(facts, research, personal_need: bool) -> list[dict]:
         return {"about": about, "source": "research", "finding_id": fid, "text": rec[fid]}
 
     wake = facts["usual_wake_minutes_after_6pm"]
-    clock = local_time(dt.date(2000, 1, 1), wake)[11:16]
+    clock = _clock(wake)
     out = [{
         "about": "wake_time_local", "source": "your_nights", "fact": "usual_wake_minutes_after_6pm", "value": wake,
         "text": f"Your usual wake time over {facts['usable_nights_last_28_days']} usable nights "
                 f"in the last 28 days is {clock}.",
     }]
+    first, target = facts.get("first_commitment_minutes_after_6pm"), facts.get("target_wake_minutes_after_6pm")
+    if first is not None and target is not None and target < wake:
+        out.append({
+            "about": "wake_time_local", "source": "your_nights", "fact": "first_commitment_minutes_after_6pm",
+            "value": first,
+            "text": f"Your first commitment tomorrow starts at {_clock(first)}, so your wake time moves to "
+                    f"{_clock(target)}.",
+        })
     if personal_need:
         out.append({
             "about": "sleep_need_hours", "source": "your_nights", "fact": "personal_sleep_need_hours",
@@ -104,6 +114,10 @@ def _reasons(facts, research, personal_need: bool) -> list[dict]:
     out.append(found("caffeine_cutoff_local", "F005"))
     out.append(found("workout_cutoff_local", "F021"))
     return out
+
+
+def _clock(minutes_after_6pm: float) -> str:
+    return local_time(dt.date(2000, 1, 1), minutes_after_6pm)[11:16]
 
 
 def _floor5(x: float) -> float:

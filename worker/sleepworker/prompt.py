@@ -45,7 +45,8 @@ REASON_TEXT_RULE = ("- In a `rule` or `your_nights` reason's `text`, numbers cou
                     "words (\"three\"). A `rule` reason's only number is its rule's value, in its own unit or turned "
                     "into hours or minutes (\"an hour\" for 60 minutes). A `your_nights` reason's numbers are values "
                     "under \"Tonight's facts\", `sleep_need_hours`, or the 28 days the facts look back. A clock time "
-                    "is one of the plan's five times, and in a `your_nights` reason may also be the usual wake time.")
+                    "is one of the plan's five times, and in a `your_nights` reason may also be the usual wake time, the "
+                 "target wake time or the first commitment's start.")
 RESEARCH_RULE = ("- A `research` reason's `finding_id` is an id exactly as written under \"Research findings\", "
                  "such as `F005`.")
 EXPLANATION_RULE = ("- In `explanation`, write each clock time as one of the plan's five times, `HH:MM` on a 24-hour "

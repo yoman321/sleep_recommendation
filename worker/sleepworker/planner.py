@@ -9,7 +9,7 @@ import json
 
 from . import checks, rule_plan, tips
 
-PROMPT_VERSION = "prompt-4"
+PROMPT_VERSION = "prompt-5"  # prompt-4 plus the day-plan facts (plans/day-plan.md, Design 2)
 # What each reason source cites: a name, never text (engine.reason_checks).
 CITE = {"rule": "rule", "your_nights": "fact", "research": "finding_id"}
 
