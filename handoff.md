@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-16 (day-plan phase 2 built and verified; build review next). Older detail: `git show d5b1563:handoff.md` (phase 1), `git show 81d2574:handoff.md` (phase 1 build log), `git show a57e301:handoff.md` (web-app)._
+_Last updated: 2026-12-16 (day-plan phase 2 built, reviewed, verified; PR next). Older detail: `git show d5b1563:handoff.md` (phase 1), `git show 81d2574:handoff.md` (phase 1 build log), `git show a57e301:handoff.md` (web-app)._
 
 ## Current work: advice all day, phase 2, the worker (branch `day-plan-2`, from `origin/main` at ed948fe; plan `plans/day-plan.md`, frozen)
 
@@ -14,7 +14,8 @@ _Last updated: 2026-12-16 (day-plan phase 2 built and verified; build review nex
   - `rules-2.toml` (the default), migration `0009_plan_inputs`, `prompt-5`.
   - `__main__.load_plan_setup` turns the plan step off, with one ERROR line, when `RULES_FILE` has no day knobs (`rules.require_day_knobs`).
 - **Verified** 2026-12-16: `make test-full` (on `sleep_planner_test_dayplan2`), `vet`, `lint`, `build` all exit 0; 176 worker tests, 32 web tests; `TestMigration0009RoundTrip` ran (not skipped).
-- Next: build review (`build-reviewer`), decide findings in `plans/day-plan-2.impl-review.md`, re-verify, push `day-plan-2`, open the PR. Then phase 3 (`day-plan-3`, web: N1–N4) from `origin/main` once this merges.
+- **Build review** `plans/day-plan-2.impl-review.md`: 5 findings (1 medium, 4 low): 3 applied (one another way), 2 rejected. The medium one added the wake-band line to prompt-5 (`prompt._wake_rule`).
+- Next: push `day-plan-2`, open the PR, the user merges it. Then phase 3 (`day-plan-3`, web: N1–N4) from `origin/main` once this merges.
 
 ## Decisions made while building (for the PR)
 
@@ -24,7 +25,7 @@ _Last updated: 2026-12-16 (day-plan phase 2 built and verified; build review nex
 - The day is added by the runner after `planner.make_plan`, so `make_plan`'s keys are unchanged and W5 (web fixture) still holds until phase 3 moves it.
 - Day items keep the plan's order; `in_order` fails a day whose lunch falls before wake (backlog).
 - `coffee_by` cites the block when 30 min before it is the chosen time, ties included.
-- The prompt's clock line now names the target wake and first commitment, matching `check_reason`. No wake-band line was added (backlog).
+- The prompt's clock line now names the target wake and first commitment, matching `check_reason`; prompt-5 also states the wake band (build review 1).
 - `.env.example` sets `RULES_FILE` to rules-2.
 
 ## Where things stand
@@ -55,4 +56,4 @@ _Last updated: 2026-12-16 (day-plan phase 2 built and verified; build review nex
 
 ## Open work
 
-- `BACKLOG.md`: new under "Found while working": a wake after 11:30 nulls the day; the prompt lacks the wake-band line; the 8 day knobs in the prompt's rule list. Older: TLS, mail queue, web follow-ups, generic connections route resets `status`, error logs, LLM wind-down vs the 60-minute rule, `CORS_ORIGINS` port range.
+- `BACKLOG.md`: new under "Found while working": a wake after 11:30 nulls the day; the 8 day knobs in the prompt's rule list. Older: TLS, mail queue, web follow-ups, generic connections route resets `status`, error logs, LLM wind-down vs the 60-minute rule, `CORS_ORIGINS` port range.
