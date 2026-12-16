@@ -16,8 +16,7 @@ Work not yet started. Roughly in build-plan order.
 - Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).
 - Prompt caching for the planner call. One call per person per evening, so a 5-minute cache would never be hit today.
 - Plan delivery: calendar events and notifications.
-- Re-plans in the evening (a calendar change), including re-asking the model. One plan per night for now.
-- Wake time from the calendar (first commitment − prep time). The usual wake is used for now.
+- More day items: nap and dinner (F053, F059), and day items proposed by Claude. Code makes the three day items for now (`plans/day-plan.md`, Q11).
 - Personal statistics (Layer 2) and experiments (Layer 3) for plans.
 - A way to log rested ratings and caffeine (a form). `POST .../manual-logs` exists.
 - The worker in `deploy/compose.yaml`. Agents may not edit it; the worker runs by hand (`make worker-run`).
@@ -53,3 +52,6 @@ Work not yet started. Roughly in build-plan order.
 - `research` reason texts are not checked for numbers (`not_checked` in `engine.reason_checks`). Their text paraphrases free research text with many numbers, so an allowed set would be large. Out of `plans/reason-text-check.md`.
 - `explanation_matches` reads digits only. "three hours" in an explanation passes. `checks.check_reason` reads number words; the explanation check could too. Out of `plans/reason-text-check.md`.
 - An LLM plan's wind-down is not tied to `wind_down_minutes_before_bedtime`. The first real Claude plan winds down 3 hours before bed while citing the 60-minute rule. Decide whether `times_within_rules` should check it. Out of `plans/reason-text-check.md`.
+- A wake after 11:30 makes the whole day plan null: `lunch_by` falls before wake, so the `in_order` day check fails. Decide whether lunch starts no earlier than wake, or the late riser gets no lunch item. Found while building `plans/day-plan.md` phase 2.
+- The prompt does not say that the wake must sit within 60 minutes of `target_wake_minutes_after_6pm`, and never after it when a meeting moved it (the Q6 check). On a meeting morning, a Claude plan that keeps the usual wake fails `times_within_rules` and the rule plan is stored, after a paid call. Add one rule line (a prompt-6). Found while building `plans/day-plan.md` phase 2.
+- The prompt's rule list now offers the 8 day knobs of `rules-2` as citable rules (12 in all). Harmless, as the checks accept them, but the list is longer than Claude needs. Found while building `plans/day-plan.md` phase 2.
