@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiError, TOKEN_KEY, USER_KEY, apiBase, createApi, readUrls } from "../src/lib/api.ts";
 import type { KeyValueStore, User } from "../src/lib/api.ts";
+import { gcalReturn } from "../src/lib/onboarding.ts";
 
 const BASE = "http://127.0.0.1:8080";
 const TOKEN = "slp_" + "a".repeat(43);
@@ -151,7 +152,8 @@ const DAY_T = "2026-12-16T05%3A00%3A00Z";
 
 test("the dashboard reads exactly these URLs", () => {
   assert.deepEqual(readUrls(BASE, UID, "America/Toronto", NOW), {
-    tonight: U + "/recommendations?from=2026-12-16&to=2026-12-17&limit=1",
+    // N4 (plans/day-plan.md): nights D and D+1, so after midnight last night's plan is still found.
+    tonight: U + "/recommendations?from=2026-12-15&to=2026-12-17&limit=50",
     latest: U + "/recommendations?limit=1",
     steps: U + "/provider-documents?type=daily_activity&from=2026-12-09&to=2026-12-16&limit=7",
     workouts: U + "/workouts?from=" + DAY_F + "&to=" + DAY_T + "&limit=50",
@@ -166,7 +168,7 @@ test("tonight falls back to the latest plan when tonight has none", async () => 
   const { api, calls } = setup([{ status: 200, body: { items: [] } }, { status: 200, body: { items: [row] } }]);
   const got = await api.tonight(me, NOW);
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].url, U + "/recommendations?from=2026-12-16&to=2026-12-17&limit=1");
+  assert.equal(calls[0].url, U + "/recommendations?from=2026-12-15&to=2026-12-17&limit=50");
   assert.equal(calls[1].url, U + "/recommendations?limit=1");
   assert.equal(got.plan, null);
   assert.equal(got.latest?.id, "r1");
@@ -177,4 +179,37 @@ test("last night: a 404 is no night, not an error, and does not log out", async 
   assert.equal(await api.lastNight(me, NOW), null);
   assert.equal(storage.m.size, 2);
   assert.equal(loggedOut(), 0);
+});
+
+// N4 (plans/day-plan.md) ---------------------------------------------------------
+
+test("N4 tonight is the current plan: last night's before its bed, else tonight's", async () => {
+  const row = (id: string, night: string, bed: string, created: string) => ({
+    id, night, plan: { bedtime_target_utc: bed }, confidence: "low", explanation: "x", explanation_source: "template", created_at: created,
+  });
+  // Midnight in Toronto on 12-16; last night's plan (night 12-16) has bed at 00:45.
+  const midnight = new Date("2026-12-16T05:00:00Z");
+  const rows = [row("n17", "2026-12-17", "2026-12-17T04:35:00Z", "2026-12-16T10:00:00Z"), row("n16", "2026-12-16", "2026-12-16T05:45:00Z", "2026-12-15T10:00:00Z")];
+  const { api, calls } = setup([{ status: 200, body: { items: rows } }]);
+  const got = await api.tonight(me, midnight);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, U + "/recommendations?from=2026-12-16&to=2026-12-18&limit=50");
+  assert.equal(got.plan?.id, "n16");
+});
+
+test("N4 gcalAuthorize: one Bearer GET, the authorize URL back", async () => {
+  const { api, calls } = setup([{ status: 200, body: { authorize_url: "http://127.0.0.1:9999/fake-google-allow?x=1" } }]);
+  assert.equal(await api.gcalAuthorize(), "http://127.0.0.1:9999/fake-google-allow?x=1");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].url, U + "/connections/gcal/authorize");
+  assert.equal(calls[0].headers["authorization"], "Bearer " + TOKEN);
+});
+
+test("N4 the ?gcal= word from Google's return trip", () => {
+  assert.equal(gcalReturn("?gcal=connected"), "connected");
+  assert.equal(gcalReturn("?gcal=oauth_denied"), "oauth_denied");
+  assert.equal(gcalReturn("?oura=connected"), null);
+  assert.equal(gcalReturn("?gcal=<b>hi</b>"), null);
+  assert.equal(gcalReturn(""), null);
 });

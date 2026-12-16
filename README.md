@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). A web app in `web/` (see "The web app" below) signs people in, walks a new person through setup, and shows tonight's plan and today's activity. Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). A web app in `web/` (see "The web app" below) signs people in, walks a new person through setup, and shows what to do right now and why, tonight's plan and today's activity. Settings connects Oura and Google Calendar. Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -82,6 +82,8 @@ make smoke
 
 1. In `.env`, set `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173`, and restart the gateway.
 2. `make web-dev` serves the page on `http://localhost:5173`. `VITE_API_URL` picks the gateway (default `http://127.0.0.1:8080`); it must be on `localhost`, `127.0.0.1` or `[::1]`.
+
+The top card, "Right now", shows one thing to do, the reasons behind it under "Why now", and the day in order: wake, coffee, lunch, last caffeine, workouts, wind-down, bed (`plans/day-plan.md` phase 3). After midnight it keeps last night's plan until that plan's bedtime. Settings has a Google Calendar card; after Google's allow page the gateway sends the browser back with `?gcal=<word>` and the page shows a banner.
 
 The page keeps its token in the tab's `sessionStorage` only: closing the tab signs out. `make build` also builds `web/dist`; nothing serves it yet. The dev server does not reload by itself inside a Claude session (`docs/gotchas.md`).
 

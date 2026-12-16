@@ -1,5 +1,6 @@
-// The main screen: tonight's plan and today's activity first, then last
-// night (plans/web-app.md, Design 1). Model text shows as plain text only.
+// The main screen: what to do now and why (plans/day-plan.md, phase 3), then
+// tonight's plan and today's activity, then last night (plans/web-app.md,
+// Design 1). Model and plan text shows as plain text only.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -7,11 +8,13 @@ import type { Api, NightDetail, User, Workout } from "../lib/api.ts";
 import { activitySummary, hrPoints, stepsWeek } from "../lib/activity.ts";
 import type { Document, SeriesPoint } from "../lib/activity.ts";
 import { DASH, duration, kcal, num } from "../lib/format.ts";
+import { dayStrip, nowCard, whyLines } from "../lib/now.ts";
+import type { StripItem } from "../lib/now.ts";
 import { timeline, warningText } from "../lib/plan.ts";
 import type { Recommendation, TimelineItem } from "../lib/plan.ts";
 import { clock, until, zonedToday } from "../lib/time.ts";
 import { Notice, message } from "./common.tsx";
-import { Alarm, Bed, Bolt, Coffee, Flame, Heart, Leaf, Moon, Steps } from "./Icons.tsx";
+import { Alarm, Bed, Bolt, Bowl, Coffee, Flame, Heart, Leaf, Moon, Steps, Sun } from "./Icons.tsx";
 
 interface Loaded<T> {
   data: T | null;
@@ -72,6 +75,7 @@ export function Dashboard({ api, me }: { api: Api; me: User }) {
           </h1>
         </div>
       </header>
+      <NowCard state={tonight} now={now} tz={me.timezone} />
       <div className="dash-main">
         <TonightCard state={tonight} now={now} tz={me.timezone} />
         <TodayCard steps={steps} workouts={workouts} hr={hr} today={day} tz={me.timezone} />
@@ -88,6 +92,56 @@ const TIME_ICONS: Record<string, ReactNode> = {
   bedtime_target: <Bed />,
   wake_time: <Alarm />,
 };
+
+const STRIP_ICONS: Record<string, ReactNode> = {
+  wake_daylight: <Sun />,
+  coffee_by: <Coffee />,
+  lunch_by: <Bowl />,
+  caffeine_cutoff: <Coffee />,
+  workout_cutoff: <Bolt />,
+  wind_down_start: <Leaf />,
+  bedtime_target: <Bed />,
+};
+
+// NowCard is the one thing to do now, its reasons, and the day in order. It
+// shows only for the plan of right now; loading and errors show in TonightCard.
+function NowCard({ state, now, tz }: { state: L<{ plan: Recommendation | null; latest: Recommendation | null }>; now: Date; tz: string }) {
+  const plan = state.data?.plan?.plan;
+  if (!plan) return null;
+  const card = nowCard(plan, now);
+  if (!card) return null;
+  const why = whyLines(plan, card.key, tz);
+  const strip = dayStrip(plan, now);
+  return (
+    <section className="card now" aria-labelledby="now-title">
+      <p className="eyebrow">
+        <span className="now-icon">{STRIP_ICONS[card.key]}</span> Right now
+      </p>
+      <h2 id="now-title" className="now-title">
+        {card.text}
+      </h2>
+      {why.length > 0 && (
+        <details className="now-why">
+          <summary>Why now</summary>
+          <ul>
+            {why.map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <ol className="strip" aria-label="Your day">
+        {strip.map((s: StripItem) => (
+          <li key={s.key} className={s.next ? "next" : s.passed ? "passed" : ""} aria-current={s.next ? "step" : undefined}>
+            <span className="strip-icon">{STRIP_ICONS[s.key]}</span>
+            <span className="strip-time">{s.hhmm}</span>
+            <span className="strip-label">{s.label}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
 
 function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation | null; latest: Recommendation | null }> & { loading: boolean }; now: Date; tz: string }) {
   if (state.loading) return <section className="card tonight tonight-empty" aria-busy="true"><div className="skeleton" /></section>;

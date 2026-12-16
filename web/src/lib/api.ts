@@ -3,7 +3,8 @@
 // page passes in (sessionStorage: gone when the tab closes).
 
 import type { Document, SeriesPoint } from "./activity.ts";
-import { pickTonight } from "./plan.ts";
+import { pickCurrent } from "./now.ts";
+import { newestFirst } from "./plan.ts";
 import type { Recommendation } from "./plan.ts";
 import { addDays, dayRange, zonedToday } from "./time.ts";
 
@@ -122,15 +123,16 @@ export function apiBase(v: string | undefined): string {
 }
 
 // readUrls are the dashboard's reads (plans/web-app.md, Design 1). D is
-// today in the person's zone; tonight's plan is night D+1, the worker's
-// candidate night.
+// today in the person's zone. The plan reads nights D and D+1: after
+// midnight, last night's plan is current until its bedtime (plans/day-plan.md,
+// phase 3); 50 rows hold every re-plan of both (at most 6 a night).
 export function readUrls(base: string, userId: string, tz: string, now: Date): ReadUrls {
   const d = zonedToday(tz, now);
   const day = dayRange(tz, d);
   const u = `${base}/v1/users/${encodeURIComponent(userId)}`;
   const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
   return {
-    tonight: `${u}/recommendations?` + q({ from: addDays(d, 1), to: addDays(d, 2), limit: "1" }),
+    tonight: `${u}/recommendations?` + q({ from: d, to: addDays(d, 2), limit: "50" }),
     latest: `${u}/recommendations?limit=1`,
     steps: `${u}/provider-documents?` + q({ type: "daily_activity", from: addDays(d, -6), to: addDays(d, 1), limit: "7" }),
     workouts: `${u}/workouts?` + q({ from: day.from, to: day.to, limit: "50" }),
@@ -162,6 +164,7 @@ export interface Api {
   updateUser(me: User, patch: UserPatch): Promise<User>;
   connections(): Promise<Connection[]>;
   ouraAuthorize(): Promise<string>;
+  gcalAuthorize(): Promise<string>;
   tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
   stepsWeek(me: User, now: Date): Promise<Document[]>;
   workouts(me: User, now: Date): Promise<Workout[]>;
@@ -269,11 +272,13 @@ export function createApi(o: ApiOptions): Api {
     connections: () => items<Connection>(`${base}/v1/users/${encodeURIComponent(uid())}/connections`),
     ouraAuthorize: async () =>
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/oura/authorize`)).authorize_url,
+    gcalAuthorize: async () =>
+      (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/gcal/authorize`)).authorize_url,
+    // tonight is the plan for right now (now.pickCurrent), else the newest plan there is.
     tonight: async (me, now) => {
-      const night = addDays(zonedToday(me.timezone, now), 1);
       const u = urls(me, now);
       const rows = await items<Recommendation>(u.tonight);
-      if (rows.length > 0) return pickTonight(rows, night);
+      if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0] };
       return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null };
     },
     stepsWeek: (me, now) => items<Document>(urls(me, now).steps),

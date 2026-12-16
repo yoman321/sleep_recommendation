@@ -51,3 +51,11 @@ export function ouraReturn(search: string): string | null {
   const w = new URLSearchParams(search).get("oura");
   return w !== null && OURA_WORDS.includes(w) ? w : null;
 }
+
+// The words the Google Calendar callback may send back (gateway gcalReturn).
+const GCAL_WORDS = ["connected", "not_configured", "invalid_state", "oauth_denied", "invalid", "oauth_exchange_failed", "not_found", "internal"];
+
+export function gcalReturn(search: string): string | null {
+  const w = new URLSearchParams(search).get("gcal");
+  return w !== null && GCAL_WORDS.includes(w) ? w : null;
+}

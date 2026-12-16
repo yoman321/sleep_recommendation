@@ -1,10 +1,10 @@
 // Account and profile: the login email, the plan inputs, a password change,
-// the Oura connection, and log out.
+// the Oura and Google Calendar connections, and log out.
 import { useEffect, useState } from "react";
 import type { Api, Connection, LoginInfo, User } from "../lib/api.ts";
 import { checkSleep } from "../lib/onboarding.ts";
 import { Field, Notice, ZoneField, fieldOf, message, useSubmit } from "./common.tsx";
-import { Ring } from "./Icons.tsx";
+import { Calendar, Ring } from "./Icons.tsx";
 
 export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; setMe: (u: User) => void; onLoggedOut: () => void }) {
   return (
@@ -23,6 +23,7 @@ export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; 
         <div className="settings-col">
           <Profile api={api} me={me} setMe={setMe} />
           <OuraCard api={api} />
+          <GcalCard api={api} />
         </div>
       </div>
     </div>
@@ -141,6 +142,50 @@ function OuraCard({ api }: { api: Api }) {
       {conn !== undefined && (
         <button className="btn btn-primary" onClick={() => s.onSubmit()} disabled={s.busy}>
           {active ? "Connect again" : "Connect Oura"}
+        </button>
+      )}
+    </section>
+  );
+}
+
+// The words the Google Calendar callback may send back (gateway gcalReturn).
+export const GCAL_WORDS: Record<string, string> = {
+  connected: "Your Google Calendar is connected. Busy times show in your plan after the next sync.",
+  oauth_denied: "Google Calendar access was not allowed. Connect again and allow access.",
+  invalid_state: "That connect link expired. Start the connect again.",
+  oauth_exchange_failed: "Google did not accept the connect. Try again in a minute.",
+  not_configured: "Google Calendar is not set up on this server yet.",
+  invalid: "The connect did not finish. Try again.",
+  not_found: "Your account was not found. Sign in again.",
+  internal: "Something went wrong on our side. Try again.",
+};
+
+// GcalCard connects Google Calendar. Only busy start and end times are read:
+// never a title, a place or who is invited (plans/day-plan.md).
+function GcalCard({ api }: { api: Api }) {
+  const [conn, setConn] = useState<Connection | null | undefined>(undefined);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api.connections().then((cs) => setConn(cs.find((c) => c.provider === "gcal") ?? null), setErr);
+  }, [api]);
+  const s = useSubmit(async () => {
+    location.assign(await api.gcalAuthorize());
+  });
+  const active = conn?.status === "active" && conn.has_tokens;
+  return (
+    <section className="card">
+      <h2>
+        <Calendar size={18} /> Google Calendar
+      </h2>
+      <p className="muted">Your plan moves around your busy times. Only start and end times are read, never what the event is.</p>
+      {err != null && <Notice kind="error">{message(err)}</Notice>}
+      {conn === undefined && err == null && <p className="muted">Checking…</p>}
+      {conn === null && <p>Not connected.</p>}
+      {conn && <p>{active ? "Connected." : conn.status === "revoked" || conn.status === "error" ? "The connection stopped working. Connect again." : "Not connected."}</p>}
+      {s.error != null && <Notice kind="error">{message(s.error)}</Notice>}
+      {conn !== undefined && (
+        <button className="btn btn-primary" onClick={() => s.onSubmit()} disabled={s.busy}>
+          {active ? "Connect again" : "Connect Google Calendar"}
         </button>
       )}
     </section>
