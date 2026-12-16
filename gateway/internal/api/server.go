@@ -64,6 +64,19 @@ type Config struct {
 	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura callback
 	// sends the browser back there. Empty: the callback answers JSON.
 	WebAppURL string
+	// GCal holds the Google Calendar OAuth settings (GCAL_*).
+	GCal GCalConfig
+}
+
+// GCalConfig holds the Google Calendar settings (GCAL_* env vars). An empty
+// ClientID or ClientSecret means Google Calendar is not configured.
+type GCalConfig struct {
+	ClientID     string
+	ClientSecret string
+	RedirectURL  string // where Google sends the person back: .../v1/oauth/gcal/callback
+	AuthURL      string // full URL of Google's authorize endpoint
+	TokenURL     string // full URL of Google's token endpoint
+	APIURL       string // base of the Calendar API, e.g. https://www.googleapis.com/calendar/v3
 }
 
 // OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty

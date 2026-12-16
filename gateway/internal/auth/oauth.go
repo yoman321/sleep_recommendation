@@ -21,6 +21,9 @@ type Client struct {
 	Scopes       []string
 	HTTP         *http.Client // nil uses defaultHTTP
 	UserAgent    string       // sent on token requests when set; some providers refuse an empty one
+	// ExtraParams are added to the authorize URL, only for keys not already
+	// set (Google: access_type=offline, prompt=consent).
+	ExtraParams url.Values
 }
 
 // defaultHTTP bounds a token call, so a stuck provider can't hold a request open.
