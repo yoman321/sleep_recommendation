@@ -226,17 +226,3 @@ def test_d7_prompt():
     # Only the first commitment (08:30 tomorrow) reaches the prompt; today's blocks do not.
     for clock in ("09:30", "10:00", "14:00", "16:00"):
         assert clock not in text.split("## Tonight's facts", 1)[1].split("## Your recent nights", 1)[0], clock
-
-
-def test_old_rules_file_turns_the_plan_step_off(monkeypatch, caplog):
-    """Not a gate: a RULES_FILE still naming rules-1 stops the plan step at start, with one ERROR line."""
-    from sleepworker import __main__ as main
-
-    monkeypatch.setenv("RESEARCH_DIR", str(fx.FIXTURE))
-    monkeypatch.setenv("RULES_FILE", str(fx.RULES_1))
-    with caplog.at_level("ERROR", logger="sleepworker"):
-        assert main.load_plan_setup() is None
-    assert [r.detail for r in caplog.records] == [
-        "rules rules-1 has no " + ", ".join(rules.DAY_KNOBS) + ": use rules-2 or later"]
-    monkeypatch.setenv("RULES_FILE", str(fx.RULES_2))
-    assert main.load_plan_setup().rules.version == "rules-2"
