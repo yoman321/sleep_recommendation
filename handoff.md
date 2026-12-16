@@ -23,7 +23,8 @@ _Last updated: 2026-12-15 (web-app built, reviewed, PR open). The full older fil
 ## Where things stand
 
 - `main` has PRs #10 to #17: Go gateway (schema, CRUD, API tokens, CORS, Oura OAuth and sync, scheduler, night reads), research tables, the Python worker (nights, then one plan per person per evening; Claude when `PLANNER=claude`). Skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `project-status`).
-- Open PRs: #19 email sign-in (`email-auth`), #20 feature skill branches from `origin/main`. `web-app` sits on `email-auth`.
+- Open PRs: #19 email sign-in (`email-auth`; the web app, PR #21, is merged into it). `day-plan` (PR #22) sits on `web-app`.
+- Merged into `main`: PR #20, the `feature` skill now branches from `origin/main` (`git fetch origin`, then `git checkout --no-track -b <feature> origin/main`; review diff `origin/main...<feature>`). `main` was merged into `email-auth` to clear its `handoff.md` conflict.
 - Claude plans every evening from the main checkout (`make worker-run` in a Terminal tab; about 1.1 cents per evening).
 
 ## Decisions still in force
@@ -37,7 +38,7 @@ _Last updated: 2026-12-15 (web-app built, reviewed, PR open). The full older fil
 
 ## Needs the user
 
-1. Review and merge the email-auth PR (#19), then PR #20 (both edit `handoff.md`, so the second needs a one-file merge), then the web-app PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
+1. Review and merge the email-auth PR (#19); it now holds the web app too. Then point PR #22 at `main`. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
 2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet.
 3. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
 4. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
