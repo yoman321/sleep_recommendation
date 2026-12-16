@@ -12,7 +12,7 @@ import (
 type SyncRun struct {
 	UserID      string
 	Provider    string
-	Kind        string // import, daily, hourly
+	Kind        string // import, daily, hourly (Oura); window (Google Calendar)
 	FromDay     string
 	ToDay       string
 	Outcome     string // ok, partial, failed, discarded
@@ -28,7 +28,7 @@ func (r *SyncRun) normalize() error {
 	if err := oneOf("provider", r.Provider, "oura", "whoop", "gcal", "msgraph"); err != nil {
 		return err
 	}
-	if err := oneOf("kind", r.Kind, "import", "daily", "hourly"); err != nil {
+	if err := oneOf("kind", r.Kind, "import", "daily", "hourly", "window"); err != nil {
 		return err
 	}
 	if err := oneOf("outcome", r.Outcome, "ok", "partial", "failed", "discarded"); err != nil {

@@ -7,7 +7,10 @@ Work not yet started. Roughly in build-plan order.
 - Web app: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
 - Whoop in: same shape as Oura.
-- Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
+- Microsoft work calendar in: busy times only, into `busy_blocks`, like Google's (`plans/day-plan.md`, out of scope).
+- Google calendars other than `primary`; a calendar step in onboarding; the web page's Google Calendar card (phase 3 of `plans/day-plan.md`).
+- Prune Google busy blocks that end before the sync window; they are kept for now (`plans/day-plan.md` Q4b).
+- One shared OAuth token helper for Oura and Google: `gcal.Client.token` copies `oura.Client.token` (`plans/day-plan.md` A7).
 - The offline eval suite for LLM plans (50 to 100 cases, pass rate). Possible now that a model is wired; its own plan. Out of `plans/llm-planner.md`.
 - Per-person consent to send a person's data to a model. v1 has one switch, `PLANNER`, for the whole worker (`plans/llm-planner.md`, A1).
 - Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).
@@ -40,7 +43,7 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
-- `raw_payloads` keeps an exact copy of every provider response, but `busy_blocks` must never hold titles, attendees or locations. A full calendar events response would put those in `raw_payloads`. Decide before calendar work: use free/busy-only APIs, or strip fields before storing raw.
+- The worker tests W17 (`test_runner.py`) and P10 (`test_plan_runner.py`) failed once in `make test-full` on 2026-12-16 03:06 UTC (more "plan attempt" lines than expected), then passed in 4 runs in a row. `runner.run_due` plans for every user in the database, so any other user present in `sleep_planner_test` at that moment adds lines. Cause not proven. Found while building `plans/day-plan.md` phase 1.
 - A generic `POST`/`PUT /v1/users/{userID}/connections` with no `status` sets a real connected row to `pending` (the default), tokens kept. Sync then answers `oura_not_connected`. Decide whether the generic route should keep `status` on a row that has tokens (`plans/fe-ready.md`, Decision 4).
 - Error logs still carry two free-form values: the panic value (`withMiddleware`, `gateway/internal/api/middleware.go`) and `err` (`internalError`, `respond.go`). A database error can quote a value, and a panic value could hold an id. Decide whether to log only an error kind. Out of `plans/log-ids-localhost.md` (A1, A2).
 - An Oura refresh holds a database transaction (one pool connection) open across the HTTP call to the token URL, up to its 15 s timeout. The plan asks for this (row lock), and it is fine for one person. With many users syncing at once it could use up the pool. Still open: the scheduler (2026-12-13) runs one person at a time, so it holds at most one such connection. Revisit when runs go parallel.

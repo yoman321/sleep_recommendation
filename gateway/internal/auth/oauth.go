@@ -21,6 +21,9 @@ type Client struct {
 	Scopes       []string
 	HTTP         *http.Client // nil uses defaultHTTP
 	UserAgent    string       // sent on token requests when set; some providers refuse an empty one
+	// ExtraParams are added to the authorize URL, only for keys not already
+	// set (Google: access_type=offline, prompt=consent).
+	ExtraParams url.Values
 }
 
 // defaultHTTP bounds a token call, so a stuck provider can't hold a request open.
@@ -61,7 +64,7 @@ func (c *Client) AuthCodeURL(state, challenge string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	u.RawQuery = url.Values{
+	q := url.Values{
 		"response_type":         {"code"},
 		"client_id":             {c.ClientID},
 		"redirect_uri":          {c.RedirectURL},
@@ -69,6 +72,13 @@ func (c *Client) AuthCodeURL(state, challenge string) (string, error) {
 		"state":                 {state},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
-	}.Encode()
+	}
+	// Extras only add keys: one could never swap the state or the scope.
+	for k, v := range c.ExtraParams {
+		if _, taken := q[k]; !taken && len(v) > 0 {
+			q[k] = []string{v[0]}
+		}
+	}
+	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
