@@ -15,6 +15,30 @@ export interface Tip {
   evidence: { day: string; column: string; value: number }[];
 }
 
+// A reason for a day item (worker/sleepworker/day_plan.py): a fact, a
+// finding, or a busy block's start and end. A block never has a title.
+export interface Why {
+  source: string;
+  fact?: string;
+  value?: number;
+  finding_id?: string;
+  text?: string | null;
+  start_utc?: string;
+  end_utc?: string;
+}
+
+export interface DayItem {
+  key: string;
+  at_local: string;
+  at_utc: string;
+  why: Why[];
+}
+
+export interface Day {
+  date: string;
+  items: DayItem[];
+}
+
 export interface Plan {
   night: string;
   timezone: string;
@@ -33,6 +57,7 @@ export interface Plan {
   warnings: string[];
   explanation: string;
   tips: Tip[];
+  day?: Day | null; // plans/day-plan.md: rows from before phase 2 have none
 }
 
 export interface Recommendation {

@@ -127,5 +127,45 @@
     "tip_checks": null,
     "tips_dropped_reason": null,
     "reason_checks": null
+  },
+  "day": {
+    "date": "2026-12-14",
+    "items": [
+      {
+        "key": "wake_daylight",
+        "at_local": "2026-12-14T08:40",
+        "at_utc": "2026-12-14T13:40:00Z",
+        "why": [
+          {
+            "source": "your_nights",
+            "fact": "wake_today_minutes_after_6pm",
+            "value": 880.0
+          },
+          {
+            "source": "research",
+            "finding_id": "F116",
+            "text": "A night owl who must be up early can shift earlier by getting up and going to bed earlier, getting morning light, and keeping meals at fixed times."
+          }
+        ]
+      },
+      {
+        "key": "coffee_by",
+        "at_local": "2026-12-14T09:55",
+        "at_utc": "2026-12-14T14:55:00Z",
+        "why": [
+          {
+            "source": "your_nights",
+            "fact": "last_night_total_sleep_minutes",
+            "value": 450.0
+          }
+        ]
+      },
+      {
+        "key": "lunch_by",
+        "at_local": "2026-12-14T13:30",
+        "at_utc": "2026-12-14T18:30:00Z",
+        "why": []
+      }
+    ]
   }
 }

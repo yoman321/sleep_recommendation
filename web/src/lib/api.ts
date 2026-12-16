@@ -162,6 +162,7 @@ export interface Api {
   updateUser(me: User, patch: UserPatch): Promise<User>;
   connections(): Promise<Connection[]>;
   ouraAuthorize(): Promise<string>;
+  gcalAuthorize(): Promise<string>;
   tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
   stepsWeek(me: User, now: Date): Promise<Document[]>;
   workouts(me: User, now: Date): Promise<Workout[]>;
@@ -269,6 +270,7 @@ export function createApi(o: ApiOptions): Api {
     connections: () => items<Connection>(`${base}/v1/users/${encodeURIComponent(uid())}/connections`),
     ouraAuthorize: async () =>
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/oura/authorize`)).authorize_url,
+    gcalAuthorize: async () => "", // stub for the day-plan-3 gates
     tonight: async (me, now) => {
       const night = addDays(zonedToday(me.timezone, now), 1);
       const u = urls(me, now);

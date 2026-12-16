@@ -51,3 +51,7 @@ export function ouraReturn(search: string): string | null {
   const w = new URLSearchParams(search).get("oura");
   return w !== null && OURA_WORDS.includes(w) ? w : null;
 }
+
+export function gcalReturn(_search: string): string | null {
+  return null; // stub for the day-plan-3 gates
+}
