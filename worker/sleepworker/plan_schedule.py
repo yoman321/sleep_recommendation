@@ -1,7 +1,10 @@
-"""When a person's plan for tonight is due (plans/sleep-plan.md, "When a plan is made"). Pure.
+"""When a person's plan for tonight is due (plans/sleep-plan.md, "When a plan is made";
+plans/day-plan.md, Design 2 "When"). Pure.
 
 Only night N = (today, local) + 1 is ever considered, from PLAN_AT_LOCAL on.
 So an evening the worker missed gets no plan, and nothing is made late.
+After the first plan, a change in its inputs (their hash) makes a re-plan:
+30 minutes apart at least, at most 6 plans a night, never after bedtime.
 """
 
 import datetime as dt
@@ -9,26 +12,41 @@ import datetime as dt
 from . import zones
 
 RETRY_AFTER = dt.timedelta(hours=1)
+REPLAN_AFTER = dt.timedelta(minutes=30)
+MAX_PLANS = 6  # ok plus skipped runs for one night
 
 
 def parse_plan_at(value: str | None) -> dt.time:
-    """PLAN_AT_LOCAL, HH:MM; default 15:00."""
+    """PLAN_AT_LOCAL, HH:MM; default 05:00, so the morning has a plan (plans/day-plan.md, Q7)."""
     if not value:
-        return dt.time(15, 0)
+        return dt.time(5, 0)
     h, m = value.strip().split(":")
     return dt.time(int(h), int(m))
 
 
-def due_night(tz: str, now: dt.datetime, plan_at: dt.time, runs) -> dt.date | None:
-    """runs: this person's plan_runs for the candidate night, as (outcome, started_at)."""
+def due_night(tz: str, now: dt.datetime, plan_at: dt.time, runs, current_hash: str | None = None,
+              bedtime: dt.datetime | None = None) -> dt.date | None:
+    """runs: this person's plan_runs for the candidate night, as (outcome, started_at, inputs_hash).
+    current_hash: the hash of the inputs now. bedtime: the newest plan's bedtime_target_utc, if any."""
     local_now = now.astimezone(zones.zone(tz))
     if local_now.time() < plan_at:
         return None
     night = local_now.date() + dt.timedelta(days=1)
-    if any(outcome in ("ok", "skipped") for outcome, _ in runs):
-        return None
-    failed = [started for outcome, started in runs if outcome == "failed"]
+    failed = [started for outcome, started, _ in runs if outcome == "failed"]
     if failed and now - max(failed) < RETRY_AFTER:
+        return None
+    done = sorted((r for r in runs if r[0] in ("ok", "skipped")), key=lambda r: r[1])
+    if not done:
+        return night
+    # A re-plan. A null hash is from before 0009: counted as unchanged, so a deploy never re-plans (A6).
+    newest_hash = done[-1][2]
+    if newest_hash is None or newest_hash == current_hash:
+        return None
+    if now - max(started for _, started, _ in runs) < REPLAN_AFTER:
+        return None
+    if len(done) >= MAX_PLANS:
+        return None
+    if bedtime is not None and now >= bedtime:
         return None
     return night
 
