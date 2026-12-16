@@ -6,7 +6,7 @@ _Last updated: 2026-12-16 (day-plan phase 1 built, verified, reviewed, PR open).
 
 - Asked by the user, 2026-12-15: advice at every time of day the app is opened, from calendar and health data; "Yes, start the plan"; then "Take all picks" for Q1–Q11 (Google only, free/busy only, open callback route, delete cancelled busy rows in the window and keep old ones, the day items and numbers, wake check, 05:00 first plan and re-plans, Claude on every re-plan with a cap of 6, two calendar numbers to Claude, no meeting names, day items from code only).
 - Plan graded (9 findings, all decided), A1 checked against Google's docs (changed: `groups` accepted only empty, any RFC 3339 offset, redirect on `localhost` not `127.0.0.1`), the change re-graded (6 findings, all applied), then frozen.
-- Branch `day-plan` is made from `web-app` (PR #21 not merged), because phase 3 needs `web/`. Phase 1's PR targets `web-app`.
+- Branch `day-plan` was made from `web-app`, because phase 3 needs `web/`. `web-app` is now merged into `email-auth`, so PR #22's base is `email-auth`.
 - **Phase 1 built:** gates `d6ef48a` (C1–C8, plus `TestAuthCodeURLExtraParams` and `TestMigration0008RoundTrip`), then `b433d3c`: `auth.Client.ExtraParams`; migration `0008_gcal_sync` (`sync_runs.kind` adds `window`; its down deletes `window` rows); `internal/providers/gcal` (client, `checkBody`, token refresh and 401 path, scheduler every 15 min); `internal/api/gcal.go` (authorize, public callback, sync); `GCAL_*` and `GCAL_SCHEDULER` in `cmd/gateway`. Then the docs.
 - **Gates seen failing before the code:** ExtraParams `query has 7 keys, want 9`; 0008 `schema_migrations … want 0001 to 0008`; every route gate `404 "not_found"`; C3 `stub for the day-plan gates`; C7 `0 runs, want 1`. C8's time check first flagged each log line's own `time` stamp; it now skips that key with `schedLogValues`, as the Oura gates do (not relaxed: data values are still checked).
 - Verified 2026-12-16: `make test-full` passes (9 Go packages, 161 worker tests, web tests); `vet`, `lint`, `build` exit 0; the gcal gates ran with `-v`, none skipped; `scripts/smoke.sh` passed against a test-database gateway on 18081 (stopped after). The first `make test-full` had 2 worker failures (W17, P10) that did not come back in 4 runs (`BACKLOG.md`, Found while working).
@@ -22,7 +22,8 @@ _Last updated: 2026-12-16 (day-plan phase 1 built, verified, reviewed, PR open).
 ## Where things stand
 
 - `main` has PRs #10 to #17: Go gateway (schema, CRUD, API tokens, CORS, Oura OAuth and sync, scheduler, night reads), research tables, the Python worker (nights, then one plan per person per evening; Claude when `PLANNER=claude`). Skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `project-status`).
-- Open PRs: #19 email sign-in (`email-auth`), #20 feature skill branches from `origin/main`, #21 web app (`web-app`, on `email-auth`). `day-plan` sits on `web-app`, not pushed.
+- Open PRs: #19 email sign-in (`email-auth`; the web app, PR #21, is merged into it, and so is `main`), #22 day-plan phase 1 (`day-plan`, base `email-auth`; `email-auth` merged into it).
+- Merged into `main`: PR #20, the `feature` skill now branches from `origin/main` (`git fetch origin`, then `git checkout --no-track -b <feature> origin/main`; review diff `origin/main...<feature>`).
 - Claude plans every evening from the main checkout (`make worker-run` in a Terminal tab; about 1.1 cents per evening).
 
 ## Decisions still in force
@@ -36,7 +37,7 @@ _Last updated: 2026-12-16 (day-plan phase 1 built, verified, reviewed, PR open).
 
 ## Needs the user
 
-1. Review and merge the email-auth PR (#19), then PR #20 (both edit `handoff.md`, so the second needs a one-file merge), then the web-app PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
+1. Review and merge the email-auth PR (#19); it holds the web app too. Then PR #22 (its base moves to `main` once `email-auth` is merged and deleted, or by hand). Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
 2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet.
 3. For Google Calendar (after phase 1 merges): make a Google Cloud OAuth client (README, "Google Calendar"), put `GCAL_CLIENT_ID` and `GCAL_CLIENT_SECRET` in `.env`, restart the gateway.
 4. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
