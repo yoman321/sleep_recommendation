@@ -49,6 +49,7 @@ make web-dev                                     # the web app on http://localho
 - Postgres 16. Docker compose maps it to host port 55432; Homebrew Postgres uses 5432. `.env.example` points at 55432.
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
+- Google Calendar: `internal/providers/gcal`, free/busy only (`POST .../freeBusy`, scope `calendar.freebusy`) into `busy_blocks`; a reply with any key beyond start and end is refused whole (`plans/day-plan.md`). OAuth through `auth.Client` with `ExtraParams` (`access_type=offline`, `prompt=consent`). Settings `GCAL_CLIENT_ID`, `GCAL_CLIENT_SECRET`, `GCAL_REDIRECT_URL`, `GCAL_AUTH_URL`, `GCAL_TOKEN_URL`, `GCAL_API_URL` (full URLs: Google uses three hosts), `GCAL_SCHEDULER`.
 - Sign-in mail: `internal/mail`, standard library `net/smtp` with STARTTLS required and the certificate checked (never `smtp.SendMail`: no timeout, and it goes on in clear). Settings `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, read only by `run()`, never by the CLI. Passwords use standard library `crypto/pbkdf2`.
 - `time/tzdata` is embedded in the binary, so zone checks work in a bare container.
 - Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's plan in `recommendations` (`plans/sleep-plan.md`). With `PLANNER=claude`, Claude proposes the plan and up to 3 tips, and code checks them (`plans/llm-planner.md`); otherwise it is a rule plan and no LLM is called.
@@ -102,7 +103,7 @@ func (in *ConnectionInput) Normalize() error {
 - A missing value stays null. Never fill it with zero or a guess.
 - `POST /v1/me/logout` revokes exactly the calling token, no other (`plans/web-app.md`).
 - The web page keeps its token only in `sessionStorage`: never in a URL, a log, a cookie or `localStorage`. Text from a plan or a model shows only as plain text, never as HTML.
-- Every API route but `GET /healthz`, the Oura callback and the five `POST /v1/auth/` routes needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
+- Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3) and the five `POST /v1/auth/` routes needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
 
 ## Models
 

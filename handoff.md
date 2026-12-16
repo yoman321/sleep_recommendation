@@ -1,15 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-15 (day-plan graded, waiting on the user's answers). Older detail: `git show a57e301:handoff.md` (web-app) and `git show f754c99:handoff.md` (up to PR #17)._
+_Last updated: 2026-12-16 (day-plan phase 1 built and verified; review next). Older detail: `git show a57e301:handoff.md` (web-app) and `git show f754c99:handoff.md` (up to PR #17)._
 
-## Current work: advice all day (branch `day-plan`, on `web-app`; plan `plans/day-plan.md`, graded, NOT frozen)
+## Current work: advice all day, phase 1 calendar in (branch `day-plan`, on `web-app`; plan `plans/day-plan.md`, frozen)
 
-- Asked by the user, 2026-12-15: advice at every time of day the app is opened, from calendar and health data ("coffee by 9", "lunch", "no more coffee"); then "Yes, start the plan" for all-day advice with the calendar first. A design mockup of five moments is in the user's Design artifact "Sleep planner, deeper dashboard" (not code).
-- Branch `day-plan` is made from `web-app` (PR #21 is not merged), because phase 3 needs `web/`. An assumption, stated to the user.
-- Three phases, one PR each, stacked: 1 calendar in (Google free/busy into `busy_blocks`, gates C1–C8); 2 day plan in the worker (`rules-2.toml`, calendar wake, `wake_daylight`/`coffee_by`/`lunch_by`, first plan 05:00, re-plans on change, gates D1–D7); 3 the page (`web/src/lib/now.ts`, gates N1–N4).
-- Graded: 9 findings (1 high, 5 medium, 3 low). All decided under `## Decisions`: 7 Applied, 2 Applied pending a user answer (Q4, Q6).
-- **Blocked on the user:** Q1–Q11 under `## Questions for the user`. Once answered: apply them, set the status to frozen, then phase 1 gates.
-- Before any phase 1 code: check A1 (Google `freeBusy` shape, scope, token URL, PKCE with a secret, 127.0.0.1 redirect) against Google's docs or a real call.
+- Asked by the user, 2026-12-15: advice at every time of day the app is opened, from calendar and health data; "Yes, start the plan"; then "Take all picks" for Q1–Q11 (Google only, free/busy only, open callback route, delete cancelled busy rows in the window and keep old ones, the day items and numbers, wake check, 05:00 first plan and re-plans, Claude on every re-plan with a cap of 6, two calendar numbers to Claude, no meeting names, day items from code only).
+- Plan graded (9 findings, all decided), A1 checked against Google's docs (changed: `groups` accepted only empty, any RFC 3339 offset, redirect on `localhost` not `127.0.0.1`), the change re-graded (6 findings, all applied), then frozen.
+- Branch `day-plan` is made from `web-app` (PR #21 not merged), because phase 3 needs `web/`. Phase 1's PR targets `web-app`.
+- **Phase 1 built:** gates `d6ef48a` (C1–C8, plus `TestAuthCodeURLExtraParams` and `TestMigration0008RoundTrip`), then `b433d3c`: `auth.Client.ExtraParams`; migration `0008_gcal_sync` (`sync_runs.kind` adds `window`; its down deletes `window` rows); `internal/providers/gcal` (client, `checkBody`, token refresh and 401 path, scheduler every 15 min); `internal/api/gcal.go` (authorize, public callback, sync); `GCAL_*` and `GCAL_SCHEDULER` in `cmd/gateway`. Then the docs.
+- **Gates seen failing before the code:** ExtraParams `query has 7 keys, want 9`; 0008 `schema_migrations … want 0001 to 0008`; every route gate `404 "not_found"`; C3 `stub for the day-plan gates`; C7 `0 runs, want 1`. C8's time check first flagged each log line's own `time` stamp; it now skips that key with `schedLogValues`, as the Oura gates do (not relaxed: data values are still checked).
+- Verified 2026-12-16: `make test-full` passes (9 Go packages, 161 worker tests, web tests); `vet`, `lint`, `build` exit 0; the gcal gates ran with `-v`, none skipped; `scripts/smoke.sh` passed against a test-database gateway on 18081 (stopped after). The first `make test-full` had 2 worker failures (W17, P10) that did not come back in 4 runs (`BACKLOG.md`, Found while working).
+- Assumptions made while building: `GCAL_SCHEDULER=off` mirrors `OURA_SCHEDULER`; the sync route answers `{"busy_blocks": n}`, 409 `gcal_not_connected` with no connection, 502 `gcal_failed` for a refused reply.
+- Next: fresh `build-reviewer`, fixes, push, PR. Then phase 2 (`day-plan-2`, worker) and phase 3 (`day-plan-3`, web). Phase 4 needs the user: a Google Cloud OAuth client in `.env`, then connect.
 
 ## Before that: the web app (branch `web-app`, PR #21, plan `plans/web-app.md`, frozen)
 
@@ -35,11 +37,12 @@ _Last updated: 2026-12-15 (day-plan graded, waiting on the user's answers). Olde
 
 1. Review and merge the email-auth PR (#19), then PR #20 (both edit `handoff.md`, so the second needs a one-file merge), then the web-app PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
 2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet.
-3. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
-4. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
-5. Read the evening plans; look at `label_runs` and `nights` after a while.
-6. Not run yet: the first scheduled `daily` sync check; `make up`; a real Oura connect through the web app.
-7. The subagent rule for `AGENTS.md` (proposed in chat earlier) is not in the file yet.
+3. For Google Calendar (after phase 1 merges): make a Google Cloud OAuth client (README, "Google Calendar"), put `GCAL_CLIENT_ID` and `GCAL_CLIENT_SECRET` in `.env`, restart the gateway.
+4. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
+5. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
+6. Read the evening plans; look at `label_runs` and `nights` after a while.
+7. Not run yet: the first scheduled `daily` sync check; `make up`; a real Oura connect through the web app.
+8. The subagent rule for `AGENTS.md` (proposed in chat earlier) is not in the file yet.
 
 ## Open work
 

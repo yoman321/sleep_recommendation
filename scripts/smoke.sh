@@ -86,4 +86,13 @@ printf '%-6s %-60s %s (logged out)\n' GET /v1/me "$code" >&2
 TOKEN=$MAIN
 [ "$code" = 401 ] || { echo "expected 401 after logout, got $code" >&2; exit 1; }
 call GET /v1/me >/dev/null
+# Google Calendar (plans/day-plan.md): the user routes need the token; the
+# callback does not. Without GCAL_* set they answer 503, with it 200 and 400.
+expect 401 GET "$U/connections/gcal/authorize"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$BASE$U/connections/gcal/authorize")
+printf '%-6s %-60s %s\n' GET "$U/connections/gcal/authorize" "$code" >&2
+case $code in 200|503) ;; *) echo "expected 200 or 503, got $code" >&2; exit 1 ;; esac
+code=$(curl -sS -o /dev/null -w '%{http_code}' "$BASE/v1/oauth/gcal/callback?state=smoke-no-such-state")
+printf '%-6s %-60s %s (no token)\n' GET /v1/oauth/gcal/callback "$code" >&2
+case $code in 303|400|503) ;; *) echo "expected 400, 303 or 503, got $code" >&2; exit 1 ;; esac
 echo "smoke test passed" >&2

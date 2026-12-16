@@ -76,6 +76,8 @@ make smoke
 
 **Oura.** Register an app at `https://developer.ouraring.com/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
 
+**Google Calendar** (busy times only). In Google Cloud: make a project, turn on the Google Calendar API, set up the OAuth consent screen (user type External, add yourself as a test user, add the scope `https://www.googleapis.com/auth/calendar.freebusy`), then make an OAuth client of type "Web application" with redirect URI `http://localhost:8080/v1/oauth/gcal/callback` (Google allows plain http only for `localhost`, so use that, not `127.0.0.1`). Put `GCAL_CLIENT_ID` and `GCAL_CLIENT_SECRET` in `.env`. The other `GCAL_*` settings have working defaults (see `.env.example`). Missing id, secret or `TOKEN_ENC_KEY`: the gcal routes answer 503 `not_configured`. While the consent screen is in "Testing", Google ends the connection every 7 days; connect again when the app asks.
+
 **The web app** needs Node 25 or newer (it runs the `.ts` tests and lint as they are). `make web-setup` installs `web/package-lock.json` (`make setup` calls it). Then, with the gateway running:
 
 1. In `.env`, set `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173`, and restart the gateway.
@@ -128,7 +130,7 @@ The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this m
 
 All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any offset) and UTC on the way out.
 
-Every route except `GET /healthz`, the Oura callback and the five `POST /v1/auth/` routes needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
+Every route except `GET /healthz`, the Oura and Google Calendar callbacks and the five `POST /v1/auth/` routes needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
 
 | Route | What it does |
 | --- | --- |
@@ -149,6 +151,9 @@ Every route except `GET /healthz`, the Oura callback and the five `POST /v1/auth
 | `GET /v1/users/{userID}/connections/oura/authorize` | Saves a one-time state (10 minutes) and returns `{"authorize_url": "..."}` (200), the link to Oura's allow screen. Needs the token like every user route, so a page fetches it, then sends the person to the link. Another user's id: 404. |
 | `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it, with `missing_scopes` (the scopes the person refused, `[]` when none). Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. With `WEB_APP_URL` set, every answer is instead a 303 to `<WEB_APP_URL>/?oura=<connected or the error code>`, no body. |
 | `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
+| `GET /v1/users/{userID}/connections/gcal/authorize` | As Oura's: saves a one-time state and returns `{"authorize_url": "..."}`, the link to Google's allow screen (free/busy scope only, with `access_type=offline` and `prompt=consent` so Google sends a refresh token). |
+| `GET /v1/oauth/gcal/callback?code=&state=` | Public (no token). Where Google sends the person back. Stores the `gcal` connection as `active`, tokens sealed. `missing_scopes` holds the free/busy scope if Google's reply lists scopes without it. Errors and the `WEB_APP_URL` 303 as Oura's, with `?gcal=<word>`. |
+| `POST /v1/users/{userID}/connections/gcal/sync` | Reads the busy times now, from local midnight yesterday to local midnight the day after tomorrow: 200 `{"busy_blocks": n}`. Each interval is a `busy-blocks` row, `source` `gcal`, `source_id` `<start>/<end>` in UTC; Google rows in that window that Google no longer lists are deleted; older rows are kept. Only start and end are read: a reply with any other field is refused whole, 502 `gcal_failed`, and nothing is stored. Not connected: 409 `gcal_not_connected`. Access lost: 409 `gcal_reconnect_needed`. |
 | `GET /v1/users/{userID}/nights/{day}/detail` | One night (`day` = wake date, `YYYY-MM-DD`) with the rows it was built from: `{"night", "main_sleep", "naps", "fragments", "scores": {"oura_sleep_score", "oura_readiness_score", "oura_activity_score_day_before"}}`. Rows come only by the ids the night stores; a missing row is left out or `null`. No night: 404. |
 | `GET /v1/users/{userID}/time-series?metric=&from=&to=&source=&context=` | Samples, oldest first. `metric`: `heart_rate` or `ring_battery`. `from`, `to`: required, date or RFC 3339, half-open, at most 7 days apart. `source`: `oura` or `whoop`. `context` (heart rate only): e.g. `rest`. |
 | `GET /v1/users/{userID}/provider-documents?type=&from=&to=&limit=` | Raw Oura documents, newest version of each, newest `day` first. `type`: one of the 17 document types (all sync types but `heartrate` and `ring_battery_level`). `from`/`to` filter on `day` and leave out documents with no day. |
@@ -172,6 +177,10 @@ curl -s -X POST localhost:8080/v1/users/$USER_ID/workouts -H "Authorization: Bea
   "start_at": "2026-12-12T18:30:00-05:00", "end_at": "2026-12-12T19:15:00-05:00",
   "tz": "America/Toronto", "strain": 10.8 }'
 ```
+
+### Google Calendar sync runs by itself
+
+While the gateway runs, a loop inside it reads every connected Google Calendar's busy times every **15 minutes** (the same window and rules as the sync route). Each run is one `sync_runs` row, `provider` `gcal`, `kind` `window`, `outcome` `ok` or `failed`, and one log line with `outcome` and `duration_ms`. It starts only when Google Calendar is set up; **`GCAL_SCHEDULER=off`** turns it off.
 
 ### Read the Oura data with SQL
 
