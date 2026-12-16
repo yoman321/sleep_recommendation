@@ -156,7 +156,7 @@ def test_p7_llm_plan_kept():
     assert s["engine"]["kind"] == "llm"
     assert s["engine"]["fallback_reason"] is None
     assert out["explanation_source"] == "llm"
-    assert out["engine_version"] == "llm-fake-prompt-4"
+    assert out["engine_version"] == "llm-fake-prompt-5"
     assert s["bedtime_target_utc"] == "2026-12-15T05:30:00Z"
     assert all(x["result"] == "passed" for x in s["engine"]["checks"])
 
@@ -172,7 +172,7 @@ def test_p7_bad_answer_falls_back():
     assert {x["name"]: x["result"] for x in s["engine"]["llm_checks"]}["wording"] == "failed"
     assert all(x["result"] == "passed" for x in s["engine"]["checks"])
     assert out["explanation_source"] == "template"
-    assert out["engine_version"] == "rules-1"
+    assert out["engine_version"] == "rules-2"
 
 
 def test_p7_model_error_and_no_model():
@@ -182,7 +182,7 @@ def test_p7_model_error_and_no_model():
     out = flow(planner.NoModel())
     e = out["plan"]["engine"]
     assert (e["kind"], e["fallback_reason"], e["llm_checks"], e["rules_version"]) == \
-        ("rules", "no_model_configured", None, "rules-1")
+        ("rules", "no_model_configured", None, "rules-2")
     assert out["plan"]["wake_time_utc"] == "2026-12-15T13:40:00Z"
     assert out["confidence"] == "low"
 

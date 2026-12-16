@@ -45,7 +45,8 @@ REASON_TEXT_RULE = ("- In a `rule` or `your_nights` reason's `text`, numbers cou
                     "words (\"three\"). A `rule` reason's only number is its rule's value, in its own unit or turned "
                     "into hours or minutes (\"an hour\" for 60 minutes). A `your_nights` reason's numbers are values "
                     "under \"Tonight's facts\", `sleep_need_hours`, or the 28 days the facts look back. A clock time "
-                    "is one of the plan's five times, and in a `your_nights` reason may also be the usual wake time.")
+                    "is one of the plan's five times, and in a `your_nights` reason may also be the usual wake time, "
+                    "the target wake time or the first commitment's start.")
 RESEARCH_RULE = ("- A `research` reason's `finding_id` is an id exactly as written under \"Research findings\", "
                  "such as `F005`.")
 EXPLANATION_RULE = ("- In `explanation`, write each clock time as one of the plan's five times, `HH:MM` on a 24-hour "
@@ -107,6 +108,7 @@ def answer_rules(facts: dict, rules) -> str:
         REASON_TEXT_RULE,
         RESEARCH_RULE,
         EXPLANATION_RULE,
+        *_wake_rule(facts, rules),
         "- Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a "
         f"research finding uses them: {_ticked(rules.value('banned_words'))}.",
         "- A tip cites only a finding that has a \"Suggested action\" line and whose factor is not "
@@ -114,6 +116,15 @@ def answer_rules(facts: dict, rules) -> str:
         "evidence. Evidence cells are never empty, and a `True` or `False` cell is cited as JSON `true` or `false`.",
     ]
     return RULES_HEADER + "\n\n" + RULES_OPENING + "\n\n" + "\n".join(lines)
+
+
+def _wake_rule(facts: dict, rules) -> list[str]:
+    """What checks._times_within_rules accepts for the wake (plans/day-plan.md, Q6; build review 1)."""
+    if facts.get("target_wake_minutes_after_6pm") is None:
+        return []
+    return [f"- `wake_time_local` is at most {rules.value('llm_max_wake_shift_minutes')} minutes from the target "
+            "wake, `target_wake_minutes_after_6pm` minutes after 18:00 on `evening_of`. When the target wake is "
+            "earlier than `usual_wake_minutes_after_6pm`, `wake_time_local` is no later than the target wake."]
 
 
 def _ticked(names) -> str:

@@ -16,6 +16,8 @@ NIGHT = dt.date(2026, 12, 15)
 EVENING = dt.date(2026, 12, 14)
 FIXTURE = Path(__file__).parent / "fixtures" / "research"
 RULES_1 = Path(__file__).resolve().parents[1] / "rules" / "rules-1.toml"
+# The worker's default from plans/day-plan.md phase 2: every rules-1 knob plus the day knobs.
+RULES_2 = Path(__file__).resolve().parents[1] / "rules" / "rules-2.toml"
 
 
 def plan_time(hhmm="15:00", day=EVENING):
@@ -25,7 +27,7 @@ def plan_time(hhmm="15:00", day=EVENING):
 
 def load():
     df = research.load_research(FIXTURE)
-    return df, rules.load_rules(RULES_1, df)
+    return df, rules.load_rules(RULES_2, df)
 
 
 def night_row(day, wake=880.0, latency=10.0, total=450.0, usable=True):

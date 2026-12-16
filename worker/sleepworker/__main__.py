@@ -27,9 +27,11 @@ class Shutdown(BaseException):
 def load_plan_setup() -> runner.PlanSetup | None:
     try:
         df = research.load_research(config.research_dir())
+        r = rules.load_rules(config.rules_file(), df)
+        rules.require_day_knobs(r)  # an old RULES_FILE in .env would fail every plan
         return runner.PlanSetup(
             research=df,
-            rules=rules.load_rules(config.rules_file(), df),
+            rules=r,
             legend=prompt.load_legend(config.REPO_ROOT / "docs" / "label-spec.md"),
             plan_at=plan_schedule.parse_plan_at(config.plan_at_local()),
         )

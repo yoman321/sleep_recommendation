@@ -116,12 +116,12 @@ def test_p10_scheduler(db_url, admin, make_user):
         r = recs(admin, a)
         assert len(r) == 1
         night, version, source, confidence, plan, created, updated = r[0]
-        assert (night, version, source, confidence) == (dt.date(2026, 12, 15), "rules-1", "template", "low")
+        assert (night, version, source, confidence) == (dt.date(2026, 12, 15), "rules-2", "template", "low")
         assert (plan["engine"]["kind"], plan["engine"]["fallback_reason"]) == ("rules", "no_model_configured")
         assert plan["bedtime_target_utc"] == "2026-12-15T05:30:00Z"
         assert plan["explanation"] == admin.execute(
             "SELECT explanation FROM recommendations WHERE user_id = %s", (a,)).fetchone()[0]
-        assert runs(admin, a) == [(dt.date(2026, 12, 15), "ok", None, "rules-1")]
+        assert runs(admin, a) == [(dt.date(2026, 12, 15), "ok", None, "rules-2")]
 
         due(db_url, local("2026-12-14", "16:00"))
         assert recs(admin, a) == r, "P10 nothing new at 16:00; first row unchanged"
@@ -161,7 +161,7 @@ def test_p10_rule_plan_fails_checks(db_url, admin, make_user):
     seed_nights(admin, d, wake=1170.0)  # usual wake 13:30: bedtime 05:20, after 04:00
     with Logs() as logs:
         due(db_url, local("2026-12-14", "15:00"))
-        assert runs(admin, d) == [(dt.date(2026, 12, 15), "skipped", "rule_plan_failed_checks", "rules-1")]
+        assert runs(admin, d) == [(dt.date(2026, 12, 15), "skipped", "rule_plan_failed_checks", "rules-2")]
         assert recs(admin, d) == []
         due(db_url, local("2026-12-14", "16:00"))
         assert len(runs(admin, d)) == 1
@@ -228,5 +228,5 @@ def test_p12_two_workers(db_url, admin, make_user):
             t.join(30)
     assert not errors, errors
     assert len(recs(admin, u)) == 1, "P12 one recommendations row"
-    assert runs(admin, u) == [(dt.date(2026, 12, 15), "ok", None, "rules-1")]
+    assert runs(admin, u) == [(dt.date(2026, 12, 15), "ok", None, "rules-2")]
     check_logs(logs.lines(), [u], attempts=1)

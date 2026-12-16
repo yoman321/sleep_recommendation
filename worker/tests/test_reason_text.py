@@ -22,7 +22,8 @@ REASON_LINE = ("- In a `rule` or `your_nights` reason's `text`, numbers count wh
                "(\"three\"). A `rule` reason's only number is its rule's value, in its own unit or turned into hours "
                "or minutes (\"an hour\" for 60 minutes). A `your_nights` reason's numbers are values under "
                "\"Tonight's facts\", `sleep_need_hours`, or the 28 days the facts look back. A clock time is one of the "
-               "plan's five times, and in a `your_nights` reason may also be the usual wake time.")
+               "plan's five times, and in a `your_nights` reason may also be the usual wake time, the target wake time or "
+               "the first commitment's start.")
 
 
 def ctx(ratings=(), rows=None):
@@ -179,10 +180,10 @@ def test_r6_reason_checks_null_on_rule_plans():
 
 
 def test_r7_prompt4():
-    assert planner.PROMPT_VERSION == "prompt-4"
+    assert planner.PROMPT_VERSION == "prompt-5"
     text, _, r, _ = case()
     names = [k for k in r.knobs if r.is_user_choice(k) and k != "banned_words"]
-    assert len(names) == 4
+    assert len(names) == 12  # rules-2: 4 from rules-1 plus the 8 day knobs
     want = " " + ", ".join(f"`{k}` ({r.value(k)})" for k in names) + "."
     assert after_lead(text, RULE_LEAD) == want
     lines = text.split(prompt.RULES_HEADER, 1)[1].splitlines()

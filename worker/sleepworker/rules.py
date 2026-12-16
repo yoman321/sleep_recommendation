@@ -17,6 +17,20 @@ class RulesError(Exception):
     pass
 
 
+# The knobs the day plan reads (plans/day-plan.md, Design 2): rules-1 lacks them.
+DAY_KNOBS = (
+    "coffee_by_minutes_after_wake", "coffee_before_busy_minutes", "lunch_earliest_minutes_after_midnight",
+    "lunch_latest_minutes_after_midnight", "lunch_minutes", "calendar_morning_start_minutes_after_midnight",
+    "calendar_morning_end_minutes_after_midnight", "calendar_max_wake_earlier_minutes",
+)
+
+
+def require_day_knobs(r: "Rules") -> None:
+    missing = [k for k in DAY_KNOBS if k not in r.knobs]
+    if missing:
+        raise RulesError(f"rules {r.version} has no {', '.join(missing)}: use rules-2 or later")
+
+
 @dataclass(frozen=True)
 class Rules:
     version: str

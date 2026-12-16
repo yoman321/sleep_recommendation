@@ -186,9 +186,11 @@ def check_reason(reason, p, ctx: Context) -> str:
     if source == "rule":
         allowed = _rule_numbers(reason["rule"], ctx.rules)
     else:
-        usual = ctx.facts.get("usual_wake_minutes_after_6pm")
-        if usual is not None:
-            clocks.add(rule_plan.local_time(ctx.night, usual)[11:16])
+        # The usual wake, and the calendar's first commitment and the wake it sets (plans/day-plan.md).
+        for key in ("usual_wake_minutes_after_6pm", "first_commitment_minutes_after_6pm",
+                    "target_wake_minutes_after_6pm"):
+            if ctx.facts.get(key) is not None:
+                clocks.add(rule_plan.local_time(ctx.night, ctx.facts[key])[11:16])
         v = float(reason["value"])
         allowed = {v, float(f"{v:.0f}"), float(p["sleep_need_hours"]), float(facts.WINDOW_DAYS)}
         allowed |= {float(x) for x in ctx.facts.values()
@@ -236,8 +238,14 @@ def _times_within_rules(p, ctx) -> bool:
     usual = ctx.facts.get("usual_wake_minutes_after_6pm")
     if usual is None:
         return False
-    usual_wake = _wall(rule_plan.local_time(ctx.night - dt.timedelta(days=1), usual))
-    if abs(wake - usual_wake) > dt.timedelta(minutes=r.value("llm_max_wake_shift_minutes")):
+    # The band is round the calendar's target wake; when the calendar moved it earlier,
+    # the wake may not be after it, so no plan wakes you after get-ready time (plans/day-plan.md, Q6).
+    target = ctx.facts.get("target_wake_minutes_after_6pm")
+    target = usual if target is None else target
+    target_wake = _wall(rule_plan.local_time(ctx.night - dt.timedelta(days=1), target))
+    if abs(wake - target_wake) > dt.timedelta(minutes=r.value("llm_max_wake_shift_minutes")):
+        return False
+    if target < usual and wake > target_wake:
         return False
     if p["timezone"] != ctx.tz:
         return False
