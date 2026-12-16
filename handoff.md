@@ -15,6 +15,7 @@ _Last updated: 2026-12-16 (day-plan phase 3 built, reviewed, verified; PR #25 op
 - **Verified** 2026-12-16: `make test-full` on `sleep_planner_test_dayplan2` exit 0 (Go all ok, 179 worker, 39 web), `vet`, `lint`, `build` exit 0. Run again after the review fixes.
 - **Browser look** on test database `sleep_planner_test_dayplan3` only (own gateway on 127.0.0.1:18083, Vite on 5176, the page's clock faked in the tab). At 1280 and 390 px, the five moments said exactly the N2 texts; strip 7 items, one next; no sideways scroll; no label cut off; no title shown. Settings card, `?gcal=connected` banner and URL clean-up work.
 - **Build review** `plans/day-plan-3.impl-review.md`: no findings. Checks run again after it: all four exit 0.
+- **Real Google test** 2026-12-16, asked by the user: a test event 12-17 08:30–09:00 synced into `busy_blocks` (start, end, tz only); the worker re-planned at 15:11 (wake 08:48 → 07:30, bed 00:32 → 23:15, reason names the 08:30 commitment, 7 day checks passed); the real page at 1280 and 390 px showed the right card, strip and Settings "Connected." Cleaned up: event deleted, block gone after a sync, token `page-test` revoked (401). The user's setup step is not `done`, so the real page opens on setup.
 - **PR #25** https://github.com/yoman321/sleep_recommendation/pull/25, base `day-plan-2`. Next: the user merges #24, then #25.
 
 ## Decisions made while building (for the PR)
@@ -49,7 +50,8 @@ _Last updated: 2026-12-16 (day-plan phase 3 built, reviewed, verified; PR #25 op
 5. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days). Now the Settings page can do it.
 6. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
 7. On or after 2026-12-22: claim the Max plan's API credits (reminder `claim-max-api-credits`).
-8. Not run yet: the first scheduled `daily` sync check; `make up`; a real Oura connect through the web app; the phase 4 real run (day plan against the real calendar).
+8. Not run yet: the first scheduled `daily` sync check; `make up`; a real Oura connect through the web app.
+11. Your gateway now runs with `CORS_ORIGINS` and `WEB_APP_URL` on the command line (port 5177). To keep them, put them in `.env`. Your account's setup is not finished, so the page opens on setup first.
 9. The subagent rule for `AGENTS.md` (proposed in chat earlier) is not in the file yet.
 10. Old branches `email-auth`, `web-app`, `day-plan` are merged and still on GitHub; you may delete them.
 
