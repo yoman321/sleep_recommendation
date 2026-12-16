@@ -122,6 +122,7 @@ func (s *Server) routes() {
 	mount(s.handle, "nights", s.store.Nights)
 	mount(s.handle, "recommendations", s.store.Recommendations)
 	s.mountOura()
+	s.mountGCal()
 	s.mountReads()
 	s.mountEmailAuth()
 	s.mountSelf()

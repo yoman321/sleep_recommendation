@@ -64,7 +64,7 @@ func (c *Client) AuthCodeURL(state, challenge string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	u.RawQuery = url.Values{
+	q := url.Values{
 		"response_type":         {"code"},
 		"client_id":             {c.ClientID},
 		"redirect_uri":          {c.RedirectURL},
@@ -72,6 +72,13 @@ func (c *Client) AuthCodeURL(state, challenge string) (string, error) {
 		"state":                 {state},
 		"code_challenge":        {challenge},
 		"code_challenge_method": {"S256"},
-	}.Encode()
+	}
+	// Extras only add keys: one could never swap the state or the scope.
+	for k, v := range c.ExtraParams {
+		if _, taken := q[k]; !taken && len(v) > 0 {
+			q[k] = []string{v[0]}
+		}
+	}
+	u.RawQuery = q.Encode()
 	return u.String(), nil
 }

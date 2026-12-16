@@ -30,6 +30,7 @@ import (
 	"sleepplanner/gateway/internal/auth"
 	"sleepplanner/gateway/internal/cli"
 	"sleepplanner/gateway/internal/db"
+	"sleepplanner/gateway/internal/providers/gcal"
 	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
 )
@@ -48,6 +49,12 @@ type config struct {
 	// ouraScheduler is false when OURA_SCHEDULER=off. Even when true, the
 	// scheduler starts only if Oura is configured.
 	ouraScheduler bool
+	// gcal is empty of credentials when GCAL_CLIENT_ID or GCAL_CLIENT_SECRET
+	// is unset; the gcal routes then answer 503 not_configured.
+	gcal api.GCalConfig
+	// gcalScheduler is false when GCAL_SCHEDULER=off. Even when true, the
+	// scheduler starts only if Google Calendar is configured.
+	gcalScheduler bool
 	// corsOrigins are the local origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	corsOrigins []string
@@ -63,6 +70,7 @@ func loadConfig() (config, error) {
 		migrationsDir:  envOr("MIGRATIONS_DIR", "../db/migrations"),
 		migrateOnStart: strings.EqualFold(os.Getenv("MIGRATE_ON_START"), "true"),
 		ouraScheduler:  !strings.EqualFold(strings.TrimSpace(os.Getenv("OURA_SCHEDULER")), "off"),
+		gcalScheduler:  !strings.EqualFold(strings.TrimSpace(os.Getenv("GCAL_SCHEDULER")), "off"),
 	}
 	if c.databaseURL == "" {
 		return c, errors.New("DATABASE_URL is not set (copy .env.example to .env, or export it)")
@@ -85,6 +93,16 @@ func loadConfig() (config, error) {
 		AuthURL:      envOr("OURA_AUTH_URL", "https://cloud.ouraring.com"),
 		APIURL:       envOr("OURA_API_URL", "https://api.ouraring.com"),
 		UseSandbox:   strings.EqualFold(os.Getenv("OURA_USE_SANDBOX"), "true"),
+	}
+	// Google's authorize page, token endpoint and API are on three hosts, so
+	// each is a full URL (plans/day-plan.md, A1).
+	c.gcal = api.GCalConfig{
+		ClientID:     strings.TrimSpace(os.Getenv("GCAL_CLIENT_ID")),
+		ClientSecret: strings.TrimSpace(os.Getenv("GCAL_CLIENT_SECRET")),
+		RedirectURL:  envOr("GCAL_REDIRECT_URL", "http://localhost:8080/v1/oauth/gcal/callback"),
+		AuthURL:      envOr("GCAL_AUTH_URL", "https://accounts.google.com/o/oauth2/v2/auth"),
+		TokenURL:     envOr("GCAL_TOKEN_URL", "https://oauth2.googleapis.com/token"),
+		APIURL:       envOr("GCAL_API_URL", "https://www.googleapis.com/calendar/v3"),
 	}
 	return c, nil
 }
@@ -166,7 +184,7 @@ func localOrigin(o string) bool {
 
 // apiConfig is the server's config from the gateway's.
 func apiConfig(c config) api.Config {
-	return api.Config{Sealer: c.sealer, Oura: c.oura, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL}
+	return api.Config{Sealer: c.sealer, Oura: c.oura, GCal: c.gcal, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL}
 }
 
 func envOr(key, def string) string {
@@ -286,6 +304,24 @@ func run() error {
 		}()
 	}
 
+	gcalDone := make(chan struct{})
+	switch {
+	case !apiCfg.GCalConfigured():
+		close(gcalDone)
+		slog.Info("google calendar not configured; the gcal routes answer 503 and its scheduler is off (needs GCAL_CLIENT_ID, GCAL_CLIENT_SECRET, TOKEN_ENC_KEY)")
+	case !cfg.gcalScheduler:
+		close(gcalDone)
+		slog.Info("gcal scheduler off (GCAL_SCHEDULER=off)")
+	default:
+		sched := &gcal.Scheduler{Store: st, Client: api.NewGCalClient(st, apiCfg, nil)}
+		go func() {
+			defer close(gcalDone)
+			slog.Info("gcal scheduler started")
+			sched.Run(ctx)
+			slog.Info("gcal scheduler stopped")
+		}()
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("gateway listening", "addr", cfg.httpAddr)
@@ -308,5 +344,6 @@ func run() error {
 	// so the person is still due at the next start.
 	stop()
 	<-schedDone
+	<-gcalDone
 	return runErr
 }
