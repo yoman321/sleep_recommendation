@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-16 (day-plan phase 3 built and verified; build review next, then PR). Older detail: `git show 0e36947:handoff.md` (phase 2), `git show d5b1563:handoff.md` (phase 1), `git show a57e301:handoff.md` (web-app)._
+_Last updated: 2026-12-16 (day-plan phase 3 built, reviewed, verified; PR #25 open, base `day-plan-2`). Older detail: `git show 0e36947:handoff.md` (phase 2), `git show d5b1563:handoff.md` (phase 1), `git show a57e301:handoff.md` (web-app)._
 
 ## Current work: advice all day, phase 3, the web page (branch `day-plan-3`, stacked on `day-plan-2` at 0e36947; plan `plans/day-plan.md`, frozen)
 
@@ -14,7 +14,8 @@ _Last updated: 2026-12-16 (day-plan phase 3 built and verified; build review nex
   - `common.tsx`: Google Calendar's 503 `not_configured` gets its own words (the browser look showed the email text).
 - **Verified** 2026-12-16: `make test-full` on `sleep_planner_test_dayplan2` exit 0 (Go all ok, 179 worker, 39 web), `vet`, `lint`, `build` exit 0. Run again after the review fixes.
 - **Browser look** on test database `sleep_planner_test_dayplan3` only (own gateway on 127.0.0.1:18083, Vite on 5176, the page's clock faked in the tab). At 1280 and 390 px, the five moments said exactly the N2 texts; strip 7 items, one next; no sideways scroll; no label cut off; no title shown. Settings card, `?gcal=connected` banner and URL clean-up work.
-- Next: fresh `build-reviewer` into `plans/day-plan-3.impl-review.md`, decide findings, verify again, push `day-plan-3`, `gh pr create --base day-plan-2 --head day-plan-3` outside the sandbox.
+- **Build review** `plans/day-plan-3.impl-review.md`: no findings. Checks run again after it: all four exit 0.
+- **PR #25** https://github.com/yoman321/sleep_recommendation/pull/25, base `day-plan-2`. Next: the user merges #24, then #25.
 
 ## Decisions made while building (for the PR)
 
@@ -28,7 +29,7 @@ _Last updated: 2026-12-16 (day-plan phase 3 built and verified; build review nex
 
 - `main` has PRs #10 to #23. PR #24 (phase 2) is open, clean and mergeable; the user asked for phase 3 first.
 - The main folder is on `day-plan-3` now. The user's worker (PID 59110) runs phase 2 code from `day-plan-2`; the web page needs nothing new from it.
-- Test-only processes started this session: gateway on 127.0.0.1:18083 and Vite on 5176. Stop them when done. Database `sleep_planner_test_dayplan3` is for the look only and can be dropped.
+- The look's gateway (18083) and Vite (5176) are stopped. Database `sleep_planner_test_dayplan3` was for the look only and can be dropped.
 - Claude plans from the main checkout (`make worker-run`; about 1.1 cents a plan, up to 6 plans a night).
 
 ## Decisions still in force
