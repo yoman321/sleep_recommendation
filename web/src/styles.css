@@ -142,6 +142,24 @@ a:hover { text-decoration: underline; }
 .dash-head { margin-bottom: 20px; }
 .dash-main { display: grid; grid-template-columns: 1.15fr 1fr; gap: 20px; align-items: start; margin-bottom: 20px; }
 
+/* Right now (plans/day-plan.md, phase 3) */
+.now { margin-bottom: 20px; }
+.now .eyebrow { display: flex; align-items: center; gap: 6px; }
+.now-icon { color: var(--coral); display: inline-flex; }
+.now-title { font-size: clamp(1.5rem, 3vw, 2.1rem); font-weight: 700; margin: 0.15em 0 0.4em; }
+.now-why { margin-bottom: 1em; }
+.now-why summary { cursor: pointer; font-weight: 700; color: var(--coral); }
+.now-why ul { margin: 0.6em 0 0; padding-left: 1.1em; display: grid; gap: 4px; color: var(--ink-soft); }
+.strip { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.strip li { display: grid; justify-items: start; gap: 2px; padding: 10px 12px; border-radius: var(--radius-sm); background: rgba(34, 184, 165, 0.08); min-width: 0; }
+.strip li.passed { opacity: 0.45; }
+.strip li.passed .strip-time { text-decoration: line-through; }
+.strip li.next { background: var(--teal); color: #fff; }
+.strip li.next .strip-label { color: rgba(255, 255, 255, 0.9); }
+.strip-icon { display: inline-flex; }
+.strip-time { font-weight: 800; font-variant-numeric: tabular-nums; }
+.strip-label { font-size: 0.8rem; color: var(--ink-soft); line-height: 1.25; }
+
 .tonight {
   color: #f4f2ff; position: relative; overflow: hidden;
   background: radial-gradient(circle at 88% -10%, rgba(255, 179, 107, 0.45) 0, transparent 38%),
@@ -212,6 +230,7 @@ a:hover { text-decoration: underline; }
 
 @media (max-width: 900px) {
   .dash-main, .settings-grid { grid-template-columns: 1fr; }
+  .strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .tonight-empty { min-height: 0; }
   .auth { grid-template-columns: 1fr; }
   .auth-hero { min-height: 220px; padding: 28px 24px; }
@@ -221,6 +240,7 @@ a:hover { text-decoration: underline; }
 @media (max-width: 480px) {
   .step-name { display: none; }
   .stats { grid-template-columns: 1fr 1fr; }
+  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .topbar-links a { padding: 0.4em 0.7em; }
 }
 @media (prefers-reduced-motion: reduce) {

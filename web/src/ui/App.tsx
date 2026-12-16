@@ -3,14 +3,14 @@
 import { useEffect, useReducer, useState } from "react";
 import { createApi } from "../lib/api.ts";
 import type { User } from "../lib/api.ts";
-import { ouraReturn, stepFrom } from "../lib/onboarding.ts";
+import { gcalReturn, ouraReturn, stepFrom } from "../lib/onboarding.ts";
 import { chooseScreen } from "../lib/screens.ts";
 import { API_BASE } from "../config.ts";
 import { Forgot, Login, Reset, Signup, Verify } from "./Auth.tsx";
 import type { Pending } from "./Auth.tsx";
 import { Dashboard } from "./Dashboard.tsx";
 import { Onboarding, OURA_WORDS } from "./Onboarding.tsx";
-import { Settings } from "./Settings.tsx";
+import { GCAL_WORDS, Settings } from "./Settings.tsx";
 import { Notice, message } from "./common.tsx";
 import { Gear, Moon } from "./Icons.tsx";
 
@@ -23,8 +23,10 @@ const api = createApi({
   onLoggedOut: () => signedOut(),
 });
 
-// The word the Oura callback sent back, read once; then the URL is cleaned.
+// The word the Oura or Google Calendar callback sent back, read once; then
+// the URL is cleaned.
 const ouraWord = ouraReturn(location.search);
+const gcalWord = gcalReturn(location.search);
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 
 export function App() {
@@ -34,7 +36,8 @@ export function App() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [tries, setTries] = useState(0);
-  const [banner, setBanner] = useState<string | null>(ouraWord ? OURA_WORDS[ouraWord] : null);
+  const [banner, setBanner] = useState<string | null>(ouraWord ? OURA_WORDS[ouraWord] : gcalWord ? GCAL_WORDS[gcalWord] : null);
+  const bannerOk = (ouraWord ?? gcalWord) === "connected";
 
   useEffect(() => {
     const on = () => setHash(location.hash);
@@ -112,7 +115,7 @@ export function App() {
       </nav>
       {showBanner && (
         <div className="banner-wrap">
-          <Notice kind={ouraWord === "connected" ? "ok" : "error"}>
+          <Notice kind={bannerOk ? "ok" : "error"}>
             {banner}{" "}
             <button className="link" onClick={() => setBanner(null)}>
               Dismiss

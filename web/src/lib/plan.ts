@@ -84,8 +84,12 @@ function newest(a: Recommendation, b: Recommendation): number {
   return b.night.localeCompare(a.night) || Date.parse(b.created_at) - Date.parse(a.created_at);
 }
 
+export function newestFirst(items: Recommendation[]): Recommendation[] {
+  return [...items].sort(newest);
+}
+
 export function pickTonight(items: Recommendation[], night: string): { plan: Recommendation | null; latest: Recommendation | null } {
-  const sorted = [...items].sort(newest);
+  const sorted = newestFirst(items);
   return { plan: sorted.find((r) => r.night === night) ?? null, latest: sorted[0] ?? null };
 }
 
