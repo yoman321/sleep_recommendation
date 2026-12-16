@@ -1,29 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-15 (web-app built, reviewed, PR open). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
+_Last updated: 2026-12-15 (day-plan graded, waiting on the user's answers). Older detail: `git show a57e301:handoff.md` (web-app) and `git show f754c99:handoff.md` (up to PR #17)._
 
-## Current work: the web app (branch `web-app`, on `email-auth`; plan `plans/web-app.md`, frozen)
+## Current work: advice all day (branch `day-plan`, on `web-app`; plan `plans/day-plan.md`, graded, NOT frozen)
 
-- Asked by the user, 2026-12-15: a web front end (login, dashboard of the day's activity, tonight's recommendation as the main part, step-by-step onboarding for new users; "sporty/lifestyle/resting" look), then "yes build what is still open": logout, change password, the login email for the page, the Oura return to the app. Packages approved: Vite, React, TypeScript, Recharts (+ type packages). Token in `sessionStorage`.
-- Plan graded (10 findings), all decided under `## Decisions`; none left for the user. Vite 8 builds TSX with its own `oxc.jsx` option, so no `@vitejs/plugin-react`.
-- **Built** (commits after the gates `778adf4`): step 1 `/v1/me/login`, `/v1/me/logout`, `/v1/me/password` (`internal/api/self.go`); step 2 `WEB_APP_URL` and the Oura 303 return (`cmd/gateway`, `internal/api/oura.go`); step 3 `web/src/lib`; step 4 the screens, styles, lint, Vite config and make targets; then fixes from the browser look (`94861c3`); then the docs.
-- **Gates seen failing before the code** (step 0, stubs marked "stub for the web-app gates"):
-  - G1 `logout: status 404, 57 body bytes`; G2 `signed-up user: status 404`; G3 `right current password: status 404`; G4 `change password … with every slot taken: status 404`; G5 `handleSelf("GET /v1/me/login") panicked`; G6 `set: webAppURL "", err <nil>; want http://localhost:5173` and no error for `*`, `/app`, not-in-CORS; G7 `status 200 Location ""…; want 303 "http://localhost:5173/?oura=connected"` (and 400/502/503 JSON for the other four); G8 `GET /v1/me/login: 404`.
-  - W1–W4, W6 (`node --test 'tests/*.test.ts'`): 32 tests, 0 pass. 25 `AssertionError`, 7 the stub client's `Error: stub for the web-app gates`.
-  - W5 (`worker/tests/test_web_plan_fixture.py`) is a guard and passes at once (plan Decision 1).
-- **Gate fixed during the build:** G3 counted one failed login from its own "old password → 401" check, so `failed_logins` was 2, not 1. A good login with the new password now clears the count first. Not relaxed: it still asserts exactly 1 after one wrong current password.
-- **Browser look, 2026-12-15** (test database only, gateway on 127.0.0.1:18080, page on localhost:5173, seeded by a throwaway script; the look users were deleted after):
-  - 1280 px: sign-in; dashboard (tonight card with timeline, explanation, warning, tip, reasons; today's stats, 7-day steps with a missing day empty and today in coral, heart-rate line, workouts; last night tiles); settings (email shown, wrong current password shows the field error).
-  - 390 px: sign-in, dashboard (no sideways scroll: `scrollWidth` = `innerWidth`), onboarding for a user with no `onboarding_step` (5 steps; a reload kept step 4; Oura not set up shows its own message; skip → done → empty dashboard with dashes, not zeros), sign-up showing the "email not set up" message.
-  - Fixed from it: the Oura 503 showed the email text; workouts were newest first; numbers wrapped in tiles; settings opened scrolled down; an empty plan card was too tall on phones; lowercase gateway messages.
-  - `make smoke` (with the new `/v1/me/login` and logout checks) passed against a test-database gateway.
-- Verified 2026-12-15: `make test-full` (9 Go packages ok, 161 worker tests, 32 web tests), `vet`, `lint`, `build` all exit 0; the 8 Go gates ran, none skipped. Build review: 1 finding (medium, the G3 change), Applied, in `plans/web-app.impl-review.md`.
-- Next: the user reviews the web-app PR (base `email-auth`).
+- Asked by the user, 2026-12-15: advice at every time of day the app is opened, from calendar and health data ("coffee by 9", "lunch", "no more coffee"); then "Yes, start the plan" for all-day advice with the calendar first. A design mockup of five moments is in the user's Design artifact "Sleep planner, deeper dashboard" (not code).
+- Branch `day-plan` is made from `web-app` (PR #21 is not merged), because phase 3 needs `web/`. An assumption, stated to the user.
+- Three phases, one PR each, stacked: 1 calendar in (Google free/busy into `busy_blocks`, gates C1–C8); 2 day plan in the worker (`rules-2.toml`, calendar wake, `wake_daylight`/`coffee_by`/`lunch_by`, first plan 05:00, re-plans on change, gates D1–D7); 3 the page (`web/src/lib/now.ts`, gates N1–N4).
+- Graded: 9 findings (1 high, 5 medium, 3 low). All decided under `## Decisions`: 7 Applied, 2 Applied pending a user answer (Q4, Q6).
+- **Blocked on the user:** Q1–Q11 under `## Questions for the user`. Once answered: apply them, set the status to frozen, then phase 1 gates.
+- Before any phase 1 code: check A1 (Google `freeBusy` shape, scope, token URL, PKCE with a secret, 127.0.0.1 redirect) against Google's docs or a real call.
+
+## Before that: the web app (branch `web-app`, PR #21, plan `plans/web-app.md`, frozen)
+
+- Built, verified and reviewed 2026-12-15. `make test-full` (9 Go packages, 161 worker tests, 32 web tests), `vet`, `lint`, `build` all exit 0; the 8 Go gates ran. Build review: 1 finding, Applied. Full details: `git show a57e301:handoff.md`.
+- Demo left running by that session (test database only): gateway on 127.0.0.1:18080, page on localhost:5174 (5173 is used by another app on this Mac). Look users `pat-look@example.com` and `nova-look@example.com` are in `sleep_planner_test`.
 
 ## Where things stand
 
 - `main` has PRs #10 to #17: Go gateway (schema, CRUD, API tokens, CORS, Oura OAuth and sync, scheduler, night reads), research tables, the Python worker (nights, then one plan per person per evening; Claude when `PLANNER=claude`). Skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `project-status`).
-- Open PRs: #19 email sign-in (`email-auth`), #20 feature skill branches from `origin/main`. `web-app` sits on `email-auth`.
+- Open PRs: #19 email sign-in (`email-auth`), #20 feature skill branches from `origin/main`, #21 web app (`web-app`, on `email-auth`). `day-plan` sits on `web-app`, not pushed.
 - Claude plans every evening from the main checkout (`make worker-run` in a Terminal tab; about 1.1 cents per evening).
 
 ## Decisions still in force
