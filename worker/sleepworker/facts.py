@@ -15,7 +15,8 @@ from .rounding import round1
 WINDOW_DAYS = 28
 
 
-def compute_facts(nights_rows, ratings, night: dt.date, rules) -> dict:
+def compute_facts(nights_rows, ratings, night: dt.date, rules, *, busy=(), prep_minutes=None, tz=None) -> dict:
+    # busy, prep_minutes, tz: stub for the day-plan-2 gates
     """nights_rows: dicts with `day`, `labels`, `flags`. ratings: rested_rating
     logs as dicts with `occurred_at` (UTC), `tz` (the log's own) and `value`."""
     lo, hi = night - dt.timedelta(days=WINDOW_DAYS), night - dt.timedelta(days=1)

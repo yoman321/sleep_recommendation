@@ -1,0 +1,89 @@
+# Rules for the rule plan, the day plan, and limits on an LLM plan (plans/sleep-plan.md, "Rule numbers";
+# plans/day-plan.md, Design 2). Each number comes from a research finding (finding_id, param_name), checked
+# at load, or is marked user_choice. rules-1 approved by the user 2026-12-14; the day knobs below by the
+# user 2026-12-15 (plans/day-plan.md Q5). Changing any number means a new file and a new rules_version.
+rules_version = "rules-2"
+
+[knobs.sleep_need_default_hours]
+value = 8.0
+param_name = "sleep_need_default_h"
+finding_id = "F042"
+
+[knobs.caffeine_cutoff_hours_before_bedtime]
+value = 9.0
+param_name = "caffeine_cutoff_h"
+finding_id = "F005"
+
+[knobs.workout_cutoff_hours_before_bedtime]
+value = 4.0
+param_name = "workout_cutoff_h"
+finding_id = "F021"
+
+[knobs.wind_down_minutes_before_bedtime]
+value = 60
+user_choice = true
+
+[knobs.personal_sleep_need_min_rested_nights]
+value = 10
+user_choice = true
+
+[knobs.min_usable_nights]
+value = 7
+user_choice = true
+
+[knobs.banned_words]
+value = ["diagnose", "diagnosis", "disease", "disorder", "insomnia", "apnea", "cure", "treat", "treatment", "prescribe", "medication", "causes", "you have"]
+user_choice = true
+
+[knobs.llm_min_caffeine_hours_before_bedtime]
+value = 4.0
+param_name = "caffeine_cutoff_h"
+finding_id = "F007"
+
+[knobs.llm_min_workout_hours_before_bedtime]
+value = 1.0
+param_name = "workout_cutoff_h"
+finding_id = "F014"
+
+[knobs.llm_min_hours_bedtime_to_wake]
+value = 7.0
+param_name = "sleep_need_default_h"
+finding_id = "F044"
+
+[knobs.llm_max_wake_shift_minutes]
+value = 60
+user_choice = true
+
+# The day plan (plans/day-plan.md Q5). Times of day are minutes after local midnight.
+
+[knobs.coffee_by_minutes_after_wake]
+value = 75
+user_choice = true
+
+[knobs.coffee_before_busy_minutes]
+value = 30
+user_choice = true
+
+[knobs.lunch_earliest_minutes_after_midnight]
+value = 690
+user_choice = true
+
+[knobs.lunch_latest_minutes_after_midnight]
+value = 810
+user_choice = true
+
+[knobs.lunch_minutes]
+value = 30
+user_choice = true
+
+[knobs.calendar_morning_start_minutes_after_midnight]
+value = 240
+user_choice = true
+
+[knobs.calendar_morning_end_minutes_after_midnight]
+value = 720
+user_choice = true
+
+[knobs.calendar_max_wake_earlier_minutes]
+value = 120
+user_choice = true

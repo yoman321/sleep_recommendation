@@ -96,7 +96,7 @@ def base(f, r, df):
 
 
 def test_q1_version():
-    assert planner.PROMPT_VERSION == "prompt-4"
+    assert planner.PROMPT_VERSION == "prompt-5"
 
 
 # Q2 ---------------------------------------------------------------------------
@@ -108,7 +108,9 @@ def test_q2_facts_line():
     names = fact_names(text)
     want = {k for k, v in f.items() if v is not None}
     assert set(names) == want, names
-    assert len(want) == 4, want
+    # The day-plan facts (plans/day-plan.md): target wake, today's wake, last night's sleep; no calendar here.
+    assert len(want) == 7, want
+    assert "first_commitment_minutes_after_6pm" not in names
     for bad in ("total_sleep_minutes", "personal_sleep_need_hours", "evening_of"):
         assert bad not in names, bad
 
@@ -117,7 +119,7 @@ def test_q2_facts_line():
     names = fact_names(text)
     want = {k for k, v in f.items() if v is not None}
     assert set(names) == want, names
-    assert len(want) == 5 and "personal_sleep_need_hours" in want, want
+    assert len(want) == 8 and "personal_sleep_need_hours" in want, want
 
 
 # Q3 ---------------------------------------------------------------------------
@@ -128,7 +130,7 @@ def test_q3_rule_line():
     names = rule_names(text)
     want = {k for k in r.knobs if r.is_user_choice(k)} - {"banned_words"}
     assert set(names) == want, names
-    assert len(want) == 4, want
+    assert len(want) == 12, want  # rules-2: 4 from rules-1 plus the 8 day knobs
 
 
 # Q4 ---------------------------------------------------------------------------
