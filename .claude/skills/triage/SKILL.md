@@ -7,6 +7,18 @@ description: Use first on any request for work in this repo, and always when one
 
 Read `AGENTS.md` and `docs/project.md` first. They win over this file.
 
+## 0. Bring the main folder up to date
+
+The main folder (the first line of `git worktree list`) is what the user's gateway and worker run. A merge on GitHub does not reach it by itself. Once per session, before step 1:
+
+1. `git fetch origin`.
+2. In the main folder, check three things:
+   - No changes to tracked files (`git status --porcelain --untracked-files=no` prints nothing).
+   - Its branch is already in `origin/main` (`git merge-base --is-ancestor HEAD origin/main` exits 0). A squash-merged branch fails this: leave it.
+   - It is not already level with `origin/main` (`git rev-parse HEAD` and `git rev-parse origin/main` differ, or it is not on `main`).
+3. All three hold: `git switch main`, then `git merge --ff-only origin/main`. Anything else: change nothing, and say in one line why.
+4. Tell the user what moved, in one line. If a gateway or worker is running, say it still runs the old code until they restart it. If `db/migrations/` changed, say `make migrate` is needed. Never stop their processes, run `make migrate`, or delete a branch yourself.
+
 ## 1. List the tasks
 
 Write each task the user asked for as one line. Two asks about the same change are one task.

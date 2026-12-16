@@ -40,6 +40,8 @@ make web-dev                                     # the web app on http://localho
 
 `.env` is loaded by the Makefile only. A bare `go test` does not see it, so database tests skip. Run tests through `make`.
 
+The main folder (the first line of `git worktree list`) is the copy that `make run` and `make worker-run` run. A pull request merged on GitHub does not change it: it stays on its old branch until `git switch main && git merge --ff-only origin/main`, and a running gateway or worker keeps the old code until restarted. The `triage` skill does this switch at the start of a session when it is safe (step 0). New branches never need it: they start from `origin/main`.
+
 ## Stack
 
 - Go 1.25+ (`go.mod` says `go 1.25.0`). Module `sleepplanner/gateway`, in `gateway/`. Run Go commands from there, or through `make`.
@@ -123,7 +125,7 @@ Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its 
 
 | Skill | Use for | Changes code |
 |---|---|---|
-| `triage` | Any request; always when one message asks for several things. Picks a skill per task and decides what runs in parallel. | No |
+| `triage` | Any request; always when one message asks for several things. Picks a skill per task and decides what runs in parallel. First moves the main folder to an up-to-date `main` when safe. | No |
 | `feature` | Build or change behavior, plan to pull request. | Yes |
 | `investigate` | "Why does X happen?", a failing test, an error. | No |
 | `project-status` | "What is left?", "What blocks the front end?", "What next?" | No |
