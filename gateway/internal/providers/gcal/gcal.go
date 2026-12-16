@@ -240,8 +240,9 @@ func (c *Client) post(ctx context.Context, access string, payload []byte) (int, 
 	return resp.StatusCode, body, nil
 }
 
-// checkBody accepts only a free/busy reply with the keys kind, timeMin,
-// timeMax, an empty groups, and calendars.primary.busy[] of start and end.
+// checkBody accepts only a free/busy reply with the keys kind
+// ("calendar#freeBusy"), timeMin and timeMax (RFC 3339), an empty groups,
+// and calendars.primary.busy[] of start and end.
 // Anything else (a title, an error entry, a zero-length or reversed
 // interval) refuses the whole reply, so nothing else is ever stored.
 func checkBody(body []byte) ([]store.BusyBlockInput, error) {
@@ -262,8 +263,33 @@ func checkBody(body []byte) ([]store.BusyBlockInput, error) {
 			return bad("unknown key")
 		}
 	}
+	out, err := checkPrimary(top["calendars"])
+	if err != nil {
+		return nil, err
+	}
+	// The other values are stored raw too, so each must be what Google
+	// documents: the kind, and two times. No free text gets through.
+	var kind, tmin, tmax string
+	if json.Unmarshal(top["kind"], &kind) != nil || kind != "calendar#freeBusy" {
+		return bad("kind is not calendar#freeBusy")
+	}
+	if json.Unmarshal(top["timeMin"], &tmin) != nil || json.Unmarshal(top["timeMax"], &tmax) != nil {
+		return bad("timeMin or timeMax is not text")
+	}
+	if _, err := time.Parse(time.RFC3339, tmin); err != nil {
+		return bad("timeMin is not RFC 3339")
+	}
+	if _, err := time.Parse(time.RFC3339, tmax); err != nil {
+		return bad("timeMax is not RFC 3339")
+	}
+	return out, nil
+}
+
+// checkPrimary reads calendars.primary.busy[]: start and end only.
+func checkPrimary(calendars json.RawMessage) ([]store.BusyBlockInput, error) {
+	bad := func(why string) ([]store.BusyBlockInput, error) { return nil, fmt.Errorf("%w: %s", ErrBadReply, why) }
 	var cals map[string]json.RawMessage
-	if json.Unmarshal(top["calendars"], &cals) != nil || len(cals) != 1 || cals["primary"] == nil {
+	if json.Unmarshal(calendars, &cals) != nil || len(cals) != 1 || cals["primary"] == nil {
 		return bad("calendars is not just primary")
 	}
 	var primary map[string]json.RawMessage

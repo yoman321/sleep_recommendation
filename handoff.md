@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-16 (day-plan phase 1 built and verified; review next). Older detail: `git show a57e301:handoff.md` (web-app) and `git show f754c99:handoff.md` (up to PR #17)._
+_Last updated: 2026-12-16 (day-plan phase 1 built, verified, reviewed, PR open). Older detail: `git show a57e301:handoff.md` (web-app) and `git show f754c99:handoff.md` (up to PR #17)._
 
 ## Current work: advice all day, phase 1 calendar in (branch `day-plan`, on `web-app`; plan `plans/day-plan.md`, frozen)
 
@@ -11,7 +11,8 @@ _Last updated: 2026-12-16 (day-plan phase 1 built and verified; review next). Ol
 - **Gates seen failing before the code:** ExtraParams `query has 7 keys, want 9`; 0008 `schema_migrations … want 0001 to 0008`; every route gate `404 "not_found"`; C3 `stub for the day-plan gates`; C7 `0 runs, want 1`. C8's time check first flagged each log line's own `time` stamp; it now skips that key with `schedLogValues`, as the Oura gates do (not relaxed: data values are still checked).
 - Verified 2026-12-16: `make test-full` passes (9 Go packages, 161 worker tests, web tests); `vet`, `lint`, `build` exit 0; the gcal gates ran with `-v`, none skipped; `scripts/smoke.sh` passed against a test-database gateway on 18081 (stopped after). The first `make test-full` had 2 worker failures (W17, P10) that did not come back in 4 runs (`BACKLOG.md`, Found while working).
 - Assumptions made while building: `GCAL_SCHEDULER=off` mirrors `OURA_SCHEDULER`; the sync route answers `{"busy_blocks": n}`, 409 `gcal_not_connected` with no connection, 502 `gcal_failed` for a refused reply.
-- Next: fresh `build-reviewer`, fixes, push, PR. Then phase 2 (`day-plan-2`, worker) and phase 3 (`day-plan-3`, web). Phase 4 needs the user: a Google Cloud OAuth client in `.env`, then connect.
+- Build review: 4 low findings (`plans/day-plan.impl-review.md`): 2 applied (`checkBody` checks `kind`, `timeMin`, `timeMax` values; README names every `GCAL_*`), 1 rejected (the hand sync route writes no `sync_runs` row, as Oura's), 1 no change. Checks re-run after: all pass.
+- Next: the user reviews the phase 1 PR (base `web-app`). Then phase 2 (`day-plan-2`, worker) and phase 3 (`day-plan-3`, web). Phase 4 needs the user: a Google Cloud OAuth client in `.env`, then connect.
 
 ## Before that: the web app (branch `web-app`, PR #21, plan `plans/web-app.md`, frozen)
 
