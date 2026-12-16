@@ -27,11 +27,20 @@ func (s *Server) handle(pattern string, h http.HandlerFunc) {
 	s.mux.HandleFunc(pattern, s.requireOwner(h))
 }
 
+// selfPatterns are the only routes handleSelf takes (plans/fe-ready.md,
+// plans/web-app.md).
+var selfPatterns = map[string]bool{
+	"GET /v1/me":           true,
+	"GET /v1/me/login":     true,
+	"POST /v1/me/logout":   true,
+	"POST /v1/me/password": true,
+}
+
 // handleSelf registers a route with no user id in its path: h gets the
-// token's own user. Only GET /v1/me may use it (plans/fe-ready.md), so no
-// other route can skip the owner check by mistake.
+// token's own user. Only the four /v1/me routes may use it, so no other
+// route can skip the owner check by mistake.
 func (s *Server) handleSelf(pattern string, h func(w http.ResponseWriter, r *http.Request, userID string)) {
-	if pattern != "GET /v1/me" {
+	if !selfPatterns[pattern] {
 		panic("api: " + pattern + " may not skip the owner check")
 	}
 	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {

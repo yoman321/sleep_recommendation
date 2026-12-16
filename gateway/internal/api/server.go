@@ -8,6 +8,7 @@
 //	GET    /healthz
 //	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
 //	GET    /v1/me                          the token's own user
+//	GET    /v1/me/login, POST /v1/me/logout|password   the token's own login (self.go)
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //
 //	For each resource below:
@@ -60,6 +61,9 @@ type Config struct {
 	// Mail sends the sign-in codes (SMTP_*). Nil: sign-up and forgot answer
 	// 503 not_configured; login, verify and reset still work.
 	Mail mail.Sender
+	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura callback
+	// sends the browser back there. Empty: the callback answers JSON.
+	WebAppURL string
 }
 
 // OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty
@@ -107,6 +111,7 @@ func (s *Server) routes() {
 	s.mountOura()
 	s.mountReads()
 	s.mountEmailAuth()
+	s.mountSelf()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

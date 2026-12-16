@@ -1,40 +1,51 @@
 # Handoff
 
-_Last updated: 2026-12-15 (email-auth). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
+_Last updated: 2026-12-15 (web-app built, reviewed, PR open). The full older file is `git show f754c99:handoff.md`: every build decision, gate API, real-call log and verification up to PR #17._
 
-## Current work: email + password sign-in (branch `email-auth`, plan `plans/email-auth.md`, frozen)
+## Current work: the web app (branch `web-app`, on `email-auth`; plan `plans/web-app.md`, frozen)
 
-- Asked by the user, 2026-12-15: email/password sign-up with a 6-digit email code, so people make their own account. User picks ("Yes, all four picks"): D1 the five `POST /v1/auth/` routes need no token (invariant changed in `docs/project.md`); D2 mail through stdlib `net/smtp`, `SMTP_*` in `.env`; D3 front end packages Vite, React, TS, Recharts (task 2); D4 front end keeps the token in sessionStorage (task 2). D5 (answered in chat): a password reset revokes every other token of the user.
-- **Built**, all plan steps 1 to 5: migration `0007_email_auth` (`user_logins`, `auth_emails`); `internal/auth` `HashPassword`/`CheckPassword`/`DummyCheck` (PBKDF2-SHA256, 600000) and `NewEmailCode`/`CheckEmailCode`; `internal/store/email_auth.go` (inputs, `Logins`, `AuthEmails`), `APITokens.RevokeAll`; new package `internal/mail` (STARTTLS required, cert checked, 20 s bound); `loadMail` in `cmd/gateway`, called only in `run()`; `internal/api/email_auth.go` (five routes via `handleAuth`, 4 hash slots, mail sent after commit); CLI `user set-email`; docs (README, `.env.example`, `docs/project.md`, `scripts/smoke.sh`, BACKLOG).
-- **Gates seen failing before the code** (gates commit `4eff732`): G1 `hash 0 bytes, salt 0 bytes, iter 0; want 32, 16, 600000`; G2 `email = " Ann@Example.COM ", want ann@example.com`; G3 `no blank line between headers and body: ""` and `the fake SMTP server did not finish`; G4 `a full setting: loadMail = <nil>, <nil>; want a sender`; G5 `schema_migrations = [0001 … 0006], want 0001 to 0007`; G6–G11, G14–G16 `signup …: status 404, want 202`; G12, G13 `status 404` (then a missing relation; rerun after step 1: only the 404); G13 unit `handleAuth("GET /v1/users/{userID}") did not panic`; G17 `unknown command "user set-email"`; G18 `hash slots: 0, want 4`.
-- **Verified 2026-12-15** (after the review fixes): `make test-full TEST_DATABASE_URL=…sleep_planner_test` all Go packages ok, worker 157 passed; `make vet`, `make lint`, `make build` exit 0. `scripts/smoke.sh` against a gateway on the test database (port 18080): passed, login with an unknown email → 401.
-- **Build review** (`plans/email-auth.impl-review.md`): 0 high, 1 medium, 3 low; all applied (handoff rewrite; `SetEmail` claims earlier mail rows; mail sent with `context.WithoutCancel`; Style line).
-- Next: push `email-auth`, open the PR. Then task 2: the web front end (`web/`), same flow (plan → grade → gates → build → review → PR), with the Oura return fix. CORS already allows `POST` + `Content-Type`, so a page can call the sign-in routes.
+- Asked by the user, 2026-12-15: a web front end (login, dashboard of the day's activity, tonight's recommendation as the main part, step-by-step onboarding for new users; "sporty/lifestyle/resting" look), then "yes build what is still open": logout, change password, the login email for the page, the Oura return to the app. Packages approved: Vite, React, TypeScript, Recharts (+ type packages). Token in `sessionStorage`.
+- Plan graded (10 findings), all decided under `## Decisions`; none left for the user. Vite 8 builds TSX with its own `oxc.jsx` option, so no `@vitejs/plugin-react`.
+- **Built** (commits after the gates `778adf4`): step 1 `/v1/me/login`, `/v1/me/logout`, `/v1/me/password` (`internal/api/self.go`); step 2 `WEB_APP_URL` and the Oura 303 return (`cmd/gateway`, `internal/api/oura.go`); step 3 `web/src/lib`; step 4 the screens, styles, lint, Vite config and make targets; then fixes from the browser look (`94861c3`); then the docs.
+- **Gates seen failing before the code** (step 0, stubs marked "stub for the web-app gates"):
+  - G1 `logout: status 404, 57 body bytes`; G2 `signed-up user: status 404`; G3 `right current password: status 404`; G4 `change password … with every slot taken: status 404`; G5 `handleSelf("GET /v1/me/login") panicked`; G6 `set: webAppURL "", err <nil>; want http://localhost:5173` and no error for `*`, `/app`, not-in-CORS; G7 `status 200 Location ""…; want 303 "http://localhost:5173/?oura=connected"` (and 400/502/503 JSON for the other four); G8 `GET /v1/me/login: 404`.
+  - W1–W4, W6 (`node --test 'tests/*.test.ts'`): 32 tests, 0 pass. 25 `AssertionError`, 7 the stub client's `Error: stub for the web-app gates`.
+  - W5 (`worker/tests/test_web_plan_fixture.py`) is a guard and passes at once (plan Decision 1).
+- **Gate fixed during the build:** G3 counted one failed login from its own "old password → 401" check, so `failed_logins` was 2, not 1. A good login with the new password now clears the count first. Not relaxed: it still asserts exactly 1 after one wrong current password.
+- **Browser look, 2026-12-15** (test database only, gateway on 127.0.0.1:18080, page on localhost:5173, seeded by a throwaway script; the look users were deleted after):
+  - 1280 px: sign-in; dashboard (tonight card with timeline, explanation, warning, tip, reasons; today's stats, 7-day steps with a missing day empty and today in coral, heart-rate line, workouts; last night tiles); settings (email shown, wrong current password shows the field error).
+  - 390 px: sign-in, dashboard (no sideways scroll: `scrollWidth` = `innerWidth`), onboarding for a user with no `onboarding_step` (5 steps; a reload kept step 4; Oura not set up shows its own message; skip → done → empty dashboard with dashes, not zeros), sign-up showing the "email not set up" message.
+  - Fixed from it: the Oura 503 showed the email text; workouts were newest first; numbers wrapped in tiles; settings opened scrolled down; an empty plan card was too tall on phones; lowercase gateway messages.
+  - `make smoke` (with the new `/v1/me/login` and logout checks) passed against a test-database gateway.
+- Verified 2026-12-15: `make test-full` (9 Go packages ok, 161 worker tests, 32 web tests), `vet`, `lint`, `build` all exit 0; the 8 Go gates ran, none skipped. Build review: 1 finding (medium, the G3 change), Applied, in `plans/web-app.impl-review.md`.
+- Next: the user reviews the web-app PR (base `email-auth`).
 
 ## Where things stand
 
 - `main` has PRs #10 to #17: Go gateway (schema, CRUD, API tokens, CORS, Oura OAuth and sync, scheduler, night reads), research tables, the Python worker (nights, then one plan per person per evening; Claude when `PLANNER=claude`). Skills in `.claude/skills/` (`triage`, `feature`, `investigate`, `project-status`).
+- Open PRs: #19 email sign-in (`email-auth`), #20 feature skill branches from `origin/main`. `web-app` sits on `email-auth`.
 - Claude plans every evening from the main checkout (`make worker-run` in a Terminal tab; about 1.1 cents per evening).
 
 ## Decisions still in force
 
 - Default model `claude-haiku-5-5`, effort `high`, `max_tokens` 32000 (`plans/llm-prompt-3.md`).
 - `PLANNER` unset or `none` → rule plans only.
-- `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`.
+- `sleep_planner` holds the user's real Oura data; tests and the browser look use `sleep_planner_test`.
 - API auth: 404 for another user's id; tokens `slp_…`, 90 days. Email sign-in tokens are the same kind, named `email login`.
-- In the sandbox: `make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
+- Change password revokes every token, the caller's too, and returns one new token (as reset does). Logout revokes only the caller's.
+- In the sandbox: `make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`. npm needs `npm_config_cache` in the scratch area; Vite's watcher does not fire, so restart `make web-dev` after an edit (`docs/gotchas.md`).
 
 ## Needs the user
 
-1. Review and merge the email-auth PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
-2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet: tests use a fake sender and a fake SMTP server.
-3. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
-4. Read the evening plans; look at `label_runs` and `nights` after a while.
-5. Not run yet: the first scheduled `daily` sync check; `make up`.
-6. When the front end's dev server exists: `CORS_ORIGINS` in `.env` (e.g. `http://localhost:5173`).
+1. Review and merge the email-auth PR (#19), then PR #20 (both edit `handoff.md`, so the second needs a one-file merge), then the web-app PR. Then, for your own user: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password to set one.
+2. For email sign-in: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` in `.env` (e.g. Gmail with an app password). Agents cannot edit `.env`. No real mail has been sent yet.
+3. For the web app: `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173` in `.env`, restart the gateway, then `make web-dev`.
+4. On or after 2026-12-22: claim the Max plan's API credits (auto-reload off, $20 monthly limit). Reminder `claim-max-api-credits` fires 2026-12-22 09:00.
+5. Read the evening plans; look at `label_runs` and `nights` after a while.
+6. Not run yet: the first scheduled `daily` sync check; `make up`; a real Oura connect through the web app.
 7. The subagent rule for `AGENTS.md` (proposed in chat earlier) is not in the file yet.
 
 ## Open work
 
-- `BACKLOG.md`: email sign-in follow-ups (logout, change password, email on `/v1/me`, sign-up from other devices, a mail queue); Oura connect ends on the callback JSON (task 2 fixes it); generic connections route resets `status`; error logs carry the panic value and `err`; LLM wind-down not tied to the 60-minute rule; `CORS_ORIGINS` port range.
-- Accepted while on 127.0.0.1 only (plan A8, A9): anyone who can reach the gateway can use up the 100-mails-an-hour cap, or keep a known email locked.
+- `BACKLOG.md`: sign-up from other devices (TLS), a mail queue; web follow-ups (serve `web/dist`, sync now and notices, delete account, themes, Oura permission notices); generic connections route resets `status`; error logs carry the panic value and `err`; LLM wind-down not tied to the 60-minute rule; `CORS_ORIGINS` port range.
+- Accepted while on 127.0.0.1 only (email-auth A8, A9; web-app A7): anyone who can reach the gateway can use up the 100-mails-an-hour cap, or keep a known email locked; a stolen token can lock its own login via wrong current passwords.

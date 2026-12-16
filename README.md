@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand or by itself every hour (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the hourly scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). A web app in `web/` (see "The web app" below) signs people in, walks a new person through setup, and shows tonight's plan and today's activity. Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -27,6 +27,10 @@ gateway/                  Go service
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
 scripts/smoke.sh          curl walkthrough of every endpoint
+web/                      the web app (plans/web-app.md): Vite, React, TypeScript, Recharts
+  src/lib/                API client, time and plan logic (tested under node --test)
+  src/ui/                 the screens: sign-in, setup, dashboard, settings
+  scripts/lint.ts         the web part of make lint
 worker/                   Python worker (plans/oura-nights.md): sleepworker package, tests, requirements.txt
 ```
 
@@ -72,7 +76,14 @@ make smoke
 
 **Oura.** Register an app at `https://developer.ouraring.com/applications` with redirect URI `http://localhost:8080/v1/oauth/oura/callback`. Put `OURA_CLIENT_ID` and `OURA_CLIENT_SECRET` in `.env`, next to `TOKEN_ENC_KEY`. `OURA_REDIRECT_URL`, `OURA_AUTH_URL` and `OURA_API_URL` have working defaults (see `.env.example`). `OURA_USE_SANDBOX=true` makes the Oura client read Oura's sample data (`/v2/sandbox/usercollection/...`) instead of the person's own; the default is `false`. If the id, the secret or the key is missing, the gateway still starts, and the Oura routes answer 503 `not_configured`.
 
-`make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules and makes the worker venv. `make test-unit` runs the unit tests only (Go and the worker's pytest). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks, `make lint` checks gofmt formatting. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
+**The web app** needs Node 25 or newer (it runs the `.ts` tests and lint as they are). `make web-setup` installs `web/package-lock.json` (`make setup` calls it). Then, with the gateway running:
+
+1. In `.env`, set `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173`, and restart the gateway.
+2. `make web-dev` serves the page on `http://localhost:5173`. `VITE_API_URL` picks the gateway (default `http://127.0.0.1:8080`); it must be on `localhost`, `127.0.0.1` or `[::1]`.
+
+The page keeps its token in the tab's `sessionStorage` only: closing the tab signs out. `make build` also builds `web/dist`; nothing serves it yet. The dev server does not reload by itself inside a Claude session (`docs/gotchas.md`).
+
+`make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules, installs the web app's packages and makes the worker venv. `make test-unit` runs the unit tests only (Go, the worker's pytest, and the web app's `node --test`). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks (Go, the worker, and `tsc` over `web/`), `make lint` checks gofmt formatting and the web app's banned calls and outside URLs. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
 ## Users and tokens
 
@@ -97,6 +108,8 @@ make admin ARGS='token create --user <user id> --name laptop'
 
 A code works for 15 minutes and dies after 5 wrong tries; only the newest one counts. One email gets at most one mail a minute and five an hour, and the server sends at most 100 an hour in all. Five wrong passwords lock the login for 15 minutes. These routes never say whether an email has an account: an address that is taken gets a short notice instead of a code.
 
+Signed in, a person can see their own login email (`GET /v1/me/login`), sign out (`POST /v1/me/logout`, which ends only that token) and change their password (`POST /v1/me/password`, which ends every token they have and answers a new one). Five wrong current passwords lock the login for 15 minutes, as at sign-in.
+
 A user made with `make admin` gets a login email with `make admin ARGS='user set-email --user <user id> --email you@example.com'` (it prints nothing and sends no mail), then sets a password with forgot and reset.
 
 To connect Oura, get the link with your token, then open its `authorize_url` in a browser:
@@ -108,6 +121,8 @@ curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/conne
 The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. Keep it that way until the API has TLS.
 
 **A web page on this machine.** A browser refuses calls from a page on another port unless the gateway allows that page's origin. Set `CORS_ORIGINS` to the page's exact origin, for example `CORS_ORIGINS=http://localhost:5173` (a comma list for more). Only `http` or `https` on `localhost`, `127.0.0.1` or `[::1]` is taken, with no path; anything else stops the gateway at start with an error naming `CORS_ORIGINS`. Unset: no CORS headers. The page sends its token as `Authorization: Bearer`, and `GET /v1/me` tells it which user that token belongs to.
+
+**Back to the page after Oura.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the Oura callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or the gateway stops at start naming the var. Unset: the callback answers JSON, as below.
 
 ## API
 
@@ -124,12 +139,15 @@ Every route except `GET /healthz`, the Oura callback and the five `POST /v1/auth
 | `POST /v1/auth/forgot` | Public. `{"email"}`. Mails a reset code, or a notice if no account uses the email. Always 202 `{"status":"accepted"}`. |
 | `POST /v1/auth/reset` | Public. `{"email", "code", "password"}`. Sets the password, clears a lock, revokes the user's other tokens: 200 with a new token. Any bad code: 400 `invalid_code`. |
 | `GET /v1/me` | The token's own user (same body as `GET /v1/users/{userID}`), for a page that holds only a token. |
+| `GET /v1/me/login` | The token's own login: 200 `{"email", "has_password"}`. No login: `{"email": null, "has_password": false}`. |
+| `POST /v1/me/logout` | Revokes the token that made the call, and no other. 204, no body. |
+| `POST /v1/me/password` | `{"current_password", "new_password"}`. Sets the new password, revokes every token of the user, the caller's too: 200 `{"token", "user_id", "expires_at"}`. Wrong current password: 400 `wrong_password` (5 in a row lock it for 15 minutes). No password yet: 400 `no_password`. Too many at once: 429 `rate_limited`. |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}` | Read, replace, delete. Delete removes all of the user's data, their tokens included. |
 | `POST /v1/users/{userID}/{resource}` | Create, or update the existing row with the same natural key (201 when new, 200 when updated) |
 | `GET /v1/users/{userID}/{resource}` | List, newest first. `?from=&to=` (date or RFC 3339, half-open `[from, to)`) and `?limit=` (default 100, max 1000) |
 | `GET`, `PUT`, `DELETE /v1/users/{userID}/{resource}/{id}` | Read, replace, delete one row |
 | `GET /v1/users/{userID}/connections/oura/authorize` | Saves a one-time state (10 minutes) and returns `{"authorize_url": "..."}` (200), the link to Oura's allow screen. Needs the token like every user route, so a page fetches it, then sends the person to the link. Another user's id: 404. |
-| `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it, with `missing_scopes` (the scopes the person refused, `[]` when none). Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. |
+| `GET /v1/oauth/oura/callback?code=&state=` | Public (no token). Where Oura sends the person back. Stores the `oura` connection as `active`, with its tokens sealed, and returns it, with `missing_scopes` (the scopes the person refused, `[]` when none). Bad, used or expired state: 400 `invalid_state`. Person said no: 400 `oauth_denied`. Oura refused the code: 502 `oauth_exchange_failed`. With `WEB_APP_URL` set, every answer is instead a 303 to `<WEB_APP_URL>/?oura=<connected or the error code>`, no body. |
 | `POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=` | Fetches Oura data now. `from`, `to`: `YYYY-MM-DD`; default `to` is today in the user's timezone, `from` 180 days before. `types`: comma list of Oura type names (`personal_info`, `ring_configuration`, `sleep`, `workout`, `daily_sleep`, `daily_readiness`, `daily_activity`, `daily_spo2`, `daily_stress`, `daily_resilience`, `daily_cardiovascular_age`, `vO2_max`, `session`, `tag`, `enhanced_tag`, `rest_mode_period`, `sleep_time`, `heartrate`, `ring_battery_level`); default all 19. Returns `{"types": {"<type>": {"status", "fetched", "inserted", "updated", "deleted", "raw_appended", "rejected"}}}`, `status` being `ok`, `skipped_scope` or `failed`. Heart rate and ring battery are asked for in windows of at most 7 days; their `inserted` and `updated` count `time_series` rows, and `raw_appended` stays 0. 200, or 502 if any type `failed`. Adds a `notice` (`code`, `message`, `action_url`, `missing_scopes`) while some Oura data is not shared. Not connected or access lost: 409. |
 | `GET /v1/users/{userID}/nights/{day}/detail` | One night (`day` = wake date, `YYYY-MM-DD`) with the rows it was built from: `{"night", "main_sleep", "naps", "fragments", "scores": {"oura_sleep_score", "oura_readiness_score", "oura_activity_score_day_before"}}`. Rows come only by the ids the night stores; a missing row is left out or `null`. No night: 404. |
 | `GET /v1/users/{userID}/time-series?metric=&from=&to=&source=&context=` | Samples, oldest first. `metric`: `heart_rate` or `ring_battery`. `from`, `to`: required, date or RFC 3339, half-open, at most 7 days apart. `source`: `oura` or `whoop`. `context` (heart rate only): e.g. `rest`. |

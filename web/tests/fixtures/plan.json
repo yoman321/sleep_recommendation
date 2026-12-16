@@ -1,0 +1,131 @@
+{
+  "night": "2026-12-15",
+  "evening_of": "2026-12-14",
+  "timezone": "America/Toronto",
+  "wake_time_local": "2026-12-15T08:40",
+  "bedtime_target_local": "2026-12-15T00:30",
+  "wind_down_start_local": "2026-12-14T23:30",
+  "caffeine_cutoff_local": "2026-12-14T15:30",
+  "workout_cutoff_local": "2026-12-14T20:30",
+  "sleep_need_hours": 8.0,
+  "reasons": [
+    {
+      "about": "wake_time_local",
+      "source": "your_nights",
+      "fact": "usual_wake_minutes_after_6pm",
+      "value": 880.0,
+      "text": "Your usual wake time over 18 usable nights in the last 28 days is 08:40."
+    },
+    {
+      "about": "sleep_need_hours",
+      "source": "research",
+      "finding_id": "F042",
+      "text": "Adults should aim for 7 to 9 hours of sleep per night."
+    },
+    {
+      "about": "bedtime_target_local",
+      "source": "your_nights",
+      "fact": "usual_minutes_to_fall_asleep",
+      "value": 10.0,
+      "text": "You usually take about 10 minutes to fall asleep."
+    },
+    {
+      "about": "wind_down_start_local",
+      "source": "rule",
+      "rule": "wind_down_minutes_before_bedtime",
+      "text": "Start winding down an hour before bed."
+    },
+    {
+      "about": "wind_down_start_local",
+      "source": "research",
+      "finding_id": "F028",
+      "text": "Dim the lights for at least the last 3 hours before bedtime."
+    },
+    {
+      "about": "caffeine_cutoff_local",
+      "source": "research",
+      "finding_id": "F005",
+      "text": "Have your last regular coffee (about 107 mg of caffeine) at least 8.8 hours, or about 9 hours, before bedtime."
+    },
+    {
+      "about": "workout_cutoff_local",
+      "source": "research",
+      "finding_id": "F021",
+      "text": "End hard workouts at least 4 hours before you plan to fall asleep."
+    }
+  ],
+  "warnings": [],
+  "explanation": "Aim to be in bed by 00:30 to wake around 08:40 with about 8.0 hours of sleep. Start winding down at 23:30. Have your last caffeine by 15:30 and finish hard workouts by 20:30.",
+  "wake_time_utc": "2026-12-15T13:40:00Z",
+  "bedtime_target_utc": "2026-12-15T05:30:00Z",
+  "wind_down_start_utc": "2026-12-15T04:30:00Z",
+  "caffeine_cutoff_utc": "2026-12-14T20:30:00Z",
+  "workout_cutoff_utc": "2026-12-15T01:30:00Z",
+  "tips": [
+    {
+      "finding_id": "F038",
+      "text": "Keep your wake time close to the same time each day.",
+      "evidence": [
+        {
+          "day": "2026-12-14",
+          "column": "wake_minutes_after_6pm",
+          "value": 880.0
+        },
+        {
+          "day": "2026-12-13",
+          "column": "total_sleep_minutes",
+          "value": 450.0
+        }
+      ]
+    }
+  ],
+  "engine": {
+    "kind": "rules",
+    "rules_version": "rules-1",
+    "prompt_version": null,
+    "fallback_reason": "no_model_configured",
+    "checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "night_matches",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_order",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_bounds",
+        "result": "passed"
+      },
+      {
+        "name": "reasons_cited",
+        "result": "passed"
+      },
+      {
+        "name": "explanation_matches",
+        "result": "passed"
+      },
+      {
+        "name": "wording",
+        "result": "passed"
+      },
+      {
+        "name": "times_within_rules",
+        "result": "passed"
+      }
+    ],
+    "llm_checks": null,
+    "model_call": null,
+    "tip_checks": null,
+    "tips_dropped_reason": null,
+    "reason_checks": null
+  }
+}

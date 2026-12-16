@@ -66,6 +66,21 @@ func (in *LoginInput) Normalize() error {
 	return nil
 }
 
+// ChangePasswordInput changes the password of a logged-in user
+// (plans/web-app.md, Design 3). The current one has no length rule, like
+// LoginInput: a wrong one is the one 400, whatever its length.
+type ChangePasswordInput struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (in *ChangePasswordInput) Normalize() error {
+	if in.CurrentPassword == "" {
+		return invalid("current_password", "is required")
+	}
+	return validPassword("new_password", in.NewPassword)
+}
+
 type ForgotInput struct {
 	Email string `json:"email"`
 }
@@ -119,6 +134,18 @@ type Logins struct{ db dbtx }
 func (s *Logins) ByEmail(ctx context.Context, email string) (Login, error) {
 	return queryOne[Login](ctx, s.db, `SELECT `+loginCols+` FROM user_logins WHERE email = @email FOR UPDATE`,
 		pgx.NamedArgs{"email": email})
+}
+
+// ByUser returns a user's login, with no row lock: for reads only.
+func (s *Logins) ByUser(ctx context.Context, userID string) (Login, error) {
+	return queryOne[Login](ctx, s.db, `SELECT `+loginCols+` FROM user_logins WHERE user_id = @user_id`,
+		pgx.NamedArgs{"user_id": userID})
+}
+
+// ByUserForUpdate is ByUser locked FOR UPDATE: call it in a transaction.
+func (s *Logins) ByUserForUpdate(ctx context.Context, userID string) (Login, error) {
+	return queryOne[Login](ctx, s.db, `SELECT `+loginCols+` FROM user_logins WHERE user_id = @user_id FOR UPDATE`,
+		pgx.NamedArgs{"user_id": userID})
 }
 
 // Create adds a login with a password. ErrEmailTaken if the email has one.

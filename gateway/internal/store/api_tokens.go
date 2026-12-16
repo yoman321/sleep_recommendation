@@ -111,6 +111,14 @@ func (s *APITokens) Revoke(ctx context.Context, tokenID string) error {
 	return nil
 }
 
+// RevokeHash stops the one live token with this hash (a logout,
+// plans/web-app.md). The row is kept, as Revoke keeps it.
+func (s *APITokens) RevokeHash(ctx context.Context, hash []byte) error {
+	_, err := s.db.Exec(ctx, `UPDATE api_tokens SET revoked_at = now() WHERE token_hash = @hash AND revoked_at IS NULL`,
+		pgx.NamedArgs{"hash": hash})
+	return err
+}
+
 // RevokeAll stops every live token of a user (a password reset, plans/email-auth.md D5).
 // Rows are kept, as Revoke keeps them.
 func (s *APITokens) RevokeAll(ctx context.Context, userID string) error {
