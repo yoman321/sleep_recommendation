@@ -9,17 +9,20 @@ Changing or removing a rule under "Invariants" is a Stop-and-ask item (`AGENTS.m
 ## Commands
 
 ```bash
-make setup                                       # .env from .env.example if missing; go mod download; make worker-setup
+make setup                                       # .env from .env.example if missing; go mod download; make web-setup; make worker-setup
+make web-setup                                   # web/node_modules from web/package-lock.json (npm ci)
 make worker-setup                                # worker/.venv from worker/requirements.txt (wheels only)
-make test-unit                                   # test-fast: Go and pytest unit tests only, no database
-make test-full                                   # Go and pytest, with database tests; fails if TEST_DATABASE_URL is unset
+make test-unit                                   # test-fast: Go, pytest and web unit tests only, no database
+make test-full                                   # Go, pytest and web tests, with database tests; fails if TEST_DATABASE_URL is unset
 make test-one RUN=TestName PKG=./internal/api    # test-single: one Go test, verbose, no cache
-make vet                                         # typecheck: go vet compiles the tests too; byte-compiles the worker
-make lint                                        # fails if any Go file is not gofmt-formatted
-make build                                       # binary at gateway/bin/gateway
+make vet                                         # typecheck: go vet compiles the tests too; byte-compiles the worker; tsc over web/
+make lint                                        # fails if any Go file is not gofmt-formatted, or web/ has a banned call or outside URL
+make build                                       # binary at gateway/bin/gateway; the web app at web/dist
 ```
 
 One worker test: `cd worker && .venv/bin/python -m pytest -q tests/test_x.py -k name`. Pass `TEST_DATABASE_URL`/`DATABASE_URL` yourself, as `make test-full` does.
+
+One web test file: `cd web && node --test tests/api.test.ts`. All of them: `cd web && node --test 'tests/*.test.ts'`.
 
 Dev server and database (allowed without asking):
 
@@ -28,10 +31,11 @@ make db-up                                       # Postgres in docker on localho
 LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 -l /opt/homebrew/var/log/postgresql@16.log start   # or Homebrew Postgres on :5432
 make migrate                                     # apply pending migrations
 make run                                         # gateway on 127.0.0.1:8080
-make admin ARGS='token create --user <id>'       # CLI: user create|list, token create|list|revoke
+make admin ARGS='token create --user <id>'       # CLI: user create|list|set-email, token create|list|revoke
 make smoke                                       # curl every endpoint (gateway must be running)
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
+make web-dev                                     # the web app on http://localhost:5173; VITE_API_URL picks the gateway
 ```
 
 `.env` is loaded by the Makefile only. A bare `go test` does not see it, so database tests skip. Run tests through `make`.
@@ -45,17 +49,20 @@ make worker-once                                 # one worker pass, then exit
 - Postgres 16. Docker compose maps it to host port 55432; Homebrew Postgres uses 5432. `.env.example` points at 55432.
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
+- Sign-in mail: `internal/mail`, standard library `net/smtp` with STARTTLS required and the certificate checked (never `smtp.SendMail`: no timeout, and it goes on in clear). Settings `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, read only by `run()`, never by the CLI. Passwords use standard library `crypto/pbkdf2`.
 - `time/tzdata` is embedded in the binary, so zone checks work in a bare container.
 - Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights` (`plans/oura-nights.md`), then makes tonight's plan in `recommendations` (`plans/sleep-plan.md`). With `PLANNER=claude`, Claude proposes the plan and up to 3 tips, and code checks them (`plans/llm-planner.md`); otherwise it is a rule plan and no LLM is called.
 - Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`, `anthropic` (the Claude SDK, 2.x; approved in `plans/llm-planner.md` L3). Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
 - Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-1.toml`), `PLANNER` (`none` or `claude`; default `none`), `PLANNER_MODEL` (default `claude-haiku-5-5`; `plans/llm-prompt-3.md` D1).
+- Web app in `web/` (`plans/web-app.md`), run by Node 25+ (`.ts` runs as is; tests use `node --test`, no test library). Packages, exact versions in `web/package.json`, locked in `web/package-lock.json`: `react` and `react-dom` 19.3.1, `recharts` 3.11.3 (with its own dependencies and the `react-is` peer), and dev only `vite` 8.4.4, `typescript` 7.0.2, `@types/react` 19.3.4, `@types/react-dom` 19.3.0. Nothing else: no `@vitejs/plugin-react` (Vite 8 builds JSX itself through its `oxc` setting in `web/vite.config.ts`) and no `@types/node` (`web/src/node-shims.d.ts` declares the few Node names the tests and lint use).
 - Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
 
 ## Style
 
-- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL.
-- Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The one token-only route with no id, `GET /v1/me`, uses `s.handleSelf`, which refuses any other pattern.
-- All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`).
+- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL. Exception: tables that hold secrets (`api_tokens`, `user_logins`, `auth_emails`) are never mounted; their stores are hand-written and no route returns their rows.
+- The five sign-in routes register through `s.handleAuth` (`internal/api/email_auth.go`), which refuses any other pattern.
+- Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The four token-only routes with no id (`GET /v1/me`, `GET /v1/me/login`, `POST /v1/me/logout`, `POST /v1/me/password`) use `s.handleSelf`, which refuses any other pattern.
+- All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`, `validEmail`, `validPassword`, `validCode`).
 - A bad input returns `*store.ValidationError`. The API turns it into a 400 that names the field.
 - Errors go out through `writeError` / `writeStoreError` as `{"error": {"code", "message", "field"}}`. Never `http.Error`.
 - Nullable columns are pointer fields (`*int32`, `*string`, `*time.Time`). Dates are `YYYY-MM-DD` strings.
@@ -64,6 +71,8 @@ make worker-once                                 # one worker pass, then exit
 - Comments say why, briefly. Every package has a doc comment.
 - Tests use the standard `testing` package only. No assertion library.
 - Unit tests sit in the package (`package store`). HTTP tests are black-box (`package api_test`) against a real Postgres through `newTestServer`, which skips when `TEST_DATABASE_URL` is unset. Each test makes its own user and deletes it.
+
+- Web app: logic lives in `web/src/lib/` as plain functions with no React, tested under `node --test`; screens in `web/src/ui/` stay thin. Imports name the `.ts`/`.tsx` file. All API calls go through `createApi` in `src/lib/api.ts`. Times show in the person's zone (`src/lib/time.ts`), 24-hour. A missing number shows as `DASH`, never 0. `make lint` refuses `localStorage`, `document.cookie`, `console.`, `dangerouslySetInnerHTML` and any URL off this machine, in comments too.
 
 ```go
 func (in *ConnectionInput) Normalize() error {
@@ -88,8 +97,12 @@ func (in *ConnectionInput) Normalize() error {
 - Request logs hold method, route pattern, status and duration. Never bodies, IDs, query strings or health values.
 - Deleting a user deletes every row they own, `raw_payloads` included.
 - Unknown JSON fields in a request are rejected with a 400.
+- Passwords are stored only as PBKDF2-HMAC-SHA256 (600000 rounds, 16-byte salt), email codes only as salted SHA-256. Neither is returned or logged. Emails are stored lowercase, ASCII, one login per address (`plans/email-auth.md`).
+- The `/v1/auth/` routes never tell whether an email has an account: signup and forgot answer the same bytes and send one mail either way, login has one 401 body, every bad code is one 400 body, none answers 409. At most 4 password hashes run at once (429 past that). A password reset revokes every other token of that user.
 - A missing value stays null. Never fill it with zero or a guess.
-- Every API route but `GET /healthz` and the Oura callback needs a Bearer token (`plans/api-auth.md`), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
+- `POST /v1/me/logout` revokes exactly the calling token, no other (`plans/web-app.md`).
+- The web page keeps its token only in `sessionStorage`: never in a URL, a log, a cookie or `localStorage`. Text from a plan or a model shows only as plain text, never as HTML.
+- Every API route but `GET /healthz`, the Oura callback and the five `POST /v1/auth/` routes needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
 
 ## Models
 

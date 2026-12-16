@@ -1,12 +1,14 @@
 // Package api serves the gateway's HTTP API: basic CRUD over users and the
 // tables that belong to them. Routes use Go's standard ServeMux patterns.
 //
-// Every route but GET /healthz and the Oura callback needs the owner's API
-// token, "Authorization: Bearer <token>" (auth.go). Users and tokens are made
-// by the gateway's CLI, never over HTTP.
+// Every route but GET /healthz, the Oura callback and the five sign-in routes
+// needs the owner's API token, "Authorization: Bearer <token>" (auth.go).
+// Users are made by email sign-up (email_auth.go) or by the gateway's CLI.
 //
 //	GET    /healthz
+//	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
 //	GET    /v1/me                          the token's own user
+//	GET    /v1/me/login, POST /v1/me/logout|password   the token's own login (self.go)
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
 //
 //	For each resource below:
@@ -36,6 +38,7 @@ import (
 	"time"
 
 	"sleepplanner/gateway/internal/auth"
+	"sleepplanner/gateway/internal/mail"
 	"sleepplanner/gateway/internal/store"
 )
 
@@ -43,6 +46,8 @@ type Server struct {
 	store *store.Store
 	cfg   Config
 	mux   *http.ServeMux
+	// hashSlots caps the password hashes running at once (email_auth.go).
+	hashSlots chan struct{}
 }
 
 // Config is what the server needs beyond the store. The zero value serves
@@ -53,6 +58,12 @@ type Config struct {
 	// CORSOrigins are the exact origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	CORSOrigins []string
+	// Mail sends the sign-in codes (SMTP_*). Nil: sign-up and forgot answer
+	// 503 not_configured; login, verify and reset still work.
+	Mail mail.Sender
+	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura callback
+	// sends the browser back there. Empty: the callback answers JSON.
+	WebAppURL string
 }
 
 // OuraConfig holds the Oura OAuth settings (OURA_* env vars). An empty
@@ -73,9 +84,16 @@ func NewServer(s *store.Store) http.Handler {
 
 // NewServerWithConfig serves the API with the given settings.
 func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
-	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux()}
-	srv.routes()
+	srv := newServer(s, cfg)
 	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
+}
+
+// newServer builds the server with its routes; tests in this package reach
+// its hash slots through it.
+func newServer(s *store.Store, cfg Config) *Server {
+	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux(), hashSlots: make(chan struct{}, hashSlotCount)}
+	srv.routes()
+	return srv
 }
 
 func (s *Server) routes() {
@@ -92,6 +110,8 @@ func (s *Server) routes() {
 	mount(s.handle, "recommendations", s.store.Recommendations)
 	s.mountOura()
 	s.mountReads()
+	s.mountEmailAuth()
+	s.mountSelf()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

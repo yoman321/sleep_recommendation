@@ -193,33 +193,34 @@ func (s *Server) ouraAuthorize(w http.ResponseWriter, r *http.Request) {
 
 // ouraCallback takes the state, exchanges the code, and stores the connection
 // as active with its sealed tokens. Nothing from the query or from Oura's
-// replies is logged.
+// replies is logged. Every answer goes through ouraReturn.
 func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
-	if !s.ouraConfigured(w) {
+	if !s.cfg.OuraConfigured() {
+		s.ouraReturn(w, http.StatusServiceUnavailable, "not_configured", "Oura is not set up on this server", nil)
 		return
 	}
 	q := r.URL.Query()
 	state := q.Get("state")
 	if state == "" {
-		writeError(w, http.StatusBadRequest, "invalid_state", "this connect link is not valid; start again")
+		s.ouraReturn(w, http.StatusBadRequest, "invalid_state", "this connect link is not valid; start again", nil)
 		return
 	}
 	st, err := s.store.OAuthStates.Take(r.Context(), "oura", state)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusBadRequest, "invalid_state", "this connect link has expired or was already used; start again")
+		s.ouraReturn(w, http.StatusBadRequest, "invalid_state", "this connect link has expired or was already used; start again", nil)
 		return
 	}
 	if err != nil {
-		internalError(w, r, err)
+		s.ouraInternal(w, r, err)
 		return
 	}
 	if q.Get("error") != "" {
-		writeError(w, http.StatusBadRequest, "oauth_denied", "Oura access was not allowed. Connect again and allow access.")
+		s.ouraReturn(w, http.StatusBadRequest, "oauth_denied", "Oura access was not allowed. Connect again and allow access.", nil)
 		return
 	}
 	code := q.Get("code")
 	if code == "" {
-		writeError(w, http.StatusBadRequest, "invalid", "code is missing")
+		s.ouraReturn(w, http.StatusBadRequest, "invalid", "code is missing", nil)
 		return
 	}
 
@@ -232,7 +233,7 @@ func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
 		} else {
 			slog.Warn("oura code exchange failed", "err", err)
 		}
-		writeError(w, http.StatusBadGateway, "oauth_exchange_failed", "Oura did not accept the connect. Start again.")
+		s.ouraReturn(w, http.StatusBadGateway, "oauth_exchange_failed", "Oura did not accept the connect. Start again.", nil)
 		return
 	}
 
@@ -252,22 +253,52 @@ func (s *Server) ouraCallback(w http.ResponseWriter, r *http.Request) {
 	var sealed store.SealedTokens
 	sealed.ExpiresAt = tok.ExpiresAt
 	if sealed.AccessTokenEnc, err = s.cfg.Sealer.Seal([]byte(tok.AccessToken)); err != nil {
-		internalError(w, r, errors.New("seal access token"))
+		s.ouraInternal(w, r, errors.New("seal access token"))
 		return
 	}
 	if tok.RefreshToken != "" {
 		if sealed.RefreshTokenEnc, err = s.cfg.Sealer.Seal([]byte(tok.RefreshToken)); err != nil {
-			internalError(w, r, errors.New("seal refresh token"))
+			s.ouraInternal(w, r, errors.New("seal refresh token"))
 			return
 		}
 	}
 
 	conn, err := s.store.Tokens.Connect(r.Context(), st.UserID, "oura", tok.Scopes, missing, sealed)
 	if err != nil {
-		writeStoreError(w, r, err)
+		if s.cfg.WebAppURL == "" {
+			writeStoreError(w, r, err)
+		} else if errors.Is(err, store.ErrNotFound) {
+			s.ouraReturn(w, http.StatusNotFound, "not_found", "", nil)
+		} else {
+			s.ouraInternal(w, r, err)
+		}
 		return
 	}
-	writeJSON(w, http.StatusOK, conn)
+	s.ouraReturn(w, http.StatusOK, "connected", "", conn)
+}
+
+// ouraReturn ends the callback. With WEB_APP_URL set, the browser goes back
+// to the web app with one word saying how it went (plans/web-app.md, Design
+// 5): never an id, code, state or token. Unset: the JSON answer as before,
+// body when given, else the error.
+func (s *Server) ouraReturn(w http.ResponseWriter, status int, code, message string, body any) {
+	if s.cfg.WebAppURL == "" {
+		if body != nil {
+			writeJSON(w, status, body)
+		} else {
+			writeError(w, status, code, message)
+		}
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Location", s.cfg.WebAppURL+"/?oura="+code)
+	w.WriteHeader(http.StatusSeeOther)
+}
+
+// ouraInternal is a 500 from the callback: logged, then returned.
+func (s *Server) ouraInternal(w http.ResponseWriter, r *http.Request, err error) {
+	logInternal(r, err)
+	s.ouraReturn(w, http.StatusInternalServerError, "internal", "internal error", nil)
 }
 
 // ouraNotice tells the person some Oura data is not shared, and how to fix it.

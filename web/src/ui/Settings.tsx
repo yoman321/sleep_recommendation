@@ -1,0 +1,148 @@
+// Account and profile: the login email, the plan inputs, a password change,
+// the Oura connection, and log out.
+import { useEffect, useState } from "react";
+import type { Api, Connection, LoginInfo, User } from "../lib/api.ts";
+import { checkSleep } from "../lib/onboarding.ts";
+import { Field, Notice, ZoneField, fieldOf, message, useSubmit } from "./common.tsx";
+import { Ring } from "./Icons.tsx";
+
+export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; setMe: (u: User) => void; onLoggedOut: () => void }) {
+  return (
+    <div className="settings">
+      <header className="dash-head">
+        <div>
+          <p className="eyebrow">Settings</p>
+          <h1>Your account</h1>
+        </div>
+      </header>
+      <div className="settings-grid">
+        <div className="settings-col">
+          <Account api={api} onLoggedOut={onLoggedOut} />
+          <Password api={api} />
+        </div>
+        <div className="settings-col">
+          <Profile api={api} me={me} setMe={setMe} />
+          <OuraCard api={api} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Account({ api, onLoggedOut }: { api: Api; onLoggedOut: () => void }) {
+  const [info, setInfo] = useState<LoginInfo | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api.meLogin().then(setInfo, setErr);
+  }, [api]);
+  const out = useSubmit(async () => {
+    await api.logout();
+    onLoggedOut();
+  });
+  return (
+    <section className="card">
+      <h2>Sign-in</h2>
+      {err != null && <Notice kind="error">{message(err)}</Notice>}
+      <dl className="facts">
+        <dt>Email</dt>
+        <dd>{info ? (info.email ?? "No email yet") : "…"}</dd>
+        <dt>Password</dt>
+        <dd>{info ? (info.has_password ? "Set" : "Not set: use Forgot password on the sign-in page") : "…"}</dd>
+      </dl>
+      <button className="btn btn-ghost" onClick={() => out.onSubmit()} disabled={out.busy}>
+        Log out of this tab
+      </button>
+    </section>
+  );
+}
+
+function Profile({ api, me, setMe }: { api: Api; me: User; setMe: (u: User) => void }) {
+  const [name, setName] = useState(me.display_name);
+  const [zone, setZone] = useState(me.timezone);
+  const [hours, setHours] = useState(String(me.default_sleep_need_minutes / 60));
+  const [prep, setPrep] = useState(String(me.prep_minutes));
+  const [saved, setSaved] = useState(false);
+  const [bad, setBad] = useState<{ field: string; message: string } | null>(null);
+  const s = useSubmit(async () => {
+    setSaved(false);
+    const c = checkSleep(Number(hours), Number(prep));
+    if (!c.ok) {
+      setBad(c);
+      return;
+    }
+    setBad(null);
+    setMe(await api.updateUser(me, { display_name: name.trim(), timezone: zone, default_sleep_need_minutes: c.needMinutes, prep_minutes: c.prepMinutes }));
+    setSaved(true);
+  });
+  return (
+    <form className="card" onSubmit={s.onSubmit} noValidate>
+      <h2>Profile and plan</h2>
+      <Field label="Your name" name="name" value={name} onChange={setName} required={false} />
+      <ZoneField value={zone} onChange={setZone} />
+      <Field label="Sleep you need (hours)" name="need" type="number" inputMode="decimal" step="0.25" min="3" max="15" value={hours} onChange={setHours} error={bad?.field === "default_sleep_need_minutes"} />
+      <Field label="Morning prep (minutes)" name="prep" type="number" inputMode="numeric" step="5" min="0" max="600" value={prep} onChange={setPrep} error={bad?.field === "prep_minutes"} />
+      {bad && <Notice kind="error">{bad.message}</Notice>}
+      {s.error != null && <Notice kind="error">{message(s.error)}</Notice>}
+      {saved && <Notice kind="ok">Saved. Tonight's plan uses it.</Notice>}
+      <button className="btn btn-primary" disabled={s.busy}>
+        Save
+      </button>
+    </form>
+  );
+}
+
+function Password({ api }: { api: Api }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [done, setDone] = useState(false);
+  const s = useSubmit(async () => {
+    setDone(false);
+    await api.changePassword(current, next);
+    setCurrent("");
+    setNext("");
+    setDone(true);
+  });
+  return (
+    <form className="card" onSubmit={s.onSubmit} noValidate>
+      <h2>Change password</h2>
+      <Field label="Current password" name="current" type="password" autoComplete="current-password" value={current} onChange={setCurrent} error={fieldOf(s.error) === "current_password"} />
+      <Field label="New password" name="new" type="password" autoComplete="new-password" value={next} onChange={setNext} hint="At least 10 characters." error={fieldOf(s.error) === "new_password"} />
+      {s.error != null && <Notice kind="error">{message(s.error)}</Notice>}
+      {done && <Notice kind="ok">Password changed. Anywhere else you were signed in is now signed out.</Notice>}
+      <button className="btn btn-primary" disabled={s.busy}>
+        Change password
+      </button>
+    </form>
+  );
+}
+
+function OuraCard({ api }: { api: Api }) {
+  const [conn, setConn] = useState<Connection | null | undefined>(undefined);
+  const [err, setErr] = useState<unknown>(null);
+  useEffect(() => {
+    api.connections().then((cs) => setConn(cs.find((c) => c.provider === "oura") ?? null), setErr);
+  }, [api]);
+  const s = useSubmit(async () => {
+    location.assign(await api.ouraAuthorize());
+  });
+  const active = conn?.status === "active" && conn.has_tokens;
+  const missing = conn?.missing_scopes ?? [];
+  return (
+    <section className="card">
+      <h2>
+        <Ring size={18} /> Oura ring
+      </h2>
+      {err != null && <Notice kind="error">{message(err)}</Notice>}
+      {conn === undefined && err == null && <p className="muted">Checking…</p>}
+      {conn === null && <p>Not connected.</p>}
+      {conn && <p>{active ? "Connected." : conn.status === "revoked" || conn.status === "error" ? "The connection stopped working. Connect again." : "Not connected."}</p>}
+      {active && missing.length > 0 && <Notice kind="info">Some Oura data is not shared: {missing.join(", ")}. Connect again and allow all items.</Notice>}
+      {s.error != null && <Notice kind="error">{message(s.error)}</Notice>}
+      {conn !== undefined && (
+        <button className="btn btn-primary" onClick={() => s.onSubmit()} disabled={s.busy}>
+          {active ? "Connect again" : "Connect Oura"}
+        </button>
+      )}
+    </section>
+  );
+}

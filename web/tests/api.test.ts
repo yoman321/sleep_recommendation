@@ -1,0 +1,180 @@
+// W1 (plans/web-app.md): the API client. A fake fetch records each call; a
+// fake storage stands in for sessionStorage.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ApiError, TOKEN_KEY, USER_KEY, apiBase, createApi, readUrls } from "../src/lib/api.ts";
+import type { KeyValueStore, User } from "../src/lib/api.ts";
+
+const BASE = "http://127.0.0.1:8080";
+const TOKEN = "slp_" + "a".repeat(43);
+const UID = "11111111-2222-3333-4444-555555555555";
+
+class MemStore implements KeyValueStore {
+  m = new Map<string, string>();
+  getItem(k: string) {
+    return this.m.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.m.set(k, v);
+  }
+  removeItem(k: string) {
+    this.m.delete(k);
+  }
+}
+
+interface Call {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: string | null;
+}
+
+type Reply = { status: number; body?: unknown; type?: string } | "throw";
+
+function setup(replies: Reply[], loggedIn = true) {
+  const calls: Call[] = [];
+  const storage = new MemStore();
+  if (loggedIn) {
+    storage.setItem(TOKEN_KEY, TOKEN);
+    storage.setItem(USER_KEY, UID);
+  }
+  let loggedOut = 0;
+  const fetch = async (url: string, init: RequestInit) => {
+    const headers: Record<string, string> = {};
+    new Headers(init.headers).forEach((v, k) => (headers[k] = v));
+    calls.push({ url, method: init.method ?? "GET", headers, body: typeof init.body === "string" ? init.body : null });
+    const r = replies.shift() ?? { status: 200, body: {} };
+    if (r === "throw") throw new TypeError("network down");
+    if (r.status === 204) return new Response(null, { status: 204 });
+    const text = r.type === "text/html" ? String(r.body) : JSON.stringify(r.body ?? {});
+    return new Response(text, { status: r.status, headers: { "Content-Type": r.type ?? "application/json" } });
+  };
+  const api = createApi({ base: BASE, fetch, storage, onLoggedOut: () => loggedOut++ });
+  return { api, calls, storage, loggedOut: () => loggedOut };
+}
+
+const tokenReply = { status: 200, body: { token: TOKEN, user_id: UID, expires_at: "2027-03-15T00:00:00Z" } };
+const me: User = { id: UID, display_name: "Pat", timezone: "America/Toronto", prep_minutes: 45, default_sleep_need_minutes: 450, settings: { onboarding_step: "done" } };
+
+test("login: one JSON POST, no Authorization, then the token is kept", async () => {
+  const { api, calls, storage } = setup([tokenReply], false);
+  await api.login({ email: "pat@example.com", password: "pw-0123456789" });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, BASE + "/v1/auth/login");
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].headers["content-type"], "application/json");
+  assert.equal(calls[0].headers["authorization"], undefined);
+  assert.equal(storage.m.size, 2);
+  assert.equal(storage.getItem(TOKEN_KEY), TOKEN);
+  assert.equal(storage.getItem(USER_KEY), UID);
+});
+
+test("me: Bearer header, never the token in the URL", async () => {
+  const { api, calls } = setup([{ status: 200, body: me }]);
+  const got = await api.me();
+  assert.equal(got.id, UID);
+  assert.equal(calls[0].url, BASE + "/v1/me");
+  assert.equal(calls[0].headers["authorization"], "Bearer " + TOKEN);
+  assert.equal(calls[0].url.includes(TOKEN), false);
+});
+
+test("a 401 on a token route logs out once; a 401 from login does not", async () => {
+  const t = setup([{ status: 401, body: { error: { code: "unauthorized", message: "x" } } }]);
+  await assert.rejects(t.api.me(), (e: unknown) => e instanceof ApiError && e.status === 401);
+  assert.equal(t.storage.m.size, 0);
+  assert.equal(t.loggedOut(), 1);
+
+  const l = setup([{ status: 401, body: { error: { code: "invalid_login", message: "wrong email or password" } } }]);
+  await assert.rejects(l.api.login({ email: "a@b.co", password: "x" }), (e: unknown) => e instanceof ApiError && e.code === "invalid_login");
+  assert.equal(l.storage.m.size, 2);
+  assert.equal(l.loggedOut(), 0);
+});
+
+test("a non-JSON answer or a failed fetch is a network error", async () => {
+  const h = setup([{ status: 502, body: "<html>bad gateway</html>", type: "text/html" }]);
+  await assert.rejects(h.api.me(), (e: unknown) => e instanceof ApiError && e.code === "network");
+  const t = setup(["throw"]);
+  await assert.rejects(t.api.me(), (e: unknown) => e instanceof ApiError && e.code === "network");
+});
+
+test("errors keep the code and the field", async () => {
+  const { api } = setup([{ status: 400, body: { error: { code: "wrong_password", message: "m", field: "current_password" } } }]);
+  await assert.rejects(api.changePassword("a", "b"), (e: unknown) => e instanceof ApiError && e.status === 400 && e.code === "wrong_password" && e.field === "current_password");
+});
+
+test("logout: one call, storage empty whatever the answer", async () => {
+  for (const reply of [{ status: 204 }, { status: 500, body: { error: { code: "internal", message: "x" } } }, "throw"] as Reply[]) {
+    const { api, calls, storage } = setup([reply]);
+    await api.logout();
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, BASE + "/v1/me/logout");
+    assert.equal(calls[0].method, "POST");
+    assert.equal(calls[0].headers["authorization"], "Bearer " + TOKEN);
+    assert.equal(storage.m.size, 0);
+  }
+});
+
+test("change password keeps the new token", async () => {
+  const next = "slp_" + "b".repeat(43);
+  const { api, calls, storage } = setup([{ status: 200, body: { token: next, user_id: UID, expires_at: "x" } }]);
+  await api.changePassword("old-password-1", "new-password-2");
+  assert.equal(calls[0].url, BASE + "/v1/me/password");
+  assert.deepEqual(JSON.parse(calls[0].body ?? ""), { current_password: "old-password-1", new_password: "new-password-2" });
+  assert.equal(storage.getItem(TOKEN_KEY), next);
+});
+
+test("updateUser sends all five fields, so PUT keeps the ones not changed", async () => {
+  const { api, calls } = setup([{ status: 200, body: me }]);
+  await api.updateUser(me, { display_name: "Sam" });
+  assert.equal(calls[0].method, "PUT");
+  assert.equal(calls[0].url, BASE + "/v1/users/" + UID);
+  const sent = JSON.parse(calls[0].body ?? "");
+  assert.deepEqual(Object.keys(sent).sort(), ["default_sleep_need_minutes", "display_name", "prep_minutes", "settings", "timezone"]);
+  assert.equal(sent.display_name, "Sam");
+  assert.equal(sent.prep_minutes, 45);
+  assert.equal(sent.default_sleep_need_minutes, 450);
+  assert.equal(sent.timezone, "America/Toronto");
+});
+
+test("apiBase takes local origins only", () => {
+  assert.equal(apiBase(undefined), "http://127.0.0.1:8080");
+  assert.equal(apiBase(""), "http://127.0.0.1:8080");
+  assert.equal(apiBase("http://localhost:18080"), "http://localhost:18080");
+  assert.throws(() => apiBase("https://example.com"));
+  assert.throws(() => apiBase("http://localhost:8080/api"));
+});
+
+const NOW = new Date("2026-12-15T17:00:00Z");
+const U = BASE + "/v1/users/" + UID;
+const DAY_F = "2026-12-15T05%3A00%3A00Z";
+const DAY_T = "2026-12-16T05%3A00%3A00Z";
+
+test("the dashboard reads exactly these URLs", () => {
+  assert.deepEqual(readUrls(BASE, UID, "America/Toronto", NOW), {
+    tonight: U + "/recommendations?from=2026-12-16&to=2026-12-17&limit=1",
+    latest: U + "/recommendations?limit=1",
+    steps: U + "/provider-documents?type=daily_activity&from=2026-12-09&to=2026-12-16&limit=7",
+    workouts: U + "/workouts?from=" + DAY_F + "&to=" + DAY_T + "&limit=50",
+    heartRate: U + "/time-series?metric=heart_rate&source=oura&from=" + DAY_F + "&to=" + DAY_T,
+    lastNight: U + "/nights/2026-12-15/detail",
+    connections: U + "/connections",
+  });
+});
+
+test("tonight falls back to the latest plan when tonight has none", async () => {
+  const row = { id: "r1", night: "2026-12-14", plan: {}, confidence: "low", explanation: "x", explanation_source: "template", created_at: "2026-12-14T03:00:00Z" };
+  const { api, calls } = setup([{ status: 200, body: { items: [] } }, { status: 200, body: { items: [row] } }]);
+  const got = await api.tonight(me, NOW);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, U + "/recommendations?from=2026-12-16&to=2026-12-17&limit=1");
+  assert.equal(calls[1].url, U + "/recommendations?limit=1");
+  assert.equal(got.plan, null);
+  assert.equal(got.latest?.id, "r1");
+});
+
+test("last night: a 404 is no night, not an error, and does not log out", async () => {
+  const { api, storage, loggedOut } = setup([{ status: 404, body: { error: { code: "not_found", message: "no such record" } } }]);
+  assert.equal(await api.lastNight(me, NOW), null);
+  assert.equal(storage.m.size, 2);
+  assert.equal(loggedOut(), 0);
+});

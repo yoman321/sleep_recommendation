@@ -71,8 +71,13 @@ func writeStoreError(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.Error("request failed", "method", r.Method, "pattern", r.Pattern, "err", err) // pattern, not path: paths hold user ids
+	logInternal(r, err)
 	writeError(w, http.StatusInternalServerError, "internal", "internal error")
+}
+
+// logInternal logs a 500's cause. Pattern, not path: paths hold user ids.
+func logInternal(r *http.Request, err error) {
+	slog.Error("request failed", "method", r.Method, "pattern", r.Pattern, "err", err)
 }
 
 // decodeJSON reads a JSON body into v, rejecting unknown fields and trailing data.

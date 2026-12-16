@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 )
@@ -152,4 +153,45 @@ func trimPtr(s *string) *string {
 		return nil
 	}
 	return &t
+}
+
+// validEmail trims and lowercases an email in place. Only printable ASCII:
+// Go and Postgres lowercase it the same way, and net/smtp has no SMTPUTF8.
+// One @, a local part, and a dot inside the domain (plans/email-auth.md).
+func validEmail(field string, v *string) error {
+	s := strings.TrimSpace(*v)
+	if s == "" {
+		return invalid(field, "is required")
+	}
+	if len(s) > 254 {
+		return invalid(field, "must be at most 254 characters")
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] <= ' ' || s[i] > '~' {
+			return invalid(field, "must be a plain email address (ASCII letters, digits and symbols, no spaces)")
+		}
+	}
+	local, domain, ok := strings.Cut(s, "@")
+	dot := strings.LastIndexByte(domain, '.')
+	if !ok || local == "" || strings.Contains(domain, "@") || dot <= 0 || dot == len(domain)-1 {
+		return invalid(field, "must be an email address such as name@example.com")
+	}
+	*v = strings.ToLower(s)
+	return nil
+}
+
+// validPassword wants 10 to 128 characters (runes), and nothing else.
+func validPassword(field, v string) error {
+	if n := utf8.RuneCountInString(v); n < 10 || n > 128 {
+		return invalid(field, "must be 10 to 128 characters")
+	}
+	return nil
+}
+
+// validCode wants exactly 6 ASCII digits.
+func validCode(field, v string) error {
+	if len(v) != 6 || strings.Trim(v, "0123456789") != "" {
+		return invalid(field, "must be the 6-digit code from the email")
+	}
+	return nil
 }

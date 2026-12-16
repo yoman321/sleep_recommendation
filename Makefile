@@ -4,7 +4,7 @@ export
 
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help setup worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin run test test-unit test-full test-one smoke up down logs build fmt vet lint
+.PHONY: help setup web-setup web-dev worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin run test test-unit test-full test-one smoke up down logs build fmt vet lint
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-13s %s\n", $$1, $$2}'
@@ -13,6 +13,16 @@ setup: ## Make .env from .env.example if missing, download Go modules, make the 
 	@[ -f .env ] || { cp .env.example .env && echo "made .env from .env.example"; }
 	cd gateway && go mod download
 	$(MAKE) worker-setup
+	$(MAKE) web-setup
+
+# The web app (plans/web-app.md): its logic tests run under Node's own runner.
+WEB_TEST := cd web && node --test 'tests/*.test.ts'
+
+web-setup: ## Install the web app's packages from web/package-lock.json
+	cd web && npm ci --no-fund --no-audit
+
+web-dev: ## Run the web app on http://localhost:5173 (VITE_API_URL picks the gateway; default http://127.0.0.1:8080)
+	cd web && node_modules/.bin/vite
 
 # The Python worker (plans/oura-nights.md). Its own venv; wheels only, never a build from source.
 PY := worker/.venv/bin/python
@@ -49,8 +59,9 @@ run: ## Run the gateway locally on 127.0.0.1:8080 (needs DATABASE_URL)
 admin: ## Run a gateway user or token command: make admin ARGS='token create --user <id>'
 	cd gateway && go run ./cmd/gateway $(ARGS)
 
-build: ## Build the gateway binary into gateway/bin
+build: ## Build the gateway binary into gateway/bin, and the web app into web/dist
 	cd gateway && go build -o bin/gateway ./cmd/gateway
+	cd web && node_modules/.bin/vite build --logLevel warn
 
 test: ## Unit tests, plus database tests when TEST_DATABASE_URL is set
 	cd gateway && go test ./...
@@ -58,23 +69,27 @@ test: ## Unit tests, plus database tests when TEST_DATABASE_URL is set
 test-unit: ## Fast: unit tests only, no database
 	cd gateway && TEST_DATABASE_URL= go test -count=1 ./...
 	cd worker && TEST_DATABASE_URL= .venv/bin/python -m pytest -q
+	$(WEB_TEST)
 
 test-full: ## Unit and database tests. Fails if TEST_DATABASE_URL is not set
 	@[ -n "$(TEST_DATABASE_URL)" ] || { echo "TEST_DATABASE_URL is not set, so database tests would skip. See .env.example."; exit 1; }
 	cd gateway && go test -count=1 ./...
 	cd gateway && DATABASE_URL="$(TEST_DATABASE_URL)" go run ./cmd/gateway migrate
 	cd worker && DATABASE_URL="$(TEST_DATABASE_URL)" .venv/bin/python -m pytest -q
+	$(WEB_TEST)
 
 test-one: ## One test, verbose, no cache: make test-one RUN=TestCRUD [PKG=./internal/api]
 	@[ -n "$(RUN)" ] || { echo "usage: make test-one RUN=TestName [PKG=./internal/api]"; exit 1; }
 	cd gateway && go test -count=1 -v -run '$(RUN)' $(or $(PKG),./...)
 
-vet: ## Typecheck: go vet (compiles the tests too); byte-compile the worker
+vet: ## Typecheck: go vet (compiles the tests too); byte-compile the worker; tsc over the web app
 	cd gateway && go vet ./...
 	$(PY) -m compileall -q worker/sleepworker worker/tests
+	cd web && node_modules/.bin/tsc --noEmit -p .
 
-lint: ## Fail if any Go file is not gofmt-formatted
+lint: ## Fail if any Go file is not gofmt-formatted, or the web app has a banned call or outside URL
 	@cd gateway && out=$$(gofmt -l .); [ -z "$$out" ] || { echo "not gofmt-formatted:"; echo "$$out"; exit 1; }
+	@node web/scripts/lint.ts
 
 fmt: ## gofmt
 	cd gateway && gofmt -w .

@@ -48,6 +48,11 @@ TOKEN=$(admin token create --user "$USER_ID" --name smoke)
 expect 200 GET /healthz
 expect 401 GET "$U"
 expect 401 GET "$U/workouts"
+# Email sign-in needs no token; an unknown email is the one 401 (plans/email-auth.md).
+code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
+  -d '{"email":"smoke-nobody@example.com","password":"not-a-real-password"}' "$BASE/v1/auth/login")
+printf '%-6s %-60s %s (no token)\n' POST /v1/auth/login "$code" >&2
+[ "$code" = 401 ] || { echo "expected 401, got $code" >&2; exit 1; }
 
 call POST $U/connections '{"provider":"oura","scopes":["daily","heartrate"]}' >/dev/null
 SLEEP_ID=$(call POST $U/sleep-sessions '{"source":"oura","source_id":"smoke-sleep-1","day":"2026-12-12","start_at":"2026-12-11T23:05:00-05:00","end_at":"2026-12-12T06:50:00-05:00","tz":"America/Toronto","sleep_type":"long_sleep","total_sleep_seconds":25800,"deep_seconds":5400,"rem_seconds":6000,"latency_seconds":600,"efficiency":90}' | jq -r .id)
@@ -69,4 +74,16 @@ call GET "$U/sleep-sessions/$SLEEP_ID" | jq '{start_at, end_at, tz, efficiency}'
 code=$(curl -sS -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$BASE/v1/users")
 printf '%-6s %-60s %s\n' GET /v1/users "$code" >&2
 [ "$code" = 404 ] || { echo "expected 404 for GET /v1/users, got $code" >&2; exit 1; }
+# The page's own routes (plans/web-app.md): a CLI user has no login yet.
+expect 401 GET /v1/me/login
+[ "$(call GET /v1/me/login | jq -c .)" = '{"email":null,"has_password":false}' ] || { echo "expected no login" >&2; exit 1; }
+# Logout ends only the token that calls it: a second token logs out, the first still works.
+MAIN=$TOKEN
+TOKEN=$(admin token create --user "$USER_ID" --name smoke-logout)
+call POST /v1/me/logout >/dev/null
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$TOKEN") "$BASE/v1/me")
+printf '%-6s %-60s %s (logged out)\n' GET /v1/me "$code" >&2
+TOKEN=$MAIN
+[ "$code" = 401 ] || { echo "expected 401 after logout, got $code" >&2; exit 1; }
+call GET /v1/me >/dev/null
 echo "smoke test passed" >&2

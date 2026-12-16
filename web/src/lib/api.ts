@@ -1,0 +1,291 @@
+// The gateway's API, for the page. The token is sent only as
+// "Authorization: Bearer", never in a URL, and kept only in the storage the
+// page passes in (sessionStorage: gone when the tab closes).
+
+import type { Document, SeriesPoint } from "./activity.ts";
+import { pickTonight } from "./plan.ts";
+import type { Recommendation } from "./plan.ts";
+import { addDays, dayRange, zonedToday } from "./time.ts";
+
+export const TOKEN_KEY = "sleepplanner.token";
+export const USER_KEY = "sleepplanner.user_id";
+
+export interface KeyValueStore {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  field: string | null;
+  constructor(status: number, code: string, message: string, field: string | null = null) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.field = field;
+  }
+}
+
+export interface User {
+  id: string;
+  display_name: string;
+  timezone: string;
+  prep_minutes: number;
+  default_sleep_need_minutes: number;
+  settings: Record<string, unknown>;
+}
+
+export interface UserPatch {
+  display_name?: string;
+  timezone?: string;
+  prep_minutes?: number;
+  default_sleep_need_minutes?: number;
+  settings?: Record<string, unknown>;
+}
+
+export interface LoginInfo {
+  email: string | null;
+  has_password: boolean;
+}
+
+export interface Connection {
+  provider: string;
+  status: string;
+  has_tokens: boolean;
+  missing_scopes: string[] | null;
+}
+
+export interface Workout {
+  id: string;
+  sport: string;
+  start_at: string;
+  end_at: string;
+  intensity: string | null;
+  avg_heart_rate: number | null;
+  energy_kcal: number | null;
+}
+
+export interface SleepSession {
+  start_at: string;
+  end_at: string;
+  total_sleep_seconds: number | null;
+  deep_seconds: number | null;
+  rem_seconds: number | null;
+  light_seconds: number | null;
+  awake_seconds: number | null;
+  efficiency: number | null;
+  lowest_heart_rate: number | null;
+  avg_hrv_ms: number | null;
+}
+
+export interface NightDetail {
+  night: { day: string };
+  main_sleep: SleepSession | null;
+  naps: SleepSession[];
+  scores: {
+    oura_sleep_score: { score: number | null } | null;
+    oura_readiness_score: { score: number | null } | null;
+  };
+}
+
+export interface ReadUrls {
+  tonight: string;
+  latest: string;
+  steps: string;
+  workouts: string;
+  heartRate: string;
+  lastNight: string;
+  connections: string;
+}
+
+const DEFAULT_BASE = "http://127.0.0.1:8080";
+
+// apiBase is the gateway's origin. It must be on this machine, like the
+// gateway's own CORS_ORIGINS: the gateway has no TLS yet (docs/project.md).
+export function apiBase(v: string | undefined): string {
+  if (!v) return DEFAULT_BASE;
+  let u: URL;
+  try {
+    u = new URL(v);
+  } catch {
+    throw new Error("VITE_API_URL is not a URL: " + v);
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  if (!local || (u.protocol !== "http:" && u.protocol !== "https:") || v !== u.protocol + "//" + u.host) {
+    throw new Error("VITE_API_URL must be an origin on this machine, like http://127.0.0.1:8080 (no path): " + v);
+  }
+  return v;
+}
+
+// readUrls are the dashboard's reads (plans/web-app.md, Design 1). D is
+// today in the person's zone; tonight's plan is night D+1, the worker's
+// candidate night.
+export function readUrls(base: string, userId: string, tz: string, now: Date): ReadUrls {
+  const d = zonedToday(tz, now);
+  const day = dayRange(tz, d);
+  const u = `${base}/v1/users/${encodeURIComponent(userId)}`;
+  const q = (o: Record<string, string>) => new URLSearchParams(o).toString();
+  return {
+    tonight: `${u}/recommendations?` + q({ from: addDays(d, 1), to: addDays(d, 2), limit: "1" }),
+    latest: `${u}/recommendations?limit=1`,
+    steps: `${u}/provider-documents?` + q({ type: "daily_activity", from: addDays(d, -6), to: addDays(d, 1), limit: "7" }),
+    workouts: `${u}/workouts?` + q({ from: day.from, to: day.to, limit: "50" }),
+    heartRate: `${u}/time-series?` + q({ metric: "heart_rate", source: "oura", from: day.from, to: day.to }),
+    lastNight: `${u}/nights/${d}/detail`,
+    connections: `${u}/connections`,
+  };
+}
+
+export interface ApiOptions {
+  base: string;
+  fetch: FetchFn;
+  storage: KeyValueStore;
+  onLoggedOut: () => void;
+}
+
+export interface Api {
+  hasToken(): boolean;
+  userId(): string | null;
+  signup(b: { email: string; display_name: string; timezone: string }): Promise<void>;
+  verify(b: { email: string; code: string; password: string }): Promise<void>;
+  login(b: { email: string; password: string }): Promise<void>;
+  forgot(b: { email: string }): Promise<void>;
+  reset(b: { email: string; code: string; password: string }): Promise<void>;
+  logout(): Promise<void>;
+  changePassword(current: string, next: string): Promise<void>;
+  me(): Promise<User>;
+  meLogin(): Promise<LoginInfo>;
+  updateUser(me: User, patch: UserPatch): Promise<User>;
+  connections(): Promise<Connection[]>;
+  ouraAuthorize(): Promise<string>;
+  tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
+  stepsWeek(me: User, now: Date): Promise<Document[]>;
+  workouts(me: User, now: Date): Promise<Workout[]>;
+  heartRate(me: User, now: Date): Promise<SeriesPoint[]>;
+  lastNight(me: User, now: Date): Promise<NightDetail | null>;
+}
+
+const NETWORK = "Can't reach the sleep planner right now. Check that it is running, then try again.";
+
+interface TokenAnswer {
+  token: string;
+  user_id: string;
+}
+
+export function createApi(o: ApiOptions): Api {
+  const clear = () => {
+    o.storage.removeItem(TOKEN_KEY);
+    o.storage.removeItem(USER_KEY);
+  };
+  const keep = (a: TokenAnswer) => {
+    o.storage.setItem(TOKEN_KEY, a.token);
+    o.storage.setItem(USER_KEY, a.user_id);
+  };
+
+  // call sends one request. Token routes send the token as Bearer; a 401 on
+  // one means the token is gone, so the page signs out.
+  async function call<T>(method: string, url: string, opts: { body?: unknown; token?: boolean } = {}): Promise<T> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.token) {
+      const tok = o.storage.getItem(TOKEN_KEY);
+      if (!tok) {
+        clear();
+        o.onLoggedOut();
+        throw new ApiError(401, "unauthorized", "Please sign in again.");
+      }
+      headers["Authorization"] = "Bearer " + tok;
+    }
+    let res: Response;
+    try {
+      res = await o.fetch(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    } catch {
+      throw new ApiError(0, "network", NETWORK);
+    }
+    if (res.status === 204) return undefined as T;
+    let data: unknown;
+    try {
+      data = await res.json();
+    } catch {
+      throw new ApiError(res.status, "network", NETWORK);
+    }
+    if (res.ok) return data as T;
+    const e = ((data as { error?: { code?: string; message?: string; field?: string } })?.error) ?? {};
+    if (res.status === 401 && opts.token) {
+      clear();
+      o.onLoggedOut();
+    }
+    throw new ApiError(res.status, e.code ?? "error", e.message ?? "Something went wrong.", e.field ?? null);
+  }
+
+  const base = o.base;
+  const uid = () => o.storage.getItem(USER_KEY) ?? "";
+  const get = <T>(url: string) => call<T>("GET", url, { token: true });
+  const items = async <T>(url: string) => (await get<{ items: T[] }>(url)).items;
+  const urls = (me: User, now: Date) => readUrls(base, me.id, me.timezone, now);
+
+  return {
+    hasToken: () => o.storage.getItem(TOKEN_KEY) !== null,
+    userId: () => o.storage.getItem(USER_KEY),
+    signup: async (b) => {
+      await call("POST", base + "/v1/auth/signup", { body: b });
+    },
+    verify: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/verify", { body: b })),
+    login: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/login", { body: b })),
+    forgot: async (b) => {
+      await call("POST", base + "/v1/auth/forgot", { body: b });
+    },
+    reset: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/reset", { body: b })),
+    // logout clears the token here whatever the gateway answers.
+    logout: async () => {
+      try {
+        await call("POST", base + "/v1/me/logout", { token: true });
+      } catch {
+        // signed out here either way
+      } finally {
+        clear();
+      }
+    },
+    changePassword: async (current, next) =>
+      keep(await call<TokenAnswer>("POST", base + "/v1/me/password", { token: true, body: { current_password: current, new_password: next } })),
+    me: () => get<User>(base + "/v1/me"),
+    meLogin: () => get<LoginInfo>(base + "/v1/me/login"),
+    // PUT replaces the user, so every field is sent; the ones not in patch keep their values.
+    updateUser: (me, patch) =>
+      call<User>("PUT", `${base}/v1/users/${encodeURIComponent(me.id)}`, {
+        token: true,
+        body: {
+          display_name: patch.display_name ?? me.display_name,
+          timezone: patch.timezone ?? me.timezone,
+          prep_minutes: patch.prep_minutes ?? me.prep_minutes,
+          default_sleep_need_minutes: patch.default_sleep_need_minutes ?? me.default_sleep_need_minutes,
+          settings: patch.settings ?? me.settings,
+        },
+      }),
+    connections: () => items<Connection>(`${base}/v1/users/${encodeURIComponent(uid())}/connections`),
+    ouraAuthorize: async () =>
+      (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/oura/authorize`)).authorize_url,
+    tonight: async (me, now) => {
+      const night = addDays(zonedToday(me.timezone, now), 1);
+      const u = urls(me, now);
+      const rows = await items<Recommendation>(u.tonight);
+      if (rows.length > 0) return pickTonight(rows, night);
+      return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null };
+    },
+    stepsWeek: (me, now) => items<Document>(urls(me, now).steps),
+    workouts: (me, now) => items<Workout>(urls(me, now).workouts),
+    heartRate: (me, now) => items<SeriesPoint>(urls(me, now).heartRate),
+    lastNight: async (me, now) => {
+      try {
+        return await get<NightDetail>(urls(me, now).lastNight);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }
+    },
+  };
+}

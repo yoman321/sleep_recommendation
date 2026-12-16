@@ -4,7 +4,7 @@ Work not yet started. Roughly in build-plan order.
 
 - Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after TLS and a public URL (API auth exists).
 - Scheduled sync phase 5 (`plans/oura-scheduled-sync.md`): check a real `daily` run on the user's ring. Needs a human.
-- Frontend: show Oura permission errors and notices, with their `action_url` as a button.
+- Web app: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
 - Whoop in: same shape as Oura.
 - Work calendar in (Google, Microsoft): busy times only, into `busy_blocks`.
@@ -12,7 +12,6 @@ Work not yet started. Roughly in build-plan order.
 - Per-person consent to send a person's data to a model. v1 has one switch, `PLANNER`, for the whole worker (`plans/llm-planner.md`, A1).
 - Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).
 - Prompt caching for the planner call. One call per person per evening, so a 5-minute cache would never be hit today.
-- A frontend that shows a plan's tips.
 - Plan delivery: calendar events and notifications.
 - Re-plans in the evening (a calendar change), including re-asking the model. One plan per night for now.
 - Wake time from the calendar (first commitment − prep time). The usual wake is used for now.
@@ -27,7 +26,6 @@ Work not yet started. Roughly in build-plan order.
 - Webhooks from providers, with verification.
 - TLS, CORS and a public URL for the gateway. Token auth exists (`plans/api-auth.md`); the gateway stays on 127.0.0.1 until TLS.
 - Rate limits on failed tokens (401s). Needed once the gateway is reachable beyond localhost.
-- After the Oura connect, send the person's browser back to the page (a `return_to`, or a fixed page URL setting). Today it ends on the callback's JSON (`plans/fe-ready.md`).
 - `CORS_ORIGINS` takes any 1 to 5 digit port, so `http://localhost:0` or `:99999` is accepted (it never matches a real `Origin`). Check 1..65535 (`plans/fe-ready.impl-review.md` 1).
 - CORS for origins beyond this machine, once there is TLS (`plans/fe-ready.md` A1).
 - `last_used_at` on API tokens, to spot unused ones (cut from `plans/api-auth.md`).
@@ -36,6 +34,9 @@ Work not yet started. Roughly in build-plan order.
 - Export all of a user's data as JSON and Parquet.
 - Tables not made yet: `jobs` (`label_runs` and `plan_runs` plus a timer are enough for one worker), `deliveries`, `eval_results`.
 - No endpoints yet for `workout_links` and `raw_payloads`. Add only if something needs them.
+
+- Email sign-in follow-ups (out of `plans/email-auth.md`): sign-up from other devices (needs TLS); a mail queue, so a slow SMTP server never holds a request.
+- Web app follow-ups (out of `plans/web-app.md`): serve `web/dist` from the gateway; a "sync now" button and sync notices; deleting one's account from the page; themes.
 
 ## Found while working
 

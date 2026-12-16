@@ -3,6 +3,7 @@
 //
 //	user create --name N [--timezone TZ]   prints the new user's id
 //	user list                              id, name, timezone, created_at
+//	user set-email --user ID --email E     gives the user a login email; prints nothing
 //	token create --user ID [--name N]      prints the new token, once
 //	token list --user ID                   id, name, created_at, expires_at, revoked_at or -
 //	token revoke --id TOKEN_ID
@@ -23,7 +24,7 @@ import (
 	"sleepplanner/gateway/internal/store"
 )
 
-const usage = "want: user create|list, token create|list|revoke"
+const usage = "want: user create|list|set-email, token create|list|revoke"
 
 // Run runs one command. On error it writes nothing to stdout.
 func Run(ctx context.Context, st *store.Store, args []string, stdout, stderr io.Writer) error {
@@ -45,6 +46,12 @@ func Run(ctx context.Context, st *store.Store, args []string, stdout, stderr io.
 	case "user list":
 		if err = parse(fs, rest); err == nil {
 			err = userList(ctx, st, &out)
+		}
+	case "user set-email":
+		user := fs.String("user", "", "user id")
+		email := fs.String("email", "", "login email")
+		if err = parse(fs, rest); err == nil {
+			err = userSetEmail(ctx, st, *user, *email)
 		}
 	case "token create":
 		user := fs.String("user", "", "user id")
@@ -106,6 +113,19 @@ func userList(ctx context.Context, st *store.Store, out io.Writer) error {
 		fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", u.ID, u.DisplayName, u.Timezone, utc(u.CreatedAt))
 	}
 	return nil
+}
+
+// userSetEmail gives a user a login email (plans/email-auth.md), keeping any
+// password. It sends no mail: the person proves the address with Forgot password.
+func userSetEmail(ctx context.Context, st *store.Store, userID, email string) error {
+	err := st.Logins.SetEmail(ctx, userID, email)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return fmt.Errorf("no user with id %s", userID)
+	case errors.Is(err, store.ErrEmailTaken):
+		return errors.New("another user already has that email")
+	}
+	return err
 }
 
 func tokenCreate(ctx context.Context, st *store.Store, out io.Writer, userID, name string) error {

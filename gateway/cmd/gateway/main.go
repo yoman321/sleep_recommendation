@@ -3,7 +3,7 @@
 //	gateway            serve the HTTP API
 //	gateway migrate    apply pending migrations, then exit
 //	gateway migrate down   roll back the latest migration, then exit
-//	gateway user ...   make or list users (internal/cli)
+//	gateway user ...   make or list users, or set a login email (internal/cli)
 //	gateway token ...  make, list or revoke API tokens (internal/cli)
 //
 // Configuration comes from environment variables (see .env.example at the repo root).
@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -50,6 +51,9 @@ type config struct {
 	// corsOrigins are the local origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	corsOrigins []string
+	// webAppURL is where the Oura callback sends the browser back
+	// (WEB_APP_URL). Empty: the callback answers JSON.
+	webAppURL string
 }
 
 func loadConfig() (config, error) {
@@ -69,6 +73,9 @@ func loadConfig() (config, error) {
 	}
 	c.sealer = sealer
 	if c.corsOrigins, err = loadCORSOrigins(os.Getenv("CORS_ORIGINS")); err != nil {
+		return c, err
+	}
+	if c.webAppURL, err = loadWebAppURL(os.Getenv("WEB_APP_URL"), c.corsOrigins); err != nil {
 		return c, err
 	}
 	c.oura = api.OuraConfig{
@@ -116,6 +123,24 @@ func loadCORSOrigins(v string) ([]string, error) {
 	return out, nil
 }
 
+// loadWebAppURL reads WEB_APP_URL, the web app's origin (plans/web-app.md,
+// Design 5). Like CORS_ORIGINS it must be on this machine, and it must be one
+// of CORS_ORIGINS too: the page there calls the API. A bad value stops the
+// gateway, the CLI included.
+func loadWebAppURL(v string, cors []string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	if !localOrigin(v) {
+		return "", fmt.Errorf("WEB_APP_URL: %q is not an origin on this machine (want e.g. http://localhost:5173, no path)", v)
+	}
+	if !slices.Contains(cors, v) {
+		return "", fmt.Errorf("WEB_APP_URL: %q is not in CORS_ORIGINS; add it there too", v)
+	}
+	return v, nil
+}
+
 // localOrigin reports whether o is exactly scheme://host[:port] with a local host.
 func localOrigin(o string) bool {
 	u, err := url.Parse(o)
@@ -141,7 +166,7 @@ func localOrigin(o string) bool {
 
 // apiConfig is the server's config from the gateway's.
 func apiConfig(c config) api.Config {
-	return api.Config{Sealer: c.sealer, Oura: c.oura, CORSOrigins: c.corsOrigins}
+	return api.Config{Sealer: c.sealer, Oura: c.oura, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL}
 }
 
 func envOr(key, def string) string {
@@ -223,6 +248,16 @@ func run() error {
 
 	st := store.New(pool)
 	apiCfg := apiConfig(cfg)
+	// Only here, not in loadConfig: the CLI sends no mail (plans/email-auth.md).
+	smtp, err := loadMail()
+	if err != nil {
+		return err
+	}
+	if smtp != nil {
+		apiCfg.Mail = smtp // a nil *mail.SMTP would make a non-nil Sender
+	} else {
+		slog.Info("email not configured; sign-up and forgot-password answer 503 (needs SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM)")
+	}
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,
 		Handler:           api.NewServerWithConfig(st, apiCfg),
