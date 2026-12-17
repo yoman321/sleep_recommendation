@@ -123,7 +123,7 @@
   "engine": {
     "kind": "llm",
     "rules_version": "rules-2",
-    "prompt_version": "prompt-6",
+    "prompt_version": "prompt-7",
     "fallback_reason": null,
     "checks": [
       {
@@ -219,6 +219,15 @@
       }
     ],
     "advice_dropped_reason": null,
+    "advice_worst": [
+      "sleep",
+      "rested",
+      "efficiency",
+      "fall_asleep",
+      "hrv",
+      "resting_hr"
+    ],
+    "advice_answered_worst": false,
     "reason_checks": [
       {
         "about": "wake_time_local",

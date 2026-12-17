@@ -12,8 +12,17 @@ from pathlib import Path
 import pandas as pd
 
 from . import advice, day_plan, rule_plan
+from . import recap as recap_mod  # `recap` is a parameter name here
 
 RECAP_HEADER = "## Yesterday and last night"
+# The recap's lines far from usual, named after it (plans/advice-fixes.md, Design 1).
+WORST_LEAD = "Biggest changes from usual, worst first: "
+WORST_NONE = "Biggest changes from usual: none."
+WORST_RULE = ("- One advice item answers `{first}`, the biggest change: it cites that line in its `why` and says what "
+              "to do today about it, such as daylight soon after waking or a short nap early in the afternoon.")
+# Exactly what advice._at_deadline checks, no wider (Design 3, A9).
+DEADLINE_RULE = ("- If an advice item's `text` names the time of `caffeine_cutoff_local` or `workout_cutoff_local`, "
+                 "its `at_local` is that time.")
 RECAP_INTRO = ("What happened yesterday and last night, each next to this person's usual (the median of their "
                "last 28 days). Cite a line by its key, the word before the colon. A line that says `not recorded`, "
                "`not logged` or `none` has nothing to cite.")
@@ -80,12 +89,14 @@ def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict
                   f"- timezone: {tz}", f"- plan made at (local): {local_now}"]
     fact_lines += [f"- {k}: {'null' if v is None else v}" for k, v in facts.items()]
     recap_lines = "\n".join(f"- {x['text']}" for x in recap) or "(none)"
+    worst = recap_mod.worst(recap)
+    worst_line = WORST_LEAD + _ticked(worst) + "." if worst else WORST_NONE
 
     findings = "\n\n".join(_finding_text(r) for r in research.itertuples())
     return "\n\n".join([
         TASK,
         "## Tonight's facts\n\n" + "\n".join(fact_lines),
-        RECAP_HEADER + "\n\n" + RECAP_INTRO + "\n\n" + recap_lines,
+        RECAP_HEADER + "\n\n" + RECAP_INTRO + "\n\n" + recap_lines + "\n\n" + worst_line,
         "## Research findings\n\n" + findings,
         OUTPUT_SHAPE,
         answer_rules(facts, rules, recap, evening),
@@ -141,6 +152,10 @@ def _advice_rules(facts: dict, recap, evening) -> list[str]:
                      "`busy_today` line. A `caffeine` item is no later than `caffeine_cutoff_local`, an `exercise` "
                      "item no later than `workout_cutoff_local`.")
     lines.append(f"- A recap line an advice item may cite is one of: {_ticked(keys) if keys else '(none)'}.")
+    worst = recap_mod.worst(recap)
+    if worst:
+        lines.append(WORST_RULE.format(first=worst[0]))
+    lines.append(DEADLINE_RULE)
     return lines
 
 

@@ -10,7 +10,7 @@ import json
 
 from . import advice, checks, rule_plan
 
-PROMPT_VERSION = "prompt-6"  # a recap in place of the nights table; advice in place of tips (plans/recap-advice.md)
+PROMPT_VERSION = "prompt-7"  # the recap's worst lines and the deadline rule (plans/advice-fixes.md)
 # What each reason source cites: a name, never text (engine.reason_checks).
 CITE = {"rule": "rule", "your_nights": "fact", "research": "finding_id"}
 
@@ -99,10 +99,12 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
                               "result": checks.check_reason(r, proposal, ctx)} for r in proposal["reasons"]]
             proposal["reasons"] = [r for r, c in zip(proposal["reasons"], reason_checks) if c["result"] != "failed"]
             logged["reasons_dropped"] = sum(c["result"] == "failed" for c in reason_checks)
+            logged["advice_answered_worst"] = adv["advice_answered_worst"]  # a bool or null: never a line key
             engine = {"kind": "llm", "rules_version": rules.version, "prompt_version": PROMPT_VERSION,
                       "fallback_reason": None, "checks": llm_checks, "llm_checks": llm_checks,
                       "model_call": model_call, "tip_checks": None, "tips_dropped_reason": None,
                       "advice_checks": adv["advice_checks"], "advice_dropped_reason": adv["advice_dropped_reason"],
+                      "advice_worst": adv["advice_worst"], "advice_answered_worst": adv["advice_answered_worst"],
                       "reason_checks": reason_checks}
             return _result(proposal, adv["kept"], engine, rule["confidence"], "llm",
                            f"llm-{pl.name}-{PROMPT_VERSION}", logged)
@@ -116,7 +118,8 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     engine = {"kind": "rules", "rules_version": rules.version, "prompt_version": None,
               "fallback_reason": fallback, "checks": own, "llm_checks": llm_checks, "model_call": model_call,
               "tip_checks": None, "tips_dropped_reason": None, "advice_checks": None,
-              "advice_dropped_reason": None, "reason_checks": None}
+              "advice_dropped_reason": None, "advice_worst": None, "advice_answered_worst": None,
+              "reason_checks": None}
     return _result(rule["proposal"], [], engine, rule["confidence"], "template", rules.version, logged)
 
 

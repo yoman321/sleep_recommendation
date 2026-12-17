@@ -4,6 +4,8 @@ An advice item is one thing to do today: a category from a fixed menu, a local
 time, one sentence, and 1 to 3 reasons (a recap line or a research finding).
 Items are checked only on an LLM plan that passed the 9 plan checks, against
 that plan's times. A failed item is dropped; the plan is kept.
+An item that names a cutoff sits at it (plans/advice-fixes.md, Design 3), and
+the list says whether the recap's worst line was answered (Design 1).
 """
 
 import datetime as dt
@@ -12,7 +14,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from . import checks, day_plan, rule_plan, zones
+from . import checks, day_plan, recap, rule_plan, zones
 
 CATEGORIES = ["caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down"]
 MAX_ADVICE = 5
@@ -22,6 +24,7 @@ BLOCKED_FACTORS = {"referral", "wearable_accuracy", "shift_work", "jet_lag"}
 ITEM_KEYS = {"category", "at_local", "text", "why"}
 WHY_KEYS = {"recap": {"source", "line"}, "research": {"source", "finding_id"}}
 CUTOFFS = {"caffeine": "caffeine_cutoff_local", "exercise": "workout_cutoff_local"}
+DEADLINES = ("caffeine_cutoff_local", "workout_cutoff_local")  # the plan's "by" times
 
 _TIME = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 _CLOCK = re.compile(r"\b(\d{1,2}):(\d{2})\b")
@@ -42,11 +45,21 @@ class AdviceContext:
 
 
 def check_advice(items, actx: AdviceContext) -> dict:
-    """The whole list: {"kept": [stored items], "advice_checks": [results], "advice_dropped_reason": str | None}."""
+    """The whole list: {"kept": [stored items], "advice_checks": [results], "advice_dropped_reason": str | None,
+    "advice_worst": [recap keys], "advice_answered_worst": bool | None}."""
+    worst = recap.worst(actx.recap)
+
+    def result(kept, results, dropped):
+        # Measured, never enforced: a miss keeps the advice (A2). Only kept items count (A3).
+        answered = None if not worst else any(
+            w["source"] == "recap" and w["line"] == worst[0] for it in kept for w in it["why"])
+        return {"kept": kept, "advice_checks": results, "advice_dropped_reason": dropped,
+                "advice_worst": worst, "advice_answered_worst": answered}
+
     if not isinstance(items, list):
-        return {"kept": [], "advice_checks": [], "advice_dropped_reason": "not_a_list"}
+        return result([], [], "not_a_list")
     if len(items) > MAX_ADVICE:
-        return {"kept": [], "advice_checks": [], "advice_dropped_reason": "too_many"}
+        return result([], [], "too_many")
     results, seen = [], set()
     for it in items:
         r = check_item(it, actx)
@@ -57,7 +70,7 @@ def check_advice(items, actx: AdviceContext) -> dict:
             seen.add(key)
         results.append(r)
     kept = [_stored(it, actx) for it, r in zip(items, results) if r["result"] == "passed"]
-    return {"kept": kept, "advice_checks": results, "advice_dropped_reason": None}
+    return result(kept, results, None)
 
 
 def check_item(item, actx: AdviceContext) -> dict:
@@ -76,6 +89,8 @@ def check_item(item, actx: AdviceContext) -> dict:
             failed.append("advice_cutoffs")
         if any(s <= t < e for s, e in _blocks(actx)):
             failed.append("advice_free")
+        if not _at_deadline(item, actx):
+            failed.append("advice_deadline")
     if not _cites(item, actx):
         failed.append("advice_cites")
     if not _numbers(item, actx):
@@ -176,6 +191,13 @@ def _numbers(item, actx) -> bool:
     said = [float(x) for x in _NUMBER.findall(text)]
     said += [float(checks.NUMBER_WORDS[m.group(1).lower()]) for m in checks._NUMBER_WORD.finditer(text)]
     return all(x in numbers for x in said)
+
+
+def _at_deadline(item, actx) -> bool:
+    """An item whose text names a cutoff's clock is placed at that cutoff (finding ids stripped)."""
+    said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
+    at = item["at_local"][11:16]
+    return all(actx.plan[k][11:16] == at for k in DEADLINES if actx.plan.get(k) and actx.plan[k][11:16] in said)
 
 
 def _wording(item, actx) -> bool:

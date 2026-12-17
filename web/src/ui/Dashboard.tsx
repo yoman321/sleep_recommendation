@@ -116,9 +116,11 @@ const CATEGORY_ICONS: Record<string, ReactNode> = {
   wind_down: <Leaf />,
 };
 
+// A code row keeps its own icon, joined advice or not (plans/advice-fixes.md).
 function iconFor(plan: Plan, key: string): ReactNode {
+  if (STRIP_ICONS[key]) return STRIP_ICONS[key];
   const advice = adviceAt(plan, key);
-  return advice ? CATEGORY_ICONS[advice.category] : STRIP_ICONS[key];
+  return advice ? CATEGORY_ICONS[advice.category] : null;
 }
 
 // NowCard is the one thing to do now, its reasons, and the day in order. It

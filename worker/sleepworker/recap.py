@@ -16,16 +16,28 @@ LINE_KEYS = ["sleep", "fall_asleep", "bedtime", "wake", "efficiency", "hrv", "re
              "workouts", "naps", "rested", "caffeine", "alcohol", "busy_today", "first_commitment", "code_plan"]
 WINDOW_DAYS, MIN_NIGHTS = 28, 7  # readiness's usual: as baselines.py
 NOT_RECORDED = "not recorded"
-WORST_ORDER: list[str] = []  # stub for the advice-fixes gates
+# A line far from usual is "off" (plans/advice-fixes.md, Design 1). A first choice, not research (A1).
+# Outcome lines only, worst first: how long and how well they slept, and how they feel.
+WORST_ORDER = ["sleep", "rested", "readiness", "efficiency", "fall_asleep", "hrv", "resting_hr"]
+OFF = {
+    "sleep": lambda last, usual: last <= usual - 30,
+    "readiness": lambda last, usual: last <= usual - 10,
+    "efficiency": lambda last, usual: last <= usual - 5,
+    "fall_asleep": lambda last, usual: last >= usual + 10,
+    "hrv": lambda last, usual: last <= 0.85 * usual,
+    "resting_hr": lambda last, usual: last >= usual + 3,
+}
+RESTED_OFF_AT = 2  # a rating of this or lower, of 5
 
 
 def worst(lines) -> list[str]:
-    """Stub for the advice-fixes gates."""
-    return []
+    """The off lines' keys, in WORST_ORDER."""
+    off = {x["key"] for x in lines if x.get("off")}
+    return [k for k in WORST_ORDER if k in off]
 
 
 def build_recap(nights_rows, ratings, intake, busy, tz, night, facts, code_plan, *, rules) -> list[dict]:
-    """[{"key", "text", "citable"}], one per LINE_KEYS, in that order.
+    """[{"key", "text", "citable", "off"}], one per LINE_KEYS, in that order.
 
     nights_rows: {"day", "labels", "flags"}. ratings: rested ratings, {"occurred_at", "tz", "value"}.
     intake: caffeine and alcohol logs, {"kind", "occurred_at", "tz", "value"}. busy: {"start_at", "end_at"}.
@@ -36,8 +48,8 @@ def build_recap(nights_rows, ratings, intake, busy, tz, night, facts, code_plan,
     base = lab.get("baseline_28_days") or {}
     out = []
 
-    def add(key, text, citable):
-        out.append({"key": key, "text": f"{key}: {text}", "citable": citable})
+    def add(key, text, citable, off=False):
+        out.append({"key": key, "text": f"{key}: {text}", "citable": citable, "off": off})
 
     def usual(metric):
         v = (base.get(metric) or {}).get("median")
@@ -46,7 +58,11 @@ def build_recap(nights_rows, ratings, intake, busy, tz, night, facts, code_plan,
     def pair(key, value, usual_value, fmt):
         last_text = NOT_RECORDED if value is None else fmt(value)
         usual_text = NOT_RECORDED if usual_value is None else fmt(round(usual_value))
-        add(key, f"last night {last_text}; usual {usual_text}", value is not None)
+        # Off is judged on the numbers the line shows; a missing value or usual is never off.
+        rule = OFF.get(key)
+        off = bool(rule and value is not None and usual_value is not None
+                   and rule(round(float(value), 1), round(usual_value)))
+        add(key, f"last night {last_text}; usual {usual_text}", value is not None, off)
 
     pair("sleep", lab.get("total_sleep_minutes"), usual("total_sleep_minutes"), lambda v: f"{_n(v)} min ({_hm(v)})")
     pair("fall_asleep", lab.get("minutes_to_fall_asleep"), usual("minutes_to_fall_asleep"), lambda v: f"{_n(v)} min")
@@ -110,12 +126,12 @@ def _naps(lab):
 
 
 def _rested(ratings, evening):
-    """The newest rating whose local date (in its own tz) is the evening: this morning's."""
+    """The newest rating whose local date (in its own tz) is the evening: this morning's. (text, citable, off)"""
     today = [r for r in ratings if _local(r).date() == evening and r.get("value") is not None]
     if not today:
-        return "not logged", False
+        return "not logged", False, False
     newest = max(today, key=lambda r: r["occurred_at"])
-    return f"{_n(newest['value'])} of 5 this morning", True
+    return f"{_n(newest['value'])} of 5 this morning", True, newest["value"] <= RESTED_OFF_AT
 
 
 def _intake(intake, kind, unit, evening):
