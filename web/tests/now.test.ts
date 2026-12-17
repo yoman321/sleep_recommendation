@@ -161,8 +161,10 @@ test("G5 an item joins one row only: the first it matches", () => {
   assert.deepEqual(joins(p), { wake_daylight: 0, coffee_by: 1 });
   assert.equal(Object.keys(joins(p)).length, 2);
   assert.equal(dayStrip(p, at("2026-12-15", "08:00")).length, 8);
+  // Its lines are its own exactly (plan Decisions 7: the row's own F005 reason is also advice[1]'s).
   const cut = whyLines(p, "caffeine_cutoff", TZ);
-  for (const w of p.advice![1].why) assert.ok(!cut.includes(w.text), w.text);
+  assert.deepEqual(cut, whyLines({ ...p, advice: [] }, "caffeine_cutoff", TZ));
+  for (const w of p.advice![1].why.filter((x) => x.source === "recap")) assert.ok(!cut.includes(w.text), w.text);
 });
 
 test("G9 the day-plan fixture, with no advice, is unchanged", () => {
