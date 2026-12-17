@@ -16,6 +16,12 @@ LINE_KEYS = ["sleep", "fall_asleep", "bedtime", "wake", "efficiency", "hrv", "re
              "workouts", "naps", "rested", "caffeine", "alcohol", "busy_today", "first_commitment", "code_plan"]
 WINDOW_DAYS, MIN_NIGHTS = 28, 7  # readiness's usual: as baselines.py
 NOT_RECORDED = "not recorded"
+WORST_ORDER: list[str] = []  # stub for the advice-fixes gates
+
+
+def worst(lines) -> list[str]:
+    """Stub for the advice-fixes gates."""
+    return []
 
 
 def build_recap(nights_rows, ratings, intake, busy, tz, night, facts, code_plan, *, rules) -> list[dict]:

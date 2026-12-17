@@ -1,4 +1,5 @@
 """Gates G5 and G6 (plans/recap-advice.md): the advice checks, and the flow that keeps advice on an LLM plan.
+advice-fixes G3 and G4 (plans/advice-fixes.md): the deadline check, and whether the worst line was answered.
 
 The example is recap_fixtures' (Toronto, evening 2026-12-15, plan 05:00, wake 07:45, bed 23:35, caffeine
 cutoff 14:35, workout cutoff 19:35). G5's busy time is 09:30–10:00 only. Moved here from test_llm_tips.py:
@@ -171,7 +172,7 @@ def rec(fid):
 def test_g6_llm_plan_keeps_good_advice():
     out = flow(lf.FakePlanner(answer()))
     plan = out["plan"]
-    assert out["explanation_source"] == "llm" and out["engine_version"] == "llm-fake-prompt-6"
+    assert out["explanation_source"] == "llm" and out["engine_version"] == "llm-fake-prompt-7"
     assert plan["tips"] == []
     assert [c["result"] for c in plan["engine"]["advice_checks"]] == ["passed", "failed", "passed"]
     assert plan["advice"] == [
@@ -208,3 +209,88 @@ def test_g6_bad_source_drops_the_item_not_the_plan():
     assert plan["engine"]["kind"] == "llm", plan["engine"]["fallback_reason"]
     assert [c["result"] for c in plan["engine"]["advice_checks"]] == ["failed", "passed"]
     assert [a["category"] for a in plan["advice"]] == ["caffeine"]
+
+
+# advice-fixes G3 (plans/advice-fixes.md): a deadline sits at its deadline -----------------------
+
+F005 = [{"source": "research", "finding_id": "F005"}]
+F021 = [{"source": "research", "finding_id": "F021"}]
+
+DEADLINE_FAILS = [
+    ("coffee by the cutoff, early", item(category="caffeine", at_local=f"{E}T08:00",
+                                         text="Make today's last coffee by 14:35.", why=F005)),
+    ("training by the cutoff, early", item(category="exercise", at_local=f"{E}T17:30",
+                                           text="Finish hard training by 19:35.", why=F021)),
+    ("a cutoff named in another item", item(text="Get daylight now, and keep coffee before 14:35.")),
+]
+
+DEADLINE_PASSES = [
+    ("at the cutoff", item(category="caffeine", at_local=f"{E}T14:35", text="Last coffee by 14:35.", why=F005)),
+    ("another time", GOOD_2),
+    ("bed named as context", item(category="wind_down", at_local=f"{E}T22:35",
+                                  text="Start winding down at 22:35 so you are in bed at 23:35.",
+                                  why=[{"source": "research", "finding_id": "F028"}])),
+]
+
+
+@pytest.mark.parametrize("name,it", DEADLINE_FAILS, ids=[c[0] for c in DEADLINE_FAILS])
+def test_af_g3_deadline_fails(name, it):
+    assert failed(it) == ["advice_deadline"]
+
+
+@pytest.mark.parametrize("name,it", DEADLINE_PASSES, ids=[c[0] for c in DEADLINE_PASSES])
+def test_af_g3_deadline_passes(name, it):
+    assert failed(it) == []
+
+
+# advice-fixes G4: was the worst line answered? Measured, nothing dropped -------------------------
+
+WORST = ["sleep", "rested", "efficiency", "fall_asleep", "hrv", "resting_hr"]
+ANSWERS_SLEEP = item(why=[{"source": "recap", "line": "sleep"}, {"source": "research", "finding_id": "F116"}])
+CALM = dict(total_sleep_minutes=440.0, minutes_to_fall_asleep=10.0, sleep_efficiency_percent=90.0,
+            average_hrv_ms=45.0, lowest_heart_rate_bpm=54.0)
+
+
+def flow_with(pl, recap_lines=None):
+    df, r = fx.load()
+    return planner.make_plan(pl, prompt_text="(prompt)", night=rx.NIGHT, tz=rx.TZ, plan_time=dx.plan_time(),
+                             facts=rx.make_facts(), rules=r, research=df,
+                             recap=rx.lines() if recap_lines is None else recap_lines, busy=rx.blocks())
+
+
+def test_af_g4_answered():
+    out = flow_with(lf.FakePlanner(answer(items=[ANSWERS_SLEEP, GOOD_2])))
+    e = out["plan"]["engine"]
+    assert e.get("advice_worst") == WORST
+    assert e.get("advice_answered_worst") is True
+    assert len(out["plan"]["advice"]) == 2
+    log = out["log"]
+    assert log.get("advice_answered_worst") is True
+    assert set(log) == {"model_stop_reason", "reasons_dropped", "advice_answered_worst"}, log
+    assert not any(isinstance(v, (list, dict)) for v in log.values()), log
+    dumped = json.dumps(log)
+    for k in ("sleep", "rested", "readiness", "efficiency", "fall_asleep", "hrv", "resting_hr"):
+        assert f'"{k}"' not in dumped, dumped
+
+
+def test_af_g4_missed():
+    out = flow_with(lf.FakePlanner(answer(items=[GOOD_2])))
+    assert out["plan"]["engine"].get("advice_answered_worst") is False
+    assert len(out["plan"]["advice"]) == 1
+    assert out["log"].get("advice_answered_worst") is False
+
+    # Only kept items count: the item that cites `sleep` fails advice_time.
+    late = dict(ANSWERS_SLEEP, at_local=f"{E}T23:50")
+    out = flow_with(lf.FakePlanner(answer(items=[late, GOOD_2])))
+    assert out["plan"]["engine"].get("advice_answered_worst") is False
+    assert [a["category"] for a in out["plan"]["advice"]] == ["caffeine"]
+
+
+def test_af_g4_none_off_and_rule_plan():
+    calm = rx.lines(night_rows=rx.rows(**CALM), rating_rows=[fx.rating(rx.EVENING, 4)])
+    e = flow_with(lf.FakePlanner(answer(items=[GOOD_2])), calm)["plan"]["engine"]
+    assert e.get("advice_worst", "missing") == [] and e.get("advice_answered_worst", "missing") is None, e
+
+    e = flow_with(planner.NoModel())["plan"]["engine"]
+    assert e["kind"] == "rules"
+    assert e.get("advice_worst", "missing") is None and e.get("advice_answered_worst", "missing") is None, e

@@ -96,6 +96,11 @@ export function dayStrip(plan: Plan, now: Date): StripItem[] {
   });
 }
 
+// joins: stub for the advice-fixes gates.
+export function joins(_plan: Plan): Record<string, number> {
+  return {};
+}
+
 // adviceAt is the advice item a strip key names, if it is one.
 export function adviceAt(plan: Plan, key: string) {
   return key.startsWith(ADVICE) ? plan.advice?.[Number(key.slice(ADVICE.length))] : undefined;
