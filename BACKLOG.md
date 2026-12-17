@@ -12,11 +12,10 @@ Work not yet started. Roughly in build-plan order.
 - Prune Google busy blocks that end before the sync window; they are kept for now (`plans/day-plan.md` Q4b).
 - One shared OAuth token helper for Oura and Google: `gcal.Client.token` copies `oura.Client.token` (`plans/day-plan.md` A7).
 - The offline eval suite for LLM plans (50 to 100 cases, pass rate). Possible now that a model is wired; its own plan. Out of `plans/llm-planner.md`.
-- Per-person consent to send a person's data to a model. v1 has one switch, `PLANNER`, for the whole worker (`plans/llm-planner.md`, A1).
-- Tips in the rule plan. A rule plan has `tips` `[]`, always (`plans/llm-planner.md`, L6).
+- Advice in the rule plan. A rule plan has `advice` `[]`, always (`plans/llm-planner.md`, L6; `plans/recap-advice.md`).
 - Prompt caching for the planner call. One call per person per evening, so a 5-minute cache would never be hit today.
 - Plan delivery: calendar events and notifications.
-- More day items: nap and dinner (F053, F059), and day items proposed by Claude. Code makes the three day items for now (`plans/day-plan.md`, Q11).
+- More code day items: nap and dinner (F053, F059). Claude's advice covers today when AI is on (`plans/recap-advice.md`).
 - Personal statistics (Layer 2) and experiments (Layer 3) for plans.
 - A way to log rested ratings and caffeine (a form). `POST .../manual-logs` exists.
 - The worker in `deploy/compose.yaml`. Agents may not edit it; the worker runs by hand (`make worker-run`).
@@ -41,6 +40,8 @@ Work not yet started. Roughly in build-plan order.
 - Web app follow-ups (out of `plans/web-app.md`): serve `web/dist` from the gateway; a "sync now" button and sync notices; deleting one's account from the page; themes.
 
 ## Found while working
+
+- `PlanSetup.legend` and `prompt.load_legend` are unused since prompt-6 dropped the column legend (`plans/recap-advice.md` A8). Remove them in their own change.
 
 - The worker tests W17 (`test_runner.py`) and P10 (`test_plan_runner.py`) failed once in `make test-full` on 2026-12-16 03:06 UTC (more "plan attempt" lines than expected), then passed in 4 runs in a row. `runner.run_due` plans for every user in the database, so any other user present in `sleep_planner_test` at that moment adds lines. Cause not proven. Found while building `plans/day-plan.md` phase 1.
 - A generic `POST`/`PUT /v1/users/{userID}/connections` with no `status` sets a real connected row to `pending` (the default), tokens kept. Sync then answers `oura_not_connected`. Decide whether the generic route should keep `status` on a row that has tokens (`plans/fe-ready.md`, Decision 4).
