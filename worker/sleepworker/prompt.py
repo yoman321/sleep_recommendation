@@ -1,6 +1,8 @@
-"""The prompt for an LLM planner: plain text built with pandas (plans/sleep-plan.md, "Prompt").
+"""The prompt for an LLM planner: plain text (plans/sleep-plan.md, "Prompt"; prompt-6, plans/recap-advice.md).
 
-Never in it: user id, row ids, name, tokens, raw documents, sample values.
+Never in it: user id, row ids, name, tokens, raw documents, sample values, a
+nights table, another night's date, a block title or a log note. What the
+model learns about the person is tonight's facts and the recap's 16 lines.
 """
 
 import datetime as dt
@@ -9,11 +11,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import nights, rule_plan, tips
+from . import advice, day_plan, rule_plan
 
-NIGHTS_HEADER = "## Your recent nights (CSV, newest last)"
-LEGEND_HEADER = "## What each column means"
-MAX_NIGHTS = 28
+RECAP_HEADER = "## Yesterday and last night"
+RECAP_INTRO = ("What happened yesterday and last night, each next to this person's usual (the median of their "
+               "last 28 days). Cite a line by its key, the word before the colon. A line that says `not recorded`, "
+               "`not logged` or `none` has nothing to cite.")
 
 TASK = """# Task
 
@@ -22,10 +25,10 @@ caffeine and the last time to finish a hard workout, with a short explanation. T
 medicine: no diagnosis, no medical advice. Give a reason for every time, and cite a research finding id or one
 of the person's facts below for every reason. Answer with JSON in the shape at the end, and nothing else.
 
-Also give up to 3 tips: things the person could do differently, based on patterns in their own nights. Each tip
-cites one research finding and 1 to 5 cells from the nights table as evidence (its `day`, column name and exact
-value). A tip has no clock times. Skip a tip rather than guess. Do not give tips about referral, the ring's
-accuracy, shift work or jet lag."""
+Also give up to 5 things to do today, from now until bedtime, so the person sleeps better tonight. Base them on
+what happened yesterday and last night. Each one picks a category, a local time today, one plain sentence, and 1
+to 3 reasons: a line of "Yesterday and last night" by its key, or a research finding id. Skip an item rather than
+guess. Do not advise about referral, the ring's accuracy, shift work or jet lag."""
 
 OUTPUT_SHAPE = """## Answer shape (JSON object, these keys only)
 
@@ -37,7 +40,7 @@ OUTPUT_SHAPE = """## Answer shape (JSON object, these keys only)
 - `reasons`: a list of objects, each with `about` (one of the keys above), `source` (`research`, `your_nights` or `rule`), `text` (one plain sentence), and `finding_id` (research), `fact` and `value` (your_nights, the exact value given), or `rule` (rule).
 - `warnings`: a list, any of `caffeine_cutoff_already_passed`, `workout_cutoff_already_passed`, `wind_down_already_passed`, `bedtime_already_passed`.
 - `explanation`: two to four plain sentences. Every clock time and number in it must appear in the plan.
-- `tips`: a list of 0 to 3 objects, each with `finding_id`, `text` (one plain sentence, no clock times) and `evidence` (a list of 1 to 5 objects with `day`, `column`, `value`)."""
+- `advice`: a list of 0 to 5 objects, each with `category` (one of `caffeine`, `exercise`, `nap`, `light`, `meal`, `alcohol`, `screens`, `wind_down`), `at_local` (a local time today, `YYYY-MM-DDTHH:MM`), `text` (one plain sentence) and `why` (a list of 1 to 3 objects: `{"source": "recap", "line": <a line key>}` or `{"source": "research", "finding_id": <an id>}`)."""
 
 RULES_HEADER = "## Rules for the answer"
 RULES_OPENING = "These rules add to the answer shape above."
@@ -69,37 +72,32 @@ def load_legend(spec_path) -> dict:
     return out
 
 
-def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict, nights_rows=(), research,
-                 legend: dict | None = None, rules, recap=()) -> str:  # recap: stub for the recap-advice gates
-    legend = legend or {}
+def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict, recap, research, rules) -> str:
+    """recap: recap.build_recap's lines, sent in place of the nights table (plans/recap-advice.md, Design 2)."""
     evening = night - dt.timedelta(days=1)
     local_now = plan_time.astimezone(rule_plan.zones.zone(tz)).strftime("%Y-%m-%dT%H:%M")
     fact_lines = [f"- evening_of: {evening.isoformat()}", f"- night: {night.isoformat()}",
                   f"- timezone: {tz}", f"- plan made at (local): {local_now}"]
     fact_lines += [f"- {k}: {'null' if v is None else v}" for k, v in facts.items()]
-
-    flat = pd.DataFrame(recent_flat(nights_rows, night))
-    csv_text = flat.to_csv(index=False).strip() if len(flat) else "(no nights)"
-    legend_lines = [f"- `{c}`: {legend.get(c, '')}" for c in flat.columns]
+    recap_lines = "\n".join(f"- {x['text']}" for x in recap) or "(none)"
 
     findings = "\n\n".join(_finding_text(r) for r in research.itertuples())
     return "\n\n".join([
         TASK,
         "## Tonight's facts\n\n" + "\n".join(fact_lines),
-        NIGHTS_HEADER + "\n\n" + csv_text,
-        LEGEND_HEADER + "\n\n" + "\n".join(legend_lines),
+        RECAP_HEADER + "\n\n" + RECAP_INTRO + "\n\n" + recap_lines,
         "## Research findings\n\n" + findings,
         OUTPUT_SHAPE,
-        answer_rules(facts, rules),
+        answer_rules(facts, rules, recap, evening),
     ]) + "\n"
 
 
-def answer_rules(facts: dict, rules) -> str:
+def answer_rules(facts: dict, rules, recap=(), evening: dt.date | None = None) -> str:
     """The last section: exactly what the checks accept (plans/llm-prompt-3.md; rule values and the
-    reason-text line from plans/reason-text-check.md, prompt-4)."""
+    reason-text line from plans/reason-text-check.md, prompt-4; the advice lines from plans/recap-advice.md)."""
     fact_names = [k for k, v in facts.items() if v is not None]
     rule_names = [k for k in rules.knobs if rules.is_user_choice(k) and k != "banned_words"]
-    blocked = [f"`{x}`" for x in sorted(tips.TIP_BLOCKED_FACTORS)]
+    blocked = [f"`{x}`" for x in sorted(advice.BLOCKED_FACTORS)]
     lines = [
         f"- A `your_nights` reason's `fact` is one of: {_ticked(fact_names)}. Its `value` is that fact's number "
         "exactly as given under \"Tonight's facts\". Nothing else is a fact: not a column of the nights table, "
@@ -110,11 +108,14 @@ def answer_rules(facts: dict, rules) -> str:
         RESEARCH_RULE,
         EXPLANATION_RULE,
         *_wake_rule(facts, rules),
-        "- Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a "
-        f"research finding uses them: {_ticked(rules.value('banned_words'))}.",
-        "- A tip cites only a finding that has a \"Suggested action\" line and whose factor is not "
-        f"{', '.join(blocked[:-1])} or {blocked[-1]}. Its `text` has no number except a `value` from its own "
-        "evidence. Evidence cells are never empty, and a `True` or `False` cell is cited as JSON `true` or `false`.",
+        "- Never use these words in `explanation`, in a reason's `text` or in an advice item's `text`, even "
+        f"where a research finding uses them: {_ticked(rules.value('banned_words'))}.",
+        *_advice_rules(facts, recap, evening),
+        "- An advice item cites only a finding that has a \"Suggested action\" line and whose factor is not "
+        f"{', '.join(blocked[:-1])} or {blocked[-1]}. It cites only a recap line that says what happened, not "
+        "`not recorded`, `not logged` or `none`. Its `text` has no clock time but its own, one of the plan's five "
+        "times, or one in a line it cites, and no other number but one in a line it cites or a finding's own "
+        "numbers.",
     ]
     return RULES_HEADER + "\n\n" + RULES_OPENING + "\n\n" + "\n".join(lines)
 
@@ -128,14 +129,23 @@ def _wake_rule(facts: dict, rules) -> list[str]:
             "earlier than `usual_wake_minutes_after_6pm`, `wake_time_local` is no later than the target wake."]
 
 
+def _advice_rules(facts: dict, recap, evening) -> list[str]:
+    """What advice.check_item accepts for an item's time and reasons (plans/recap-advice.md, Design 3)."""
+    keys = [x["key"] for x in recap if x["citable"]]
+    lines = [f"- An advice item's `category` is one of: {_ticked(advice.CATEGORIES)}. At most {advice.MAX_ADVICE} "
+             "items, no two with the same `category` and `at_local`."]
+    if evening is not None and facts.get("usual_wake_minutes_after_6pm") is not None:
+        wake = day_plan.wake_today(facts, evening).strftime("%H:%M")
+        lines.append(f"- An advice item's `at_local` is on `evening_of`, no earlier than today's wake ({wake}) or "
+                     "the time the plan is made, and before `bedtime_target_local`; not inside a time on the "
+                     "`busy_today` line. A `caffeine` item is no later than `caffeine_cutoff_local`, an `exercise` "
+                     "item no later than `workout_cutoff_local`.")
+    lines.append(f"- A recap line an advice item may cite is one of: {_ticked(keys) if keys else '(none)'}.")
+    return lines
+
+
 def _ticked(names) -> str:
     return ", ".join(f"`{n}`" for n in names)
-
-
-def recent_flat(nights_rows, night: dt.date) -> list[dict]:
-    """The nights the prompt shows, flat: before `night`, oldest first, the last 28. Tips are checked against these."""
-    past = sorted((n for n in nights_rows if n["day"] < night), key=lambda n: n["day"])[-MAX_NIGHTS:]
-    return [nights.flatten_night(n["day"], n["labels"], n["flags"]) for n in past]
 
 
 def _finding_text(r) -> str:

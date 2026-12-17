@@ -18,10 +18,8 @@ def make_day(plan, facts, rules, busy, tz, research) -> dict:
     busy: blocks as dicts with aware `start_at` and `end_at`."""
     evening = dt.date.fromisoformat(plan["evening_of"])
     v = rules.value
-    # Wake today: last night's wake label, counted from 6 pm the evening before; else the usual wake.
-    wake_fact = ("wake_today_minutes_after_6pm" if facts.get("wake_today_minutes_after_6pm") is not None
-                 else "usual_wake_minutes_after_6pm")
-    wake = _wall(rule_plan.local_time(evening - dt.timedelta(days=1), facts[wake_fact]))
+    wake_fact = _wake_fact(facts)
+    wake = wake_today(facts, evening)
     z = zones.zone(tz)
     blocks = sorted(((b["start_at"].astimezone(z).replace(tzinfo=None), b["end_at"].astimezone(z).replace(tzinfo=None),
                       b) for b in busy), key=lambda x: x[:2])
@@ -65,8 +63,16 @@ def make_day(plan, facts, rules, busy, tz, research) -> dict:
     return {"date": evening.isoformat(), "items": out}
 
 
-def wake_today(facts, evening: dt.date):
-    return None  # stub for the recap-advice gates
+def _wake_fact(facts) -> str:
+    """Last night's wake label when there is one, else the usual wake."""
+    return ("wake_today_minutes_after_6pm" if facts.get("wake_today_minutes_after_6pm") is not None
+            else "usual_wake_minutes_after_6pm")
+
+
+def wake_today(facts, evening: dt.date) -> dt.datetime:
+    """Today's wake, a local wall time: the wake fact counted from 6 pm the evening before.
+    The day items and the advice checks (plans/recap-advice.md) both start here."""
+    return _wall(rule_plan.local_time(evening - dt.timedelta(days=1), facts[_wake_fact(facts)]))
 
 
 def add_day(plan, facts, rules, busy, tz, research):

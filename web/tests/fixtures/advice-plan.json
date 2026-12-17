@@ -69,85 +69,6 @@
   "caffeine_cutoff_utc": "2026-12-15T19:35:00Z",
   "workout_cutoff_utc": "2026-12-16T00:35:00Z",
   "tips": [],
-  "engine": {
-    "kind": "rules",
-    "rules_version": "rules-2",
-    "prompt_version": null,
-    "fallback_reason": "no_model_configured",
-    "checks": [
-      {
-        "name": "shape",
-        "result": "passed"
-      },
-      {
-        "name": "night_matches",
-        "result": "passed"
-      },
-      {
-        "name": "times_valid",
-        "result": "passed"
-      },
-      {
-        "name": "times_in_order",
-        "result": "passed"
-      },
-      {
-        "name": "times_in_bounds",
-        "result": "passed"
-      },
-      {
-        "name": "reasons_cited",
-        "result": "passed"
-      },
-      {
-        "name": "explanation_matches",
-        "result": "passed"
-      },
-      {
-        "name": "wording",
-        "result": "passed"
-      },
-      {
-        "name": "times_within_rules",
-        "result": "passed"
-      }
-    ],
-    "llm_checks": null,
-    "model_call": null,
-    "tip_checks": null,
-    "tips_dropped_reason": null,
-    "reason_checks": null,
-    "day_checks": [
-      {
-        "name": "shape",
-        "result": "passed"
-      },
-      {
-        "name": "times_valid",
-        "result": "passed"
-      },
-      {
-        "name": "in_order",
-        "result": "passed"
-      },
-      {
-        "name": "coffee_before_cutoff",
-        "result": "passed"
-      },
-      {
-        "name": "research_cited",
-        "result": "passed"
-      },
-      {
-        "name": "facts_match",
-        "result": "passed"
-      },
-      {
-        "name": "calendar_matches",
-        "result": "passed"
-      }
-    ]
-  },
   "advice": [
     {
       "category": "light",
@@ -199,6 +120,186 @@
       ]
     }
   ],
+  "engine": {
+    "kind": "llm",
+    "rules_version": "rules-2",
+    "prompt_version": "prompt-6",
+    "fallback_reason": null,
+    "checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "night_matches",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_order",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_bounds",
+        "result": "passed"
+      },
+      {
+        "name": "reasons_cited",
+        "result": "passed"
+      },
+      {
+        "name": "explanation_matches",
+        "result": "passed"
+      },
+      {
+        "name": "wording",
+        "result": "passed"
+      },
+      {
+        "name": "times_within_rules",
+        "result": "passed"
+      }
+    ],
+    "llm_checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "night_matches",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_order",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_bounds",
+        "result": "passed"
+      },
+      {
+        "name": "reasons_cited",
+        "result": "passed"
+      },
+      {
+        "name": "explanation_matches",
+        "result": "passed"
+      },
+      {
+        "name": "wording",
+        "result": "passed"
+      },
+      {
+        "name": "times_within_rules",
+        "result": "passed"
+      }
+    ],
+    "model_call": null,
+    "tip_checks": null,
+    "tips_dropped_reason": null,
+    "advice_checks": [
+      {
+        "result": "passed",
+        "failed": []
+      },
+      {
+        "result": "passed",
+        "failed": []
+      },
+      {
+        "result": "passed",
+        "failed": []
+      }
+    ],
+    "advice_dropped_reason": null,
+    "reason_checks": [
+      {
+        "about": "wake_time_local",
+        "source": "your_nights",
+        "cites": "usual_wake_minutes_after_6pm",
+        "result": "passed"
+      },
+      {
+        "about": "wake_time_local",
+        "source": "your_nights",
+        "cites": "first_commitment_minutes_after_6pm",
+        "result": "passed"
+      },
+      {
+        "about": "sleep_need_hours",
+        "source": "research",
+        "cites": "F042",
+        "result": "not_checked"
+      },
+      {
+        "about": "bedtime_target_local",
+        "source": "your_nights",
+        "cites": "usual_minutes_to_fall_asleep",
+        "result": "passed"
+      },
+      {
+        "about": "wind_down_start_local",
+        "source": "rule",
+        "cites": "wind_down_minutes_before_bedtime",
+        "result": "passed"
+      },
+      {
+        "about": "wind_down_start_local",
+        "source": "research",
+        "cites": "F028",
+        "result": "not_checked"
+      },
+      {
+        "about": "caffeine_cutoff_local",
+        "source": "research",
+        "cites": "F005",
+        "result": "not_checked"
+      },
+      {
+        "about": "workout_cutoff_local",
+        "source": "research",
+        "cites": "F021",
+        "result": "not_checked"
+      }
+    ],
+    "day_checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "in_order",
+        "result": "passed"
+      },
+      {
+        "name": "coffee_before_cutoff",
+        "result": "passed"
+      },
+      {
+        "name": "research_cited",
+        "result": "passed"
+      },
+      {
+        "name": "facts_match",
+        "result": "passed"
+      },
+      {
+        "name": "calendar_matches",
+        "result": "passed"
+      }
+    ]
+  },
   "day": {
     "date": "2026-12-15",
     "items": [

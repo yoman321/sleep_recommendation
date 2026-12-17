@@ -136,6 +136,26 @@ func jsonObject(field string, raw *json.RawMessage) error {
 	return nil
 }
 
+// jsonBoolKey checks that key, if the object has it, is JSON true or false. Run it after
+// jsonObject. The error names the field as "field.key".
+func jsonBoolKey(field string, raw json.RawMessage, key string) error {
+	if raw == nil {
+		return nil
+	}
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		return invalid(field, "must be a JSON object")
+	}
+	v, ok := keys[key]
+	if !ok {
+		return nil
+	}
+	if s := string(bytes.TrimSpace(v)); s != "true" && s != "false" {
+		return invalid(field+"."+key, "must be true or false")
+	}
+	return nil
+}
+
 // jsonOrEmpty is used when binding a JSON object column that defaults to {}.
 func jsonOrEmpty(raw json.RawMessage) json.RawMessage {
 	if raw == nil {

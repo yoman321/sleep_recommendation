@@ -1,6 +1,7 @@
 // What to do right now, and why (plans/day-plan.md, phase 3). The day items
-// come from the worker (plan.day); the page only picks which one to show and
-// turns its reasons into plain words. Times show in the person's zone.
+// come from the worker (plan.day), or its checked advice when there is some
+// (plan.advice, plans/recap-advice.md); the page only picks which one to show
+// and turns its reasons into plain words. Times show in the person's zone.
 
 import { duration } from "./format.ts";
 import { newestFirst } from "./plan.ts";
@@ -48,7 +49,18 @@ const AFTER: Record<string, string> = {
 };
 
 // What each advice category is called on the strip (plans/recap-advice.md).
-export const CATEGORY_LABELS: Record<string, string> = {}; // stub for the recap-advice gates
+export const CATEGORY_LABELS: Record<string, string> = {
+  caffeine: "Coffee",
+  exercise: "Move",
+  nap: "Nap",
+  light: "Daylight",
+  meal: "Eat",
+  alcohol: "Alcohol",
+  screens: "Screens off",
+  wind_down: "Wind down",
+};
+
+const ADVICE = "advice:"; // an advice item's strip key is "advice:<index>"
 
 const SOON_MS = 180 * 60_000; // the next item shows once it is this close
 const LIGHTS_OUT_MS = 60 * 60_000; // the last hour before bed counts down
@@ -64,21 +76,29 @@ export function pickCurrent(items: Recommendation[], tz: string, now: Date): Rec
   return sorted.find((r) => r.night === addDays(today, 1)) ?? null;
 }
 
-// dayStrip is the day items plus the evening times, in time order. Exactly one
-// is `next` until bed has passed.
+// dayStrip is the advice, or else the day items, plus the evening times, in
+// time order. Exactly one is `next` until bed has passed.
 export function dayStrip(plan: Plan, now: Date): StripItem[] {
   const p = plan as unknown as Record<string, string>;
+  const day = plan.advice?.length
+    ? plan.advice.map((a, i) => ({ key: ADVICE + i, label: CATEGORY_LABELS[a.category] ?? a.category, hhmm: hhmm(a.at_local), utc: a.at_utc }))
+    : (plan.day?.items ?? []).map((i) => ({ key: i.key, label: LABELS[i.key] ?? i.key, hhmm: hhmm(i.at_local), utc: i.at_utc }));
   const items = [
-    ...(plan.day?.items ?? []).map((i) => ({ key: i.key, hhmm: hhmm(i.at_local), utc: i.at_utc })),
-    ...EVENING.map((key) => ({ key, hhmm: hhmm(p[key + "_local"]), utc: p[key + "_utc"] })),
+    ...day,
+    ...EVENING.map((key) => ({ key, label: LABELS[key], hhmm: hhmm(p[key + "_local"]), utc: p[key + "_utc"] })),
   ].sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
   let nextSet = false;
   return items.map((i) => {
     const passed = Date.parse(i.utc) <= now.getTime();
     const next = !passed && !nextSet;
     if (next) nextSet = true;
-    return { ...i, label: LABELS[i.key] ?? i.key, passed, next };
+    return { ...i, passed, next };
   });
+}
+
+// adviceAt is the advice item a strip key names, if it is one.
+export function adviceAt(plan: Plan, key: string) {
+  return key.startsWith(ADVICE) ? plan.advice?.[Number(key.slice(ADVICE.length))] : undefined;
 }
 
 // nowCard is the one thing to do now: the next item if it is within 3 hours;
@@ -93,13 +113,15 @@ export function nowCard(plan: Plan, now: Date): { key: string; text: string } | 
     return { key: bed.key, text: AFTER[bed.key] ?? BEFORE[bed.key](bed.hhmm) };
   }
   const ahead = Date.parse(next.utc) - now.getTime();
-  if (ahead <= SOON_MS) return { key: next.key, text: before(next, ahead) };
+  if (ahead <= SOON_MS) return { key: next.key, text: before(plan, next, ahead) };
   const last = strip.filter((s) => s.passed).pop();
   if (last && AFTER[last.key]) return { key: last.key, text: AFTER[last.key] };
-  return { key: next.key, text: before(next, ahead) };
+  return { key: next.key, text: before(plan, next, ahead) };
 }
 
-function before(s: StripItem, aheadMs: number): string {
+function before(plan: Plan, s: StripItem, aheadMs: number): string {
+  const advice = adviceAt(plan, s.key);
+  if (advice) return advice.text; // the checked sentence, as the worker kept it
   if (s.key === "bedtime_target" && aheadMs <= LIGHTS_OUT_MS) {
     return `Lights out in ${Math.max(1, Math.round(aheadMs / 60_000))} min`;
   }
@@ -109,6 +131,8 @@ function before(s: StripItem, aheadMs: number): string {
 // whyLines are an item's reasons in plain words. A busy block shows its start
 // and end only: the page reads no other field of it, so no title can show.
 export function whyLines(plan: Plan, key: string, tz: string): string[] {
+  const advice = adviceAt(plan, key);
+  if (advice) return advice.why.map((w) => w.text); // texts the worker added: a recap line or a finding
   const item = plan.day?.items.find((i) => i.key === key);
   if (item) return item.why.map((w) => whyLine(w, tz)).filter((l): l is string => l !== null);
   const about = (k: string) => plan.reasons.filter((r) => r.about === k).map((r) => r.text);

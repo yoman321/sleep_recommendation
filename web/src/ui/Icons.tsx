@@ -84,3 +84,14 @@ export const Bowl = (p: { size?: number }) => (
     <path d="M3 11h18a9 9 0 0 1-18 0ZM8 7c0-1.5 1-2 1-3.5M12 7c0-1.5 1-2 1-3.5M16 7c0-1.5 1-2 1-3.5" />
   </Icon>
 );
+export const Glass = (p: { size?: number }) => (
+  <Icon {...p}>
+    <path d="M6 3h12l-1.5 7a4.5 4.5 0 0 1-9 0L6 3ZM12 14.5V21M8 21h8M6.6 6h10.8" />
+  </Icon>
+);
+export const Screen = (p: { size?: number }) => (
+  <Icon {...p}>
+    <rect x="7" y="2.5" width="10" height="19" rx="2" />
+    <path d="M11 18.5h2" />
+  </Icon>
+);

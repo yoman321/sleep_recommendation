@@ -48,7 +48,12 @@ func (in *UserInput) Normalize() error {
 	} else if *in.DefaultSleepNeedMinutes < 180 || *in.DefaultSleepNeedMinutes > 900 {
 		return invalid("default_sleep_need_minutes", "must be between 180 and 900")
 	}
-	return jsonObject("settings", &in.Settings)
+	if err := jsonObject("settings", &in.Settings); err != nil {
+		return err
+	}
+	// The worker reads anything but absent or true as off (plans/recap-advice.md), so a bad
+	// value would turn AI advice off without the person knowing: refuse it here.
+	return jsonBoolKey("settings", in.Settings, "ai_advice")
 }
 
 func (in UserInput) args() pgx.NamedArgs {
