@@ -41,6 +41,10 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- The prompt sends the whole research list: about 121,000 characters in the first real prompt-6 run, and the call took 76 s. Send only the findings a plan or advice item can cite, or a shorter form of each. Out of `plans/advice-fixes.md`.
+- `CATEGORY_LABELS.light` says "Daylight", but Claude also uses `light` for an evening "dim the lights" item, so the strip can say "Daylight 20:30". Out of `plans/advice-fixes.md`.
+- When Claude misses the worst recap line (`engine.advice_answered_worst` false), nothing is retried: a retry is a second paid call. Decide after a few real runs. Out of `plans/advice-fixes.md`.
+- Code makes no nap item, even after a short night. Out of `plans/advice-fixes.md`.
 - `PlanSetup.legend` and `prompt.load_legend` are unused since prompt-6 dropped the column legend (`plans/recap-advice.md` A8). Remove them in their own change.
 
 - The worker tests W17 (`test_runner.py`) and P10 (`test_plan_runner.py`) failed once in `make test-full` on 2026-12-16 03:06 UTC (more "plan attempt" lines than expected), then passed in 4 runs in a row. `runner.run_due` plans for every user in the database, so any other user present in `sleep_planner_test` at that moment adds lines. Cause not proven. Found while building `plans/day-plan.md` phase 1.
