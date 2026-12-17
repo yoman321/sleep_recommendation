@@ -121,3 +121,12 @@ To `BACKLOG.md`: cut the research list in the prompt (the real run sent ~121,000
 ## Open questions
 
 None that block. Design 1's thresholds (A1) and the join rule (A4) are visible on the page; the user can change them after the real run.
+
+## Review
+
+1. Medium. Design 3, `prompt.DEADLINE_RULE` vs `advice_deadline`. The rule's first sentence ("says 'by' or 'last' for a time is placed at that time") is wider than the check, which covers the two cutoff times only. `answer_rules` is documented as "exactly what the checks accept". An item "by 09:30" at 09:00 obeys the check but breaks the sentence. Fix: drop the first sentence, or narrow it to the two cutoff times.
+2. Medium. Design 1 and Gates: nothing asserts that `worst` is computed from the numbers the line shows when the line is not a `pair` line. `rested` is built in `_rested` from text only, and `add` gets no value. The plan does not say how `off` reaches `add` (a new argument, or the value re-parsed from the text). Fix: say that `add` takes `off`, and that `_rested` returns the rating as well. G1's rating 3 out / 2 in edge already covers the behaviour.
+3. Low. Design 1, prompt: the `WORST_LEAD` / `WORST_NONE` line is not specified for an empty recap. `test_llm_prompt3.py` builds the prompt with `recap=[]`, and those pins are only moved from prompt-6 to prompt-7. Fix: state that an empty recap prints neither line, or print `none`; G2 should assert the choice.
+4. Low. Design 2, joins: `caffeine` can join both `coffee_by` and `caffeine_cutoff`. If two code rows share a time with one advice item, the one item is shown on both, and "at most one item joins a row" does not cover this. Fix: state that an item joins only the first code row it matches, in `day.items` then evening order.
+5. Low. Invariants, "Worker logs: ... never a line key, a time or advice text". G4 asserts the logged bool but no gate asserts the log dict holds no `advice_worst` key or text. Fix: add to G4: the log dict's keys are the old keys plus `advice_answered_worst`, and no value is a list or a string.
+6. Low. Goal 1 has no gate on the outcome (the model answers the worst line). G4 only measures it, and the real run is outside the agents' reach. Fix: write in Done-when that goal 1 is checked only by the flag in the user's real run, not by a gate, so a green build is not read as the fix.
