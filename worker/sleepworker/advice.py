@@ -94,7 +94,8 @@ def _shape(item) -> bool:
     if not isinstance(why, list) or not 1 <= len(why) <= MAX_WHY:
         return False
     for w in why:
-        if not isinstance(w, dict) or WHY_KEYS.get(w.get("source")) != set(w):
+        # The schema only guides the model: a source that is not a string must fail here, not raise.
+        if not isinstance(w, dict) or not isinstance(w.get("source"), str) or WHY_KEYS.get(w["source"]) != set(w):
             return False
         if not all(isinstance(v, str) for v in w.values()):
             return False

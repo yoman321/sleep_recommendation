@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-16 (recap-advice built and verified; build review next, then the PR). Older detail: `git show beab448:handoff.md` (day-plan phase 3)._
+_Last updated: 2026-12-16 (recap-advice built, reviewed, verified; PR next). Older detail: `git show beab448:handoff.md` (day-plan phase 3)._
 
 ## Current work: recap-advice (branch `recap-advice`, from `origin/main` at beab448; plan `plans/recap-advice.md`, frozen)
 
@@ -20,7 +20,9 @@ _Last updated: 2026-12-16 (recap-advice built and verified; build review next, t
   - Web fixtures `plan.json`, `day-plan.json` gained `advice: []`; `advice-plan.json` remade through `make_plan` with a fake model (3 items, all checks passed).
 - **Verified** 2026-12-16: `make test-full` on `sleep_planner_test` exit 0 (Go all ok, 194 worker, 46 web); `vet`, `lint`, `build` exit 0.
 - **Browser look** on `sleep_planner_test` only (own gateway 127.0.0.1:18383, Vite 15174; both stopped, test user deleted). At 1280 and 390 px: strip of 7 with advice icons, the screens item as "Right now", "Why now" shows the recap line; Settings card turns it off (stored `{"ai_advice": false, ...}`, other keys kept), and the page then shows the code day items at once. No sideways scroll at 390.
-- Next: fresh `build-reviewer` → `plans/recap-advice.impl-review.md`, decide, fix, re-verify, push, PR.
+- **Build review** `plans/recap-advice.impl-review.md`: 4 findings (2 medium, 2 low), all applied (one by logging the gate-file changes). Fixes: a non-string `source` fails the item instead of raising; tips hide too when the switch is off; README paragraph order. New tests seen failing first.
+- **Verified again** after the fixes: `make test-full` exit 0 (Go ok, 197 worker, 47 web); `vet`, `lint`, `build` exit 0.
+- Next: push the branch, open the PR.
 
 ## Decisions made while building (for the PR)
 

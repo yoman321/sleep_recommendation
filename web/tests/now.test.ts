@@ -135,6 +135,12 @@ test("G9 switch off: stored advice hides at once and the code day items show", (
     (s) => s.key.startsWith("advice:")).length, 3);
 });
 
+test("switch off hides older tips too (build review 3)", () => {
+  const old = { ...advicePlan, tips: [{ finding_id: "F005", text: "An older tip." }] } as typeof advicePlan;
+  assert.equal(adviceShown(old, { ai_advice: false }).tips.length, 0);
+  assert.equal(adviceShown(old, {}).tips.length, 1);
+});
+
 test("G9 CATEGORY_LABELS: the 8 categories", () => {
   assert.deepEqual(Object.keys(CATEGORY_LABELS), [
     "caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down",

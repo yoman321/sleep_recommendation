@@ -84,6 +84,9 @@ CASES = [
     ("no why", item(why=[]), "advice_shape"),
     ("four whys", item(why=R * 4), "advice_shape"),
     ("an extra key", dict(item(), extra=1), "advice_shape"),
+    # Build review 1: a source that is not a string fails the item; it never raises.
+    ("a list as source", item(why=[{"source": ["recap"], "line": "wake"}]), "advice_shape"),
+    ("an object as source", item(why=[{"source": {"x": 1}, "finding_id": "F116"}]), "advice_shape"),
 ]
 
 
@@ -196,3 +199,12 @@ def test_g6_no_model_and_model_error():
         assert plan["engine"]["kind"] == "rules", plan["engine"]
         assert plan["advice"] == [] and plan["engine"]["advice_checks"] is None
         assert copy.deepcopy(plan["tips"]) == []
+
+
+def test_g6_bad_source_drops_the_item_not_the_plan():
+    # Build review 1: the plan is kept, and only the bad item goes.
+    bad = item(why=[{"source": ["recap"], "line": "wake"}])
+    plan = flow(lf.FakePlanner(answer(items=[bad, GOOD_2])))["plan"]
+    assert plan["engine"]["kind"] == "llm", plan["engine"]["fallback_reason"]
+    assert [c["result"] for c in plan["engine"]["advice_checks"]] == ["failed", "passed"]
+    assert [a["category"] for a in plan["advice"]] == ["caffeine"]

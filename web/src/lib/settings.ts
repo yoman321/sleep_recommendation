@@ -14,8 +14,9 @@ export function withAiAdvice(settings: Settings, on: boolean): Record<string, un
   return { ...(settings ?? {}), ai_advice: on };
 }
 
-// adviceShown hides a stored plan's advice at once when the switch is off, so
-// the code-made day items show until the next plan (A10).
+// adviceShown hides a stored plan's model text for the day, advice and older
+// tips, at once when the switch is off, so the code-made day items show until
+// the next plan (A10).
 export function adviceShown(plan: Plan, settings: Settings): Plan {
-  return aiAdviceOn(settings) ? plan : { ...plan, advice: [] };
+  return aiAdviceOn(settings) ? plan : { ...plan, advice: [], tips: [] };
 }

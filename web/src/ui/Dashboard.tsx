@@ -78,7 +78,7 @@ export function Dashboard({ api, me }: { api: Api; me: User }) {
       </header>
       <NowCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
       <div className="dash-main">
-        <TonightCard state={tonight} now={now} tz={me.timezone} />
+        <TonightCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
         <TodayCard steps={steps} workouts={workouts} hr={hr} today={day} tz={me.timezone} />
       </div>
       <LastNightCard state={last} />
@@ -163,7 +163,7 @@ function NowCard({ state, now, tz, settings }: { state: L<{ plan: Recommendation
   );
 }
 
-function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation | null; latest: Recommendation | null }> & { loading: boolean }; now: Date; tz: string }) {
+function TonightCard({ state, now, tz, settings }: { state: Loaded<{ plan: Recommendation | null; latest: Recommendation | null }> & { loading: boolean }; now: Date; tz: string; settings: Record<string, unknown> }) {
   if (state.loading) return <section className="card tonight tonight-empty" aria-busy="true"><div className="skeleton" /></section>;
   if (state.error != null) {
     return (
@@ -185,7 +185,7 @@ function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation 
       </section>
     );
   }
-  const plan = row.plan;
+  const plan = adviceShown(row.plan, settings); // older tips hide too when AI advice is off
   const items = timeline(plan, now);
   const upcoming = items.find((i) => !i.passed);
   const isTonight = state.data?.plan != null;
