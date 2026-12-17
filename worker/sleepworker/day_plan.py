@@ -65,6 +65,10 @@ def make_day(plan, facts, rules, busy, tz, research) -> dict:
     return {"date": evening.isoformat(), "items": out}
 
 
+def wake_today(facts, evening: dt.date):
+    return None  # stub for the recap-advice gates
+
+
 def add_day(plan, facts, rules, busy, tz, research):
     """Put the day items on a plan about to be stored, with their check results in
     `engine.day_checks`. A day that fails a check is null; the night plan is kept."""

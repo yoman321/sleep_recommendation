@@ -34,6 +34,16 @@ export interface DayItem {
   why: Why[];
 }
 
+// An advice item (plans/recap-advice.md): Claude's, checked by the worker,
+// which adds at_utc and each why's text.
+export interface Advice {
+  category: string;
+  at_local: string;
+  at_utc: string;
+  text: string;
+  why: { source: string; line?: string; finding_id?: string; text: string }[];
+}
+
 export interface Day {
   date: string;
   items: DayItem[];
@@ -58,6 +68,7 @@ export interface Plan {
   explanation: string;
   tips: Tip[];
   day?: Day | null; // plans/day-plan.md: rows from before phase 2 have none
+  advice?: Advice[]; // plans/recap-advice.md: rows from before it have none
 }
 
 export interface Recommendation {

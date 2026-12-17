@@ -6,7 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dayStrip, nowCard, pickCurrent, whyLines } from "../src/lib/now.ts";
+import { CATEGORY_LABELS, dayStrip, nowCard, pickCurrent, whyLines } from "../src/lib/now.ts";
+import { adviceShown } from "../src/lib/settings.ts";
 import type { Plan, Recommendation } from "../src/lib/plan.ts";
 
 const TZ = "America/Toronto";
@@ -91,4 +92,52 @@ test("N3 whyLines: busy times as start and end only, facts in plain words, never
     assert.ok(lines.length > 0, s.key);
     for (const line of lines) assert.ok(!line.includes("Team standup"), `${s.key}: ${line}`);
   }
+});
+
+// G9 (plans/recap-advice.md): advice in the strip and the card --------------------
+// fixtures/advice-plan.json is recap_fixtures' example (checked by G10): light 07:45,
+// caffeine 09:00, screens 21:30, then the 4 evening times.
+
+const advicePlan: Plan = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "advice-plan.json"), "utf8"));
+
+test("G9 dayStrip: the advice and the 4 evening times, in time order, no code day items", () => {
+  const strip = dayStrip(advicePlan, at("2026-12-15", "08:00"));
+  assert.equal(strip.length, 7);
+  assert.deepEqual(strip.map((s) => s.key), [
+    "advice:0", "advice:1", "caffeine_cutoff", "workout_cutoff", "advice:2", "wind_down_start", "bedtime_target",
+  ]);
+  assert.equal(strip.filter((s) => ["wake_daylight", "coffee_by", "lunch_by"].includes(s.key)).length, 0);
+  const utc = strip.map((s) => Date.parse(s.utc));
+  assert.deepEqual(utc, [...utc].sort((a, b) => a - b));
+  assert.deepEqual(strip.slice(0, 2).map((s) => s.label), [CATEGORY_LABELS.light, CATEGORY_LABELS.caffeine]);
+  assert.equal(strip.filter((s) => s.next).length, 1);
+  assert.equal(strip.find((s) => s.next)?.key, "advice:1");
+});
+
+test("G9 nowCard says the advice item's own text; whyLines are its why texts", () => {
+  const card = nowCard(advicePlan, at("2026-12-15", "08:00"));
+  assert.deepEqual(card, { key: "advice:1", text: advicePlan.advice![1].text });
+  assert.deepEqual(whyLines(advicePlan, "advice:1", TZ), advicePlan.advice![1].why.map((w) => w.text));
+  assert.equal(whyLines(advicePlan, "advice:1", TZ).length, 2);
+});
+
+test("G9 the day-plan fixture, with no advice, is unchanged", () => {
+  assert.deepEqual(dayStrip(plan, at("2026-12-15", "08:00")).map((s) => s.key), [
+    "wake_daylight", "coffee_by", "lunch_by", "caffeine_cutoff", "workout_cutoff", "wind_down_start", "bedtime_target",
+  ]);
+});
+
+test("G9 switch off: stored advice hides at once and the code day items show", () => {
+  const strip = dayStrip(adviceShown(advicePlan, { ai_advice: false }), at("2026-12-15", "08:00"));
+  assert.equal(strip.length, 7);
+  assert.equal(strip.filter((s) => s.key.startsWith("advice:")).length, 0);
+  assert.equal(dayStrip(adviceShown(advicePlan, {}), at("2026-12-15", "08:00")).filter(
+    (s) => s.key.startsWith("advice:")).length, 3);
+});
+
+test("G9 CATEGORY_LABELS: the 8 categories", () => {
+  assert.deepEqual(Object.keys(CATEGORY_LABELS), [
+    "caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down",
+  ]);
+  assert.ok(Object.values(CATEGORY_LABELS).every((l) => l.length > 0));
 });

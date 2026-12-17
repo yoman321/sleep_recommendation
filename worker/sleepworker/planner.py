@@ -32,8 +32,16 @@ class NoModel(Planner):
         raise NoModelConfigured
 
 
+class PersonAiOff(Exception):
+    pass  # stub for the recap-advice gates
+
+
+class PersonOff(Planner):
+    pass  # stub for the recap-advice gates
+
+
 def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rules, research,
-              nights_flat=()) -> dict:
+              nights_flat=(), recap=(), busy=(), rule=None) -> dict:  # recap, busy, rule: stub for the recap-advice gates
     """Ask the planner, check its answer and its tips, fall back to the rule plan.
 
     `nights_flat` is what the prompt showed (prompt.recent_flat); tip evidence is

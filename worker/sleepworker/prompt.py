@@ -69,8 +69,9 @@ def load_legend(spec_path) -> dict:
     return out
 
 
-def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict, nights_rows, research,
-                 legend: dict, rules) -> str:
+def build_prompt(*, night: dt.date, tz: str, plan_time: dt.datetime, facts: dict, nights_rows=(), research,
+                 legend: dict | None = None, rules, recap=()) -> str:  # recap: stub for the recap-advice gates
+    legend = legend or {}
     evening = night - dt.timedelta(days=1)
     local_now = plan_time.astimezone(rule_plan.zones.zone(tz)).strftime("%Y-%m-%dT%H:%M")
     fact_lines = [f"- evening_of: {evening.isoformat()}", f"- night: {night.isoformat()}",

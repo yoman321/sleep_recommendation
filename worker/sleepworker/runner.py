@@ -194,6 +194,10 @@ def read_plan_inputs(conn, uid, night: dt.date):
     return rows, ratings, tz
 
 
+def read_intake(conn, uid, night: dt.date) -> list[dict]:
+    return []  # stub for the recap-advice gates
+
+
 PLAN_LOCK = 7402219  # planLockClass
 
 

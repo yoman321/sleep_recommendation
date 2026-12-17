@@ -47,6 +47,9 @@ const AFTER: Record<string, string> = {
   bedtime_target: "Time to sleep. Lights out.",
 };
 
+// What each advice category is called on the strip (plans/recap-advice.md).
+export const CATEGORY_LABELS: Record<string, string> = {}; // stub for the recap-advice gates
+
 const SOON_MS = 180 * 60_000; // the next item shows once it is this close
 const LIGHTS_OUT_MS = 60 * 60_000; // the last hour before bed counts down
 
