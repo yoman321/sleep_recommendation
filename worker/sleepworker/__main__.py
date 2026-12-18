@@ -34,6 +34,7 @@ def load_plan_setup() -> runner.PlanSetup | None:
             rules=r,
             legend=prompt.load_legend(config.REPO_ROOT / "docs" / "label-spec.md"),
             plan_at=plan_schedule.parse_plan_at(config.plan_at_local()),
+            batch=config.planner_batch(),
         )
     except (research.ResearchError, rules.RulesError, OSError, ValueError) as e:
         log.error("plan step off: research or rules not loaded", extra={"error": type(e).__name__, "detail": str(e)})
@@ -62,6 +63,8 @@ def one_pass(conn, setup, pl) -> None:
     now = dt.datetime.now(dt.UTC)
     runner.run_due(conn, now)
     if setup is not None:
+        # Before plan_due, so an answer read now is stored before its night is planned again (plans/worker-scale.md).
+        runner.poll_batches(conn, now, pl, setup=setup)
         runner.plan_due(conn, now, pl, setup=setup)
 
 
