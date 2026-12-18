@@ -79,6 +79,7 @@
       ]
     }
   ],
+  "advice": [],
   "engine": {
     "kind": "rules",
     "rules_version": "rules-1",

@@ -69,6 +69,7 @@
   "caffeine_cutoff_utc": "2026-12-15T19:35:00Z",
   "workout_cutoff_utc": "2026-12-16T00:35:00Z",
   "tips": [],
+  "advice": [],
   "engine": {
     "kind": "rules",
     "rules_version": "rules-2",

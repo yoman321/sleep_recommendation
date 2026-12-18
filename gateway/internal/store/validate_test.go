@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 )
@@ -73,5 +74,28 @@ func TestJSONObject(t *testing.T) {
 	r := json.RawMessage(`[1]`)
 	if err := jsonObject("x", &r); err == nil {
 		t.Error("array accepted as object")
+	}
+}
+
+// G8 (plans/recap-advice.md): settings.ai_advice is true or false when present.
+// The ok cases pass before the check exists (jsonObject takes any object); the
+// bad cases are the gate.
+func TestUserSettingsAIAdvice(t *testing.T) {
+	user := func(settings string) UserInput {
+		return UserInput{Timezone: "UTC", Settings: json.RawMessage(settings)}
+	}
+	for _, ok := range []string{`{"ai_advice": true}`, `{"ai_advice": false}`, `{}`, `{"onboarding_step": "done"}`} {
+		in := user(ok)
+		if err := in.Normalize(); err != nil {
+			t.Errorf("%s rejected: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{`{"ai_advice": "no"}`, `{"ai_advice": 1}`, `{"ai_advice": null}`} {
+		in := user(bad)
+		err := in.Normalize()
+		var ve *ValidationError
+		if !errors.As(err, &ve) || ve.Field != "settings.ai_advice" {
+			t.Errorf("%s: got %v, want a ValidationError on settings.ai_advice", bad, err)
+		}
 	}
 }

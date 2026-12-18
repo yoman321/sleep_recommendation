@@ -3,16 +3,14 @@
 import copy
 import datetime as dt
 import json
-import re
 import uuid
-from pathlib import Path
 
 import pandas as pd
 import pytest
 from psycopg.types.json import Jsonb
 
 import plan_fixtures as fx
-from sleepworker import checks, db, facts, nights, planner, prompt, rule_plan, runner
+from sleepworker import checks, db, facts, nights, planner, prompt, recap, rule_plan, runner
 
 NAMES = ["shape", "night_matches", "times_valid", "times_in_order", "times_in_bounds", "reasons_cited",
          "explanation_matches", "wording", "times_within_rules"]
@@ -156,7 +154,7 @@ def test_p7_llm_plan_kept():
     assert s["engine"]["kind"] == "llm"
     assert s["engine"]["fallback_reason"] is None
     assert out["explanation_source"] == "llm"
-    assert out["engine_version"] == "llm-fake-prompt-5"
+    assert out["engine_version"] == "llm-fake-prompt-7"
     assert s["bedtime_target_utc"] == "2026-12-15T05:30:00Z"
     assert all(x["result"] == "passed" for x in s["engine"]["checks"])
 
@@ -187,31 +185,17 @@ def test_p7_model_error_and_no_model():
     assert out["confidence"] == "low"
 
 
-# P8 ---------------------------------------------------------------------------
-
-SPEC = Path(__file__).resolve().parents[2] / "docs" / "label-spec.md"
-
-
-def flat_table():
-    rows, on = {}, False
-    for line in SPEC.read_text().splitlines():
-        if line.startswith("## "):
-            on = line.strip() == "## Flat columns"
-            continue
-        m = re.match(r"^\|\s*`([^`]+)`\s*\|\s*(.*?)\s*\|$", line)
-        if on and m:
-            rows[m.group(1)] = m.group(2)
-    return rows
+# P8, moved to G3 (plans/recap-advice.md) ------------------------------------------
 
 
 def test_p8_prompt(admin, make_user, db_url):
+    """G3: the prompt is built from the recap; nothing that names the person, and no older night's date."""
     uid = make_user(display_name="Zebulon Quartz")
     sid = admin.execute(
         "INSERT INTO sleep_sessions (user_id, source, source_id, day, start_at, end_at, tz, sleep_type, "
         "total_sleep_seconds) VALUES (%s, 'oura', 'p8', '2026-12-14', '2026-12-13T23:00-05:00', "
         "'2026-12-14T07:00-05:00', '-05:00', 'long_sleep', 26000) RETURNING id", (uid,)).fetchone()[0]
-    admin.execute("INSERT INTO time_series (user_id, source, metric, ts, value) VALUES "
-                  "(%s, 'oura', 'heart_rate', '2026-12-14T03:00:00Z', 173.25)", (uid,))
+    ref = str(uuid.uuid4())
     for i in range(30):
         day = fx.NIGHT - dt.timedelta(days=1 + i)
         empty = nights.Inputs(*(pd.DataFrame(columns=c) for c in (  # an empty night, all keys present
@@ -219,29 +203,32 @@ def test_p8_prompt(admin, make_user, db_url):
             nights.HR_DOC_COLUMNS, nights.BATTERY_COLUMNS)))
         base = nights.build_nights(empty, day, day, first_day=day, last_day=day)[0]
         labels = dict(base["labels"], wake_minutes_after_6pm=880.0, minutes_to_fall_asleep=10.0,
-                      total_sleep_minutes=450.0 + i,
-                      refs=dict(base["labels"]["refs"], nap_sleep_ids=[str(uuid.uuid4())]))
+                      total_sleep_minutes=450.0 + i, refs=dict(base["labels"]["refs"], nap_sleep_ids=[ref]))
         flags = dict(base["flags"], usable_for_baseline=True, unusable_reasons=[], no_main_sleep=False)
         admin.execute("INSERT INTO nights (user_id, day, main_sleep_id, label_version, labels, flags) "
                       "VALUES (%s, %s, %s, 'v1', %s, %s)", (uid, day, sid, Jsonb(labels), Jsonb(flags)))
+    # Yesterday (the evening's day before): one caffeine log with a note that must never be read.
+    admin.execute("INSERT INTO manual_logs (user_id, source, source_id, kind, occurred_at, tz, value, note) "
+                  "VALUES (%s, 'api', 'g3', 'caffeine', '2026-12-13T09:00-05:00', 'America/Toronto', 95, "
+                  "'SENTINEL-NOTE')", (uid,))
+    df, r = fx.load()
     conn = db.connect(db_url)
     try:
         rows, ratings, _tz = runner.read_plan_inputs(conn, uid, fx.NIGHT)
+        intake = runner.read_intake(conn, uid, fx.NIGHT)
+        inp = runner.read_day_inputs(conn, uid, fx.NIGHT, r)
     finally:
         conn.close()
-    df, r = fx.load()
-    f = facts.compute_facts(rows, ratings, fx.NIGHT, r)
-    text = prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, nights_rows=rows,
-                               research=df, legend=prompt.load_legend(SPEC), rules=r)
-    csv_part = text.split(prompt.NIGHTS_HEADER, 1)[1].split(prompt.LEGEND_HEADER, 1)[0].strip()
-    lines = csv_part.splitlines()
-    header = lines[0].split(",")
-    assert len(lines) - 1 == 28
-    legend = flat_table()
-    assert all(c in legend for c in header), [c for c in header if c not in legend]
-    for sentence in legend.values():
-        assert sentence in text
+    f = facts.compute_facts(rows, ratings, fx.NIGHT, r, busy=inp.busy, prep_minutes=inp.prep_minutes, tz=inp.tz)
+    code = rule_plan.make_rule_plan(f, r, df, tz=fx.TZ, night=fx.NIGHT, plan_time=fx.plan_time())["proposal"]
+    lines = recap.build_recap(rows, ratings, intake, inp.busy, inp.tz, fx.NIGHT, f, code, rules=r)
+    text = prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, recap=lines,
+                               research=df, rules=r)
+    assert "caffeine: yesterday 1, 95 mg in all, last at 09:00" in text
     for fid in df["finding_id"]:
         assert f"Finding {fid}" in text
-    for bad in (str(uid), str(sid), "Zebulon Quartz", "173.25", "nap_sleep_ids", "refs"):
+    for bad in (str(uid), str(sid), "Zebulon Quartz", "SENTINEL-NOTE", "refs", ref):
         assert bad not in text, bad
+    for i in range(30):
+        day = (fx.EVENING - dt.timedelta(days=1 + i)).isoformat()
+        assert day not in text, day

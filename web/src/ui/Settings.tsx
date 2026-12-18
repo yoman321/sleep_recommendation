@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { Api, Connection, LoginInfo, User } from "../lib/api.ts";
 import { checkSleep } from "../lib/onboarding.ts";
+import { aiAdviceOn, withAiAdvice } from "../lib/settings.ts";
 import { Field, Notice, ZoneField, fieldOf, message, useSubmit } from "./common.tsx";
 import { Calendar, Ring } from "./Icons.tsx";
 
@@ -24,6 +25,7 @@ export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; 
           <Profile api={api} me={me} setMe={setMe} />
           <OuraCard api={api} />
           <GcalCard api={api} />
+          <AiAdviceCard api={api} me={me} setMe={setMe} />
         </div>
       </div>
     </div>
@@ -189,5 +191,33 @@ function GcalCard({ api }: { api: Api }) {
         </button>
       )}
     </section>
+  );
+}
+
+// AiAdviceCard is the person's AI switch (plans/recap-advice.md, Design 4). It
+// says what goes to the model, in plain words, before it is turned on or off.
+function AiAdviceCard({ api, me, setMe }: { api: Api; me: User; setMe: (u: User) => void }) {
+  const on = aiAdviceOn(me.settings);
+  const s = useSubmit(async () => {
+    setMe(await api.updateUser(me, { settings: withAiAdvice(me.settings, !on) }));
+  });
+  return (
+    <form className="card" onSubmit={s.onSubmit} noValidate>
+      <h2>AI advice</h2>
+      <p>
+        {on
+          ? "On. Each morning Claude gets a short summary and suggests what to do today for a better night."
+          : "Off. Nothing is sent to Claude. Your plan is made by our own rules."}
+      </p>
+      <p className="field-hint">
+        What is sent: last night and yesterday as numbers next to your usual (sleep, heart rate, workouts), how rested you
+        felt this morning, your caffeine and alcohol logs, and the start and end of today's busy times. Never your name,
+        email, notes, or event titles.
+      </p>
+      {s.error != null && <Notice kind="error">{message(s.error)}</Notice>}
+      <button className={on ? "btn btn-ghost" : "btn btn-primary"} disabled={s.busy} aria-pressed={on}>
+        {on ? "Turn off" : "Turn on"}
+      </button>
+    </form>
   );
 }

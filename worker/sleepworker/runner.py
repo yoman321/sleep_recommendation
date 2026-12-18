@@ -17,7 +17,7 @@ import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import day_plan, facts, nights, plan_schedule, planner, prompt, schedule, zones
+from . import day_plan, facts, nights, plan_schedule, planner, prompt, recap, rule_plan, schedule, zones
 
 log = logging.getLogger("sleepworker")
 
@@ -194,6 +194,18 @@ def read_plan_inputs(conn, uid, night: dt.date):
     return rows, ratings, tz
 
 
+def read_intake(conn, uid, night: dt.date) -> list[dict]:
+    """Caffeine and alcohol logs near yesterday (the evening's day before), for the recap
+    (plans/recap-advice.md, Design 1). Never the note: only kind, time, zone and value.
+    The recap keeps the ones whose own-zone date is yesterday."""
+    evening = night - dt.timedelta(days=1)
+    lo = dt.datetime.combine(evening - dt.timedelta(days=2), dt.time(0, 0), dt.UTC)
+    hi = dt.datetime.combine(evening + dt.timedelta(days=1), dt.time(0, 0), dt.UTC)
+    return [{"kind": k, "occurred_at": t, "tz": tz, "value": v} for k, t, tz, v in conn.execute(
+        "SELECT kind, occurred_at, tz, value FROM manual_logs WHERE user_id = %s AND kind IN ('caffeine', 'alcohol') "
+        "AND occurred_at >= %s AND occurred_at < %s ORDER BY occurred_at", (uid, lo, hi))]
+
+
 PLAN_LOCK = 7402219  # planLockClass
 
 
@@ -213,12 +225,16 @@ class DayInputs:
     prep_minutes: int
     tz: str
     inputs_hash: str
+    ai_on: bool = True  # users.settings.ai_advice missing or true (plans/recap-advice.md, Design 4)
 
 
 def read_day_inputs(conn, uid, night: dt.date, rules) -> DayInputs:
     """Busy blocks from calendar_morning_start on the evening to calendar_morning_end on the
     night, last night's row, prep_minutes and the zone; and the SHA-256 of all four."""
-    tz, prep = conn.execute("SELECT timezone, prep_minutes FROM users WHERE id = %s", (uid,)).fetchone()
+    # A missing key or JSON true is on; anything else, JSON null included, is off: fail closed.
+    tz, prep, ai_on = conn.execute(
+        "SELECT timezone, prep_minutes, NOT (settings ? 'ai_advice') OR settings -> 'ai_advice' = 'true'::jsonb "
+        "FROM users WHERE id = %s", (uid,)).fetchone()
     z, evening = zones.zone(tz), night - dt.timedelta(days=1)
 
     def at(day, knob):
@@ -232,13 +248,17 @@ def read_day_inputs(conn, uid, night: dt.date, rules) -> DayInputs:
         "ORDER BY start_at, end_at", (uid, hi, lo))]
     last = conn.execute("SELECT day, labels, flags FROM nights WHERE user_id = %s AND day = %s",
                         (uid, evening)).fetchone()
-    canonical = json.dumps({
+    hashed = {
         "busy": [[_iso(b["start_at"]), _iso(b["end_at"])] for b in busy],
         "last_night": None if last is None else {"day": last[0].isoformat(), "labels": last[1], "flags": last[2]},
         "prep_minutes": prep,
         "timezone": tz,
-    }, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    return DayInputs(busy, prep, tz, hashlib.sha256(canonical.encode()).hexdigest())
+    }
+    if not ai_on:
+        # Only when off: every hash stored before stays the same, so shipping this re-plans no one.
+        hashed["ai_advice"] = False
+    canonical = json.dumps(hashed, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return DayInputs(busy, prep, tz, hashlib.sha256(canonical.encode()).hexdigest(), bool(ai_on))
 
 
 def plan_due(conn, now: dt.datetime, pl, *, setup: PlanSetup, after_due_check=None) -> None:
@@ -290,6 +310,8 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
             if due is None:
                 raise _NotDue
             inp, runs = due
+            if not inp.ai_on:
+                pl = planner.PersonOff()  # never asked, never sent
             replan = any(outcome in ("ok", "skipped") for outcome, _, _ in runs)
             if after_due_check is not None:
                 after_due_check()
@@ -326,11 +348,16 @@ def _make(conn, uid, night, now, pl, setup: PlanSetup, inp: DayInputs) -> dict:
     reason = facts.no_plan_reason(f, setup.rules)
     if reason:
         return {"plan": None, "skip_reason": reason, "engine_version": None, "log": {}}
-    text = prompt.build_prompt(night=night, tz=inp.tz, plan_time=now, facts=f, nights_rows=rows,
-                               research=setup.research, legend=setup.legend, rules=setup.rules)
+    # The rule plan once: the recap shows it, and make_plan falls back to it.
+    rule = rule_plan.make_rule_plan(f, setup.rules, setup.research, tz=inp.tz, night=night, plan_time=now)
+    lines, text = [], ""
+    if inp.ai_on:
+        lines = recap.build_recap(rows, ratings, read_intake(conn, uid, night), inp.busy, inp.tz, night, f,
+                                  rule["proposal"], rules=setup.rules)
+        text = prompt.build_prompt(night=night, tz=inp.tz, plan_time=now, facts=f, recap=lines,
+                                   research=setup.research, rules=setup.rules)
     out = planner.make_plan(pl, prompt_text=text, night=night, tz=inp.tz, plan_time=now, facts=f,
-                            rules=setup.rules, research=setup.research,
-                            nights_flat=prompt.recent_flat(rows, night))
+                            rules=setup.rules, research=setup.research, recap=lines, busy=inp.busy, rule=rule)
     if out["plan"] is not None:
         day_plan.add_day(out["plan"], f, setup.rules, inp.busy, inp.tz, setup.research)
     return out
@@ -351,7 +378,7 @@ def _store(conn, uid, night, now, out: dict, t0, inputs_hash) -> dict:
     )
     _plan_run_row(conn, uid, night, "ok", None, out["engine_version"], now, t0, inputs_hash)
     return {"outcome": "ok", "engine_kind": plan["engine"]["kind"], "fallback_reason": plan["engine"]["fallback_reason"],
-            "tips_kept": len(plan["tips"]), **out["log"]}
+            "advice_kept": len(plan["advice"]), **out["log"]}
 
 
 def _plan_run_row(conn, uid, night, outcome, reason, engine_version, now, t0, inputs_hash):

@@ -6,7 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { dayStrip, nowCard, pickCurrent, whyLines } from "../src/lib/now.ts";
+import { CATEGORY_LABELS, dayStrip, joins, nowCard, pickCurrent, whyLines } from "../src/lib/now.ts";
+import { adviceShown } from "../src/lib/settings.ts";
 import type { Plan, Recommendation } from "../src/lib/plan.ts";
 
 const TZ = "America/Toronto";
@@ -91,4 +92,108 @@ test("N3 whyLines: busy times as start and end only, facts in plain words, never
     assert.ok(lines.length > 0, s.key);
     for (const line of lines) assert.ok(!line.includes("Team standup"), `${s.key}: ${line}`);
   }
+});
+
+// G9 (plans/recap-advice.md): advice in the strip and the card --------------------
+// fixtures/advice-plan.json is recap_fixtures' example (checked by G10): light 07:45,
+// caffeine 09:00, screens 21:30, then the 4 evening times.
+
+const advicePlan: Plan = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "advice-plan.json"), "utf8"));
+
+// advice-fixes G5 (plans/advice-fixes.md): the code day items always show. An advice
+// item at the same minute as a code row of its topic joins that row (code key and
+// label, the advice's sentence and whys first); the rest get their own row.
+
+const KEYS_8 = [
+  "wake_daylight", "coffee_by", "lunch_by", "caffeine_cutoff", "workout_cutoff", "advice:2", "wind_down_start",
+  "bedtime_target",
+];
+
+// moved is the plan with one advice item and/or one day item at another Toronto time.
+function moved(advice: Record<number, [string, string]>, day: Record<string, [string, string]> = {}): Plan {
+  const p = structuredClone(advicePlan);
+  for (const [i, [local, utc]] of Object.entries(advice)) Object.assign(p.advice![Number(i)], { at_local: local, at_utc: utc });
+  for (const [key, [local, utc]] of Object.entries(day)) {
+    Object.assign(p.day!.items.find((x) => x.key === key)!, { at_local: local, at_utc: utc });
+  }
+  return p;
+}
+
+const AT_CUTOFF: [string, string] = ["2026-12-15T14:35", "2026-12-15T19:35:00Z"];
+
+test("G5 dayStrip: code day items, joined advice, the rest of the advice, the evening times", () => {
+  const strip = dayStrip(advicePlan, at("2026-12-15", "08:00"));
+  assert.deepEqual(strip.map((s) => s.key), KEYS_8);
+  assert.equal(strip.length, 8);
+  assert.equal(strip.find((s) => s.next)?.key, "coffee_by");
+  assert.equal(strip.filter((s) => s.next).length, 1);
+  assert.deepEqual(strip.slice(0, 2).map((s) => s.label), ["Wake, get daylight", "Coffee by"]);
+  assert.deepEqual(joins(advicePlan), { wake_daylight: 0, coffee_by: 1 });
+  const utc = strip.map((s) => Date.parse(s.utc));
+  assert.deepEqual(utc, [...utc].sort((a, b) => a - b));
+});
+
+test("G5 nowCard says the joined advice's sentence; whyLines are its whys, then the code row's", () => {
+  assert.deepEqual(nowCard(advicePlan, at("2026-12-15", "08:00")), { key: "coffee_by", text: advicePlan.advice![1].text });
+  const why = whyLines(advicePlan, "coffee_by", TZ);
+  assert.deepEqual(why, [...advicePlan.advice![1].why.map((w) => w.text), "Slept 6 h 10 min", "Busy 09:30–10:00"]);
+  assert.equal(why.length, 4);
+  assert.deepEqual(whyLines(advicePlan, "advice:2", TZ), advicePlan.advice![2].why.map((w) => w.text));
+});
+
+test("G5 caffeine advice at the cutoff joins caffeine_cutoff; a passed joined row keeps its after words", () => {
+  const p = moved({ 1: AT_CUTOFF });
+  assert.deepEqual(dayStrip(p, at("2026-12-15", "08:00")).map((s) => s.key), KEYS_8);
+  assert.deepEqual(nowCard(p, at("2026-12-15", "14:00")), { key: "caffeine_cutoff", text: p.advice![1].text });
+  assert.deepEqual(nowCard(p, at("2026-12-15", "08:00")), { key: "coffee_by", text: "Have your coffee by 09:00" });
+  assert.deepEqual(nowCard(p, at("2026-12-15", "16:00")), { key: "caffeine_cutoff", text: "No more coffee today. Decaf only." });
+});
+
+test("G5 advice at a time no code row has gets its own row", () => {
+  const strip = dayStrip(moved({ 1: ["2026-12-15T10:30", "2026-12-15T15:30:00Z"] }), at("2026-12-15", "08:00"));
+  assert.equal(strip.length, 9);
+  assert.ok(strip.some((s) => s.key === "advice:1"));
+  assert.ok(strip.some((s) => s.key === "coffee_by"));
+});
+
+test("G5 an item joins one row only: the first it matches", () => {
+  const p = moved({ 1: AT_CUTOFF }, { coffee_by: AT_CUTOFF });
+  assert.deepEqual(joins(p), { wake_daylight: 0, coffee_by: 1 });
+  assert.equal(Object.keys(joins(p)).length, 2);
+  assert.equal(dayStrip(p, at("2026-12-15", "08:00")).length, 8);
+  // Its lines are its own exactly (plan Decisions 7: the row's own F005 reason is also advice[1]'s).
+  const cut = whyLines(p, "caffeine_cutoff", TZ);
+  assert.deepEqual(cut, whyLines({ ...p, advice: [] }, "caffeine_cutoff", TZ));
+  for (const w of p.advice![1].why.filter((x) => x.source === "recap")) assert.ok(!cut.includes(w.text), w.text);
+});
+
+test("G9 the day-plan fixture, with no advice, is unchanged", () => {
+  assert.deepEqual(dayStrip(plan, at("2026-12-15", "08:00")).map((s) => s.key), [
+    "wake_daylight", "coffee_by", "lunch_by", "caffeine_cutoff", "workout_cutoff", "wind_down_start", "bedtime_target",
+  ]);
+});
+
+test("G9 switch off: stored advice hides at once and the code day items show", () => {
+  const strip = dayStrip(adviceShown(advicePlan, { ai_advice: false }), at("2026-12-15", "08:00"));
+  assert.equal(strip.length, 7);
+  assert.equal(strip.filter((s) => s.key.startsWith("advice:")).length, 0);
+  assert.deepEqual(strip.map((s) => s.key), [
+    "wake_daylight", "coffee_by", "lunch_by", "caffeine_cutoff", "workout_cutoff", "wind_down_start", "bedtime_target",
+  ]);
+  // On: two items join code rows, one has its own (advice-fixes G5).
+  assert.equal(dayStrip(adviceShown(advicePlan, {}), at("2026-12-15", "08:00")).filter(
+    (s) => s.key.startsWith("advice:")).length, 1);
+});
+
+test("switch off hides older tips too (build review 3)", () => {
+  const old = { ...advicePlan, tips: [{ finding_id: "F005", text: "An older tip." }] } as typeof advicePlan;
+  assert.equal(adviceShown(old, { ai_advice: false }).tips.length, 0);
+  assert.equal(adviceShown(old, {}).tips.length, 1);
+});
+
+test("G9 CATEGORY_LABELS: the 8 categories", () => {
+  assert.deepEqual(Object.keys(CATEGORY_LABELS), [
+    "caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down",
+  ]);
+  assert.ok(Object.values(CATEGORY_LABELS).every((l) => l.length > 0));
 });

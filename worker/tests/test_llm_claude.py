@@ -265,7 +265,18 @@ def walk(node):
 def test_l5_schema():
     schema = claude().SCHEMA
     json.dumps(schema)  # sent as is
-    assert set(schema["required"]) == set(checks.REQUIRED) | {"tips"}
+    # G4 (plans/recap-advice.md): advice, not tips; the menu and the 16 recap line keys.
+    assert set(schema["required"]) == set(checks.REQUIRED) | {"advice"}
+    adv = resolve(schema, resolve(schema, schema["properties"]["advice"])["items"])
+    assert set(adv["properties"]) == {"category", "at_local", "text", "why"}
+    assert adv["properties"]["category"]["enum"] == [
+        "caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down"]
+    whys = [resolve(schema, o) for o in resolve(schema, adv["properties"]["why"]["items"])["anyOf"]]
+    recap_why = [w for w in whys if w["properties"]["source"]["enum"] == ["recap"]]
+    assert len(whys) == 2 and len(recap_why) == 1, whys
+    assert recap_why[0]["properties"]["line"]["enum"] == [
+        "sleep", "fall_asleep", "bedtime", "wake", "efficiency", "hrv", "resting_hr", "readiness", "workouts",
+        "naps", "rested", "caffeine", "alcohol", "busy_today", "first_commitment", "code_plan"]
 
     reasons = resolve(schema, schema["properties"]["reasons"])
     options = [resolve(schema, o) for o in resolve(schema, reasons["items"])["anyOf"]]

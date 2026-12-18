@@ -7,7 +7,7 @@ from pathlib import Path
 
 import day_fixtures as dx
 import plan_fixtures as fx
-from sleepworker import checks, config, day_plan, planner, prompt, research, rule_plan, rules
+from sleepworker import checks, config, day_plan, planner, prompt, recap, research, rule_plan, rules
 
 REPO = Path(__file__).resolve().parents[2]
 SPEC = REPO / "docs" / "label-spec.md"
@@ -208,14 +208,19 @@ def test_d5_failed_day_keeps_the_plan():
 
 
 def test_d7_prompt():
-    assert planner.PROMPT_VERSION == "prompt-5"
+    """Moved for plans/recap-advice.md: the user said yes to today's busy times (Q1), so they reach the prompt
+    as local start–end on the recap's `busy_today` line, and in no other form."""
+    assert planner.PROMPT_VERSION == "prompt-7"
     df, r = fx.load()
     busy = dx.blocks()
     f = dx.make_facts(busy=busy)
-    text = prompt.build_prompt(night=dx.NIGHT, tz=dx.TZ, plan_time=dx.plan_time(), facts=f, nights_rows=dx.rows(),
-                               research=df, legend=prompt.load_legend(SPEC), rules=r)
+    code = rule_plan.make_rule_plan(f, r, df, tz=dx.TZ, night=dx.NIGHT, plan_time=dx.plan_time())["proposal"]
+    lines = recap.build_recap(dx.rows(), [], [], busy, dx.TZ, dx.NIGHT, f, code, rules=r)
+    text = prompt.build_prompt(night=dx.NIGHT, tz=dx.TZ, plan_time=dx.plan_time(), facts=f, recap=lines,
+                               research=df, rules=r)
     for line in ("- first_commitment_minutes_after_6pm: 870", "- target_wake_minutes_after_6pm: 825",
-                 "- wake_today_minutes_after_6pm: 825", "- last_night_total_sleep_minutes: 435"):
+                 "- wake_today_minutes_after_6pm: 825", "- last_night_total_sleep_minutes: 435",
+                 "busy_today: 09:30–10:00, 14:00–16:00"):
         assert line in text, line
     for b in busy:
         for t in (b["start_at"], b["end_at"]):
@@ -223,6 +228,3 @@ def test_d7_prompt():
             assert f"{dx.utc(b['start_at'])}/{dx.utc(b['end_at'])}" not in text
             assert t.strftime("%Y-%m-%dT%H:%M") not in text
             assert t.astimezone(dx.ZONE).strftime("%Y-%m-%dT%H:%M") not in text
-    # Only the first commitment (08:30 tomorrow) reaches the prompt; today's blocks do not.
-    for clock in ("09:30", "10:00", "14:00", "16:00"):
-        assert clock not in text.split("## Tonight's facts", 1)[1].split("## Your recent nights", 1)[0], clock

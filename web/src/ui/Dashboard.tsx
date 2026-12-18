@@ -8,13 +8,14 @@ import type { Api, NightDetail, User, Workout } from "../lib/api.ts";
 import { activitySummary, hrPoints, stepsWeek } from "../lib/activity.ts";
 import type { Document, SeriesPoint } from "../lib/activity.ts";
 import { DASH, duration, kcal, num } from "../lib/format.ts";
-import { dayStrip, nowCard, whyLines } from "../lib/now.ts";
+import { adviceAt, dayStrip, nowCard, whyLines } from "../lib/now.ts";
 import type { StripItem } from "../lib/now.ts";
 import { timeline, warningText } from "../lib/plan.ts";
-import type { Recommendation, TimelineItem } from "../lib/plan.ts";
+import type { Plan, Recommendation, TimelineItem } from "../lib/plan.ts";
+import { adviceShown } from "../lib/settings.ts";
 import { clock, until, zonedToday } from "../lib/time.ts";
 import { Notice, message } from "./common.tsx";
-import { Alarm, Bed, Bolt, Bowl, Coffee, Flame, Heart, Leaf, Moon, Steps, Sun } from "./Icons.tsx";
+import { Alarm, Bed, Bolt, Bowl, Coffee, Flame, Glass, Heart, Leaf, Moon, Screen, Steps, Sun } from "./Icons.tsx";
 
 interface Loaded<T> {
   data: T | null;
@@ -75,9 +76,9 @@ export function Dashboard({ api, me }: { api: Api; me: User }) {
           </h1>
         </div>
       </header>
-      <NowCard state={tonight} now={now} tz={me.timezone} />
+      <NowCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
       <div className="dash-main">
-        <TonightCard state={tonight} now={now} tz={me.timezone} />
+        <TonightCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
         <TodayCard steps={steps} workouts={workouts} hr={hr} today={day} tz={me.timezone} />
       </div>
       <LastNightCard state={last} />
@@ -103,11 +104,32 @@ const STRIP_ICONS: Record<string, ReactNode> = {
   bedtime_target: <Bed />,
 };
 
+// One icon per advice category (plans/recap-advice.md).
+const CATEGORY_ICONS: Record<string, ReactNode> = {
+  caffeine: <Coffee />,
+  exercise: <Bolt />,
+  nap: <Moon />,
+  light: <Sun />,
+  meal: <Bowl />,
+  alcohol: <Glass />,
+  screens: <Screen />,
+  wind_down: <Leaf />,
+};
+
+// A code row keeps its own icon, joined advice or not (plans/advice-fixes.md).
+function iconFor(plan: Plan, key: string): ReactNode {
+  if (STRIP_ICONS[key]) return STRIP_ICONS[key];
+  const advice = adviceAt(plan, key);
+  return advice ? CATEGORY_ICONS[advice.category] : null;
+}
+
 // NowCard is the one thing to do now, its reasons, and the day in order. It
 // shows only for the plan of right now; loading and errors show in TonightCard.
-function NowCard({ state, now, tz }: { state: L<{ plan: Recommendation | null; latest: Recommendation | null }>; now: Date; tz: string }) {
-  const plan = state.data?.plan?.plan;
-  if (!plan) return null;
+// With AI advice off, stored advice is hidden at once and the day items show.
+function NowCard({ state, now, tz, settings }: { state: L<{ plan: Recommendation | null; latest: Recommendation | null }>; now: Date; tz: string; settings: Record<string, unknown> }) {
+  const stored = state.data?.plan?.plan;
+  if (!stored) return null;
+  const plan = adviceShown(stored, settings);
   const card = nowCard(plan, now);
   if (!card) return null;
   const why = whyLines(plan, card.key, tz);
@@ -115,7 +137,7 @@ function NowCard({ state, now, tz }: { state: L<{ plan: Recommendation | null; l
   return (
     <section className="card now" aria-labelledby="now-title">
       <p className="eyebrow">
-        <span className="now-icon">{STRIP_ICONS[card.key]}</span> Right now
+        <span className="now-icon">{iconFor(plan, card.key)}</span> Right now
       </p>
       <h2 id="now-title" className="now-title">
         {card.text}
@@ -133,7 +155,7 @@ function NowCard({ state, now, tz }: { state: L<{ plan: Recommendation | null; l
       <ol className="strip" aria-label="Your day">
         {strip.map((s: StripItem) => (
           <li key={s.key} className={s.next ? "next" : s.passed ? "passed" : ""} aria-current={s.next ? "step" : undefined}>
-            <span className="strip-icon">{STRIP_ICONS[s.key]}</span>
+            <span className="strip-icon">{iconFor(plan, s.key)}</span>
             <span className="strip-time">{s.hhmm}</span>
             <span className="strip-label">{s.label}</span>
           </li>
@@ -143,7 +165,7 @@ function NowCard({ state, now, tz }: { state: L<{ plan: Recommendation | null; l
   );
 }
 
-function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation | null; latest: Recommendation | null }> & { loading: boolean }; now: Date; tz: string }) {
+function TonightCard({ state, now, tz, settings }: { state: Loaded<{ plan: Recommendation | null; latest: Recommendation | null }> & { loading: boolean }; now: Date; tz: string; settings: Record<string, unknown> }) {
   if (state.loading) return <section className="card tonight tonight-empty" aria-busy="true"><div className="skeleton" /></section>;
   if (state.error != null) {
     return (
@@ -165,7 +187,7 @@ function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation 
       </section>
     );
   }
-  const plan = row.plan;
+  const plan = adviceShown(row.plan, settings); // older tips hide too when AI advice is off
   const items = timeline(plan, now);
   const upcoming = items.find((i) => !i.passed);
   const isTonight = state.data?.plan != null;
@@ -206,7 +228,8 @@ function TonightCard({ state, now, tz }: { state: Loaded<{ plan: Recommendation 
           ))}
         </ul>
       )}
-      {plan.tips.length > 0 && (
+      {/* Tips are on older plans only: new ones carry advice, shown above. */}
+      {plan.tips?.length > 0 && (
         <div className="tips">
           <h3>Tips for you</h3>
           <ul>

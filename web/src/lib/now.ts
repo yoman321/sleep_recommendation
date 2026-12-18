@@ -1,6 +1,8 @@
 // What to do right now, and why (plans/day-plan.md, phase 3). The day items
-// come from the worker (plan.day); the page only picks which one to show and
-// turns its reasons into plain words. Times show in the person's zone.
+// come from the worker (plan.day), always, with its checked advice beside them
+// (plan.advice, plans/recap-advice.md, plans/advice-fixes.md); the page only
+// picks which one to show and turns its reasons into plain words. Times show in
+// the person's zone.
 
 import { duration } from "./format.ts";
 import { newestFirst } from "./plan.ts";
@@ -47,6 +49,29 @@ const AFTER: Record<string, string> = {
   bedtime_target: "Time to sleep. Lights out.",
 };
 
+// What each advice category is called on the strip (plans/recap-advice.md).
+export const CATEGORY_LABELS: Record<string, string> = {
+  caffeine: "Coffee",
+  exercise: "Move",
+  nap: "Nap",
+  light: "Daylight",
+  meal: "Eat",
+  alcohol: "Alcohol",
+  screens: "Screens off",
+  wind_down: "Wind down",
+};
+
+const ADVICE = "advice:"; // an advice item's strip key is "advice:<index>"
+
+// The code rows an advice item of each category may join, in strip input order.
+const JOINS: Record<string, string[]> = {
+  light: ["wake_daylight"],
+  caffeine: ["coffee_by", "caffeine_cutoff"],
+  meal: ["lunch_by"],
+  exercise: ["workout_cutoff"],
+  wind_down: ["wind_down_start"],
+};
+
 const SOON_MS = 180 * 60_000; // the next item shows once it is this close
 const LIGHTS_OUT_MS = 60 * 60_000; // the last hour before bed counts down
 
@@ -61,21 +86,53 @@ export function pickCurrent(items: Recommendation[], tz: string, now: Date): Rec
   return sorted.find((r) => r.night === addDays(today, 1)) ?? null;
 }
 
-// dayStrip is the day items plus the evening times, in time order. Exactly one
-// is `next` until bed has passed.
-export function dayStrip(plan: Plan, now: Date): StripItem[] {
+// codeRows are the day items, then the evening times: the strip's input order.
+function codeRows(plan: Plan): { key: string; label: string; hhmm: string; utc: string }[] {
   const p = plan as unknown as Record<string, string>;
-  const items = [
-    ...(plan.day?.items ?? []).map((i) => ({ key: i.key, hhmm: hhmm(i.at_local), utc: i.at_utc })),
-    ...EVENING.map((key) => ({ key, hhmm: hhmm(p[key + "_local"]), utc: p[key + "_utc"] })),
-  ].sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
+  return [
+    ...(plan.day?.items ?? []).map((i) => ({ key: i.key, label: LABELS[i.key] ?? i.key, hhmm: hhmm(i.at_local), utc: i.at_utc })),
+    ...EVENING.map((key) => ({ key, label: LABELS[key], hhmm: hhmm(p[key + "_local"]), utc: p[key + "_utc"] })),
+  ];
+}
+
+// joins maps a code row's key to the advice item that joins it: same topic,
+// same minute. An item joins the first row it matches only, and a row takes
+// one item at most. The stored plan is not changed.
+export function joins(plan: Plan): Record<string, number> {
+  const rows = codeRows(plan);
+  const out: Record<string, number> = {};
+  (plan.advice ?? []).forEach((a, i) => {
+    const row = rows.find((r) => (JOINS[a.category] ?? []).includes(r.key) && !(r.key in out)
+      && Date.parse(r.utc) === Date.parse(a.at_utc));
+    if (row) out[row.key] = i;
+  });
+  return out;
+}
+
+// dayStrip is the day items, the advice that joins no row, and the evening
+// times, in time order. Exactly one is `next` until bed has passed.
+export function dayStrip(plan: Plan, now: Date): StripItem[] {
+  const joined = new Set(Object.values(joins(plan)));
+  const advice = (plan.advice ?? []).flatMap((a, i) => joined.has(i) ? [] : [
+    { key: ADVICE + i, label: CATEGORY_LABELS[a.category] ?? a.category, hhmm: hhmm(a.at_local), utc: a.at_utc },
+  ]);
+  const rows = codeRows(plan);
+  const items = [...rows.slice(0, rows.length - EVENING.length), ...advice, ...rows.slice(rows.length - EVENING.length)]
+    .sort((a, b) => Date.parse(a.utc) - Date.parse(b.utc));
   let nextSet = false;
   return items.map((i) => {
     const passed = Date.parse(i.utc) <= now.getTime();
     const next = !passed && !nextSet;
     if (next) nextSet = true;
-    return { ...i, label: LABELS[i.key] ?? i.key, passed, next };
+    return { ...i, passed, next };
   });
+}
+
+// adviceAt is the advice item a strip key names, or the one that joins that code row.
+export function adviceAt(plan: Plan, key: string) {
+  if (key.startsWith(ADVICE)) return plan.advice?.[Number(key.slice(ADVICE.length))];
+  const i = joins(plan)[key];
+  return i === undefined ? undefined : plan.advice?.[i];
 }
 
 // nowCard is the one thing to do now: the next item if it is within 3 hours;
@@ -90,13 +147,15 @@ export function nowCard(plan: Plan, now: Date): { key: string; text: string } | 
     return { key: bed.key, text: AFTER[bed.key] ?? BEFORE[bed.key](bed.hhmm) };
   }
   const ahead = Date.parse(next.utc) - now.getTime();
-  if (ahead <= SOON_MS) return { key: next.key, text: before(next, ahead) };
+  if (ahead <= SOON_MS) return { key: next.key, text: before(plan, next, ahead) };
   const last = strip.filter((s) => s.passed).pop();
   if (last && AFTER[last.key]) return { key: last.key, text: AFTER[last.key] };
-  return { key: next.key, text: before(next, ahead) };
+  return { key: next.key, text: before(plan, next, ahead) };
 }
 
-function before(s: StripItem, aheadMs: number): string {
+function before(plan: Plan, s: StripItem, aheadMs: number): string {
+  const advice = adviceAt(plan, s.key);
+  if (advice) return advice.text; // the checked sentence, as the worker kept it
   if (s.key === "bedtime_target" && aheadMs <= LIGHTS_OUT_MS) {
     return `Lights out in ${Math.max(1, Math.round(aheadMs / 60_000))} min`;
   }
@@ -106,6 +165,13 @@ function before(s: StripItem, aheadMs: number): string {
 // whyLines are an item's reasons in plain words. A busy block shows its start
 // and end only: the page reads no other field of it, so no title can show.
 export function whyLines(plan: Plan, key: string, tz: string): string[] {
+  const advice = adviceAt(plan, key);
+  const adviceWhy = advice ? advice.why.map((w) => w.text) : []; // texts the worker added: a recap line or a finding
+  if (key.startsWith(ADVICE)) return adviceWhy;
+  return [...adviceWhy, ...codeWhy(plan, key, tz)]; // a joined row: the advice's reasons, then the row's own
+}
+
+function codeWhy(plan: Plan, key: string, tz: string): string[] {
   const item = plan.day?.items.find((i) => i.key === key);
   if (item) return item.why.map((w) => whyLine(w, tz)).filter((l): l is string => l !== null);
   const about = (k: string) => plan.reasons.filter((r) => r.about === k).map((r) => r.text);

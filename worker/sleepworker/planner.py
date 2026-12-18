@@ -1,15 +1,16 @@
 """The LLM side: the Planner interface and the plan flow.
 
 NoModel stands in when PLANNER=none, so every plan is a rule plan and nothing
-leaves the machine. ClaudePlanner (claude_planner.py) is the real one
-(plans/llm-planner.md).
+leaves the machine. PersonOff stands in for a person who turned AI advice off
+(plans/recap-advice.md, Design 4). ClaudePlanner (claude_planner.py) is the
+real one (plans/llm-planner.md).
 """
 
 import json
 
-from . import checks, rule_plan, tips
+from . import advice, checks, rule_plan
 
-PROMPT_VERSION = "prompt-5"  # prompt-4 plus the day-plan facts (plans/day-plan.md, Design 2)
+PROMPT_VERSION = "prompt-7"  # the recap's worst lines and the deadline rule (plans/advice-fixes.md)
 # What each reason source cites: a name, never text (engine.reason_checks).
 CITE = {"rule": "rule", "your_nights": "fact", "research": "finding_id"}
 
@@ -32,12 +33,27 @@ class NoModel(Planner):
         raise NoModelConfigured
 
 
-def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rules, research,
-              nights_flat=()) -> dict:
-    """Ask the planner, check its answer and its tips, fall back to the rule plan.
+class PersonAiOff(Exception):
+    pass
 
-    `nights_flat` is what the prompt showed (prompt.recent_flat); tip evidence is
-    checked against it. Tips are kept only on an LLM plan; a stored plan always has `tips`.
+
+class PersonOff(Planner):
+    """The person's `settings.ai_advice` is off: never asked, never sent."""
+
+    kind = "person_off"
+
+    def propose(self, prompt_text: str) -> str:
+        raise PersonAiOff
+
+
+def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rules, research,
+              recap=(), busy=(), rule=None) -> dict:
+    """Ask the planner, check its answer and its advice, fall back to the rule plan.
+
+    `recap` is what the prompt showed (recap.build_recap) and `busy` the day's blocks; advice
+    is checked against them and the LLM plan's times (advice.py). Advice is kept only on an LLM
+    plan; a stored plan always has `advice`, and `tips` [] (tips are gone: plans/recap-advice.md).
+    `rule` is the rule plan when the caller made it already (for the recap), else it is made here.
     On a kept LLM plan, a reason whose text fails checks.check_reason is dropped.
 
     Returns {"plan": the stored object or None, "confidence", "explanation_source",
@@ -45,14 +61,16 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     even the rule plan fails a check; then nothing is stored. "log" holds the
     model fields of the `plan attempt` line (no text, only names and the stop reason)."""
     ctx = checks.Context(night=night, tz=tz, plan_time=plan_time, facts=facts, rules=rules, research=research)
-    rule = rule_plan.make_rule_plan(facts, rules, research, tz=tz, night=night, plan_time=plan_time)
+    if rule is None:
+        rule = rule_plan.make_rule_plan(facts, rules, research, tz=tz, night=night, plan_time=plan_time)
 
     llm_checks, fallback, error_class = None, None, None
-    tip_out = {"kept": [], "tip_checks": None, "tips_dropped_reason": None}  # no model answered
     try:
         raw = pl.propose(prompt_text)
     except NoModelConfigured:
         fallback = "no_model_configured"
+    except PersonAiOff:
+        fallback = "ai_off_for_person"
     except Exception as e:  # noqa: BLE001 - any model failure means the rule plan
         fallback = "model_error"
         error_class = type(e).__name__  # the class only: a message can quote the request
@@ -60,7 +78,7 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     last = getattr(pl, "last_call", None)
     model_call = dict(last) if last is not None else None
     logged = {}
-    if fallback != "no_model_configured":  # a model was asked
+    if fallback not in ("no_model_configured", "ai_off_for_person"):  # a model was asked
         logged["model_stop_reason"] = model_call["stop_reason"] if model_call else None
     if error_class is not None:
         logged["model_error_class"] = error_class
@@ -69,23 +87,26 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
             proposal = json.loads(raw)
         except (TypeError, ValueError):
             proposal = raw  # not JSON: shape fails
-        # The 9 checks never see tips: they are taken out and checked apart.
-        given = proposal.pop("tips", None) if isinstance(proposal, dict) else None
-        tctx = tips.TipContext(research=research, nights_flat=list(nights_flat),
-                               banned_words=rules.value("banned_words"))
-        tip_out = tips.check_tips(given, tctx)
+        # The 9 checks never see advice: it is taken out, and checked only against a plan that passed.
+        given = proposal.pop("advice", None) if isinstance(proposal, dict) else None
         llm_checks = checks.run_checks(proposal, ctx)
         if checks.all_passed(llm_checks):
+            actx = advice.AdviceContext(plan=proposal, facts=facts, recap=list(recap), busy=list(busy), tz=tz,
+                                        plan_time=plan_time, research=research, rules=rules)
+            adv = advice.check_advice(given, actx)
             # A reason whose text has a wrong number is dropped; the plan is kept (plans/reason-text-check.md).
             reason_checks = [{"about": r["about"], "source": r["source"], "cites": r[CITE[r["source"]]],
                               "result": checks.check_reason(r, proposal, ctx)} for r in proposal["reasons"]]
             proposal["reasons"] = [r for r, c in zip(proposal["reasons"], reason_checks) if c["result"] != "failed"]
             logged["reasons_dropped"] = sum(c["result"] == "failed" for c in reason_checks)
+            logged["advice_answered_worst"] = adv["advice_answered_worst"]  # a bool or null: never a line key
             engine = {"kind": "llm", "rules_version": rules.version, "prompt_version": PROMPT_VERSION,
                       "fallback_reason": None, "checks": llm_checks, "llm_checks": llm_checks,
-                      "model_call": model_call, "tip_checks": tip_out["tip_checks"],
-                      "tips_dropped_reason": tip_out["tips_dropped_reason"], "reason_checks": reason_checks}
-            return _result(proposal, tip_out["kept"], engine, rule["confidence"], "llm",
+                      "model_call": model_call, "tip_checks": None, "tips_dropped_reason": None,
+                      "advice_checks": adv["advice_checks"], "advice_dropped_reason": adv["advice_dropped_reason"],
+                      "advice_worst": adv["advice_worst"], "advice_answered_worst": adv["advice_answered_worst"],
+                      "reason_checks": reason_checks}
+            return _result(proposal, adv["kept"], engine, rule["confidence"], "llm",
                            f"llm-{pl.name}-{PROMPT_VERSION}", logged)
         fallback = "check_failed"
 
@@ -93,18 +114,20 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     if not checks.all_passed(own):
         return {"plan": None, "confidence": None, "explanation_source": None, "engine_version": rules.version,
                 "skip_reason": "rule_plan_failed_checks", "log": logged}
-    # A rule plan never holds model text: its tips are always [] (L6); the results stay for debugging.
+    # A rule plan never holds model text: its advice is always [] (L6); the plan checks stay for debugging.
     engine = {"kind": "rules", "rules_version": rules.version, "prompt_version": None,
               "fallback_reason": fallback, "checks": own, "llm_checks": llm_checks, "model_call": model_call,
-              "tip_checks": tip_out["tip_checks"], "tips_dropped_reason": tip_out["tips_dropped_reason"],
+              "tip_checks": None, "tips_dropped_reason": None, "advice_checks": None,
+              "advice_dropped_reason": None, "advice_worst": None, "advice_answered_worst": None,
               "reason_checks": None}
     return _result(rule["proposal"], [], engine, rule["confidence"], "template", rules.version, logged)
 
 
-def _result(proposal, kept_tips, engine, confidence, source, version, logged):
+def _result(proposal, kept_advice, engine, confidence, source, version, logged):
     plan = dict(proposal)
     plan.update(rule_plan.utc_times(proposal))
-    plan["tips"] = kept_tips
+    plan["tips"] = []  # old rows keep theirs; new rows have advice instead
+    plan["advice"] = kept_advice
     plan["engine"] = engine
     return {"plan": plan, "confidence": confidence, "explanation_source": source,
             "engine_version": version, "skip_reason": None, "log": logged}

@@ -5,7 +5,7 @@ every check, so nothing here decides what is stored. `anthropic` is imported
 only when a real client is built, so PLANNER=none never loads it.
 """
 
-from . import checks, planner
+from . import advice, checks, planner, recap
 
 
 class ClaudeNotConfigured(Exception):
@@ -36,12 +36,16 @@ def _reason(source: str, keys: set) -> dict:
     return _object(props)
 
 
-_TIP = _object({
-    "finding_id": _STR,
+# An advice item (plans/recap-advice.md): a reason is a recap line by its key, or a finding id.
+_ADVICE = _object({
+    "category": {"type": "string", "enum": advice.CATEGORIES},
+    "at_local": _STR,
     "text": _STR,
-    # No minItems/maxItems beyond 0 or 1: the tip checks enforce 1 to 5 (Review LR3).
-    "evidence": {"type": "array", "items": _object({
-        "day": _STR, "column": _STR, "value": {"type": ["number", "string", "boolean"]}})},
+    # No minItems/maxItems beyond 0 or 1: the advice checks enforce 1 to 3 (Review LR3).
+    "why": {"type": "array", "items": {"anyOf": [
+        _object({"source": {"type": "string", "enum": ["recap"]}, "line": {"type": "string", "enum": recap.LINE_KEYS}}),
+        _object({"source": {"type": "string", "enum": ["research"]}, "finding_id": _STR}),
+    ]}},
 })
 
 def _field(key: str, typ) -> dict:
@@ -55,7 +59,7 @@ def _field(key: str, typ) -> dict:
 # A guide for the model only; the checks still run on every answer.
 SCHEMA = _object({
     **{k: _field(k, typ) for k, typ in checks.REQUIRED.items()},
-    "tips": {"type": "array", "items": _TIP},  # at most 3: checked in code
+    "advice": {"type": "array", "items": _ADVICE},  # at most 5: checked in code
 })
 
 

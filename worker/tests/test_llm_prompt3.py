@@ -2,7 +2,10 @@
 
 The names on each line are read from the built prompt and compared with what
 the checks accept (checks._reasons_cited, rules.value("banned_words"),
-tips.TIP_BLOCKED_FACTORS). Q7, Q8 and guard G-timeout are in test_llm_claude.py.
+advice.BLOCKED_FACTORS). Q7, Q8 and guard G-timeout are in test_llm_claude.py.
+
+Moved for plans/recap-advice.md: prompt-6 sends a recap, not the nights table, and
+its last line is about advice items, not tips (Q6, Q9).
 """
 
 import copy
@@ -11,8 +14,7 @@ import re
 from pathlib import Path
 
 import plan_fixtures as fx
-from sleepworker import checks, facts, planner, prompt, rule_plan, tips
-from test_llm_tips import SHAPE_TIPS, TASK_TIPS, squash
+from sleepworker import advice, checks, facts, planner, prompt, rule_plan
 
 SPEC = Path(__file__).resolve().parents[2] / "docs" / "label-spec.md"
 
@@ -29,11 +31,13 @@ EXPLANATION_LINE = ("- In `explanation`, write each clock time as one of the pla
                     "`value` of one of your `your_nights` reasons. No dates. Write \"an hour\", not \"60 minutes\". "
                     "No finding ids in `explanation` (`F005` holds a number), and no other number, such as the 28 "
                     "days the facts look back.")
-WORDS_LEAD = ("- Never use these words in `explanation`, in a reason's `text` or in a tip's `text`, even where a "
-              "research finding uses them:")
-TIP_LEAD = "- A tip cites only a finding that has a \"Suggested action\" line and whose factor is not"
-TIP_AFTER = ("Its `text` has no number except a `value` from its own evidence. Evidence cells are never empty, "
-             "and a `True` or `False` cell is cited as JSON `true` or `false`.")
+WORDS_LEAD = ("- Never use these words in `explanation`, in a reason's `text` or in an advice item's `text`, even "
+              "where a research finding uses them:")
+ADVICE_LEAD = ("- An advice item cites only a finding that has a \"Suggested action\" line and whose factor is "
+               "not")
+ADVICE_AFTER = ("It cites only a recap line that says what happened, not `not recorded`, `not logged` or `none`. "
+                "Its `text` has no clock time but its own, one of the plan's five times, or one in a line it cites, "
+                "and no other number but one in a line it cites or a finding's own numbers.")
 
 
 def rested(n):
@@ -46,8 +50,8 @@ def case(ratings=()):
     df, r = fx.load()
     rows = fx.nights_rows()
     f = facts.compute_facts(rows, list(ratings), fx.NIGHT, r)
-    text = prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, nights_rows=rows,
-                               research=df, legend=prompt.load_legend(SPEC), rules=r)
+    text = prompt.build_prompt(night=fx.NIGHT, tz=fx.TZ, plan_time=fx.plan_time(), facts=f, recap=[],
+                               research=df, rules=r)
     return text, f, r, df
 
 
@@ -96,7 +100,7 @@ def base(f, r, df):
 
 
 def test_q1_version():
-    assert planner.PROMPT_VERSION == "prompt-5"
+    assert planner.PROMPT_VERSION == "prompt-7"
 
 
 # Q2 ---------------------------------------------------------------------------
@@ -188,11 +192,10 @@ def test_q6_fixed_lines_and_old_text():
     assert RESEARCH_LINE in lines
     assert EXPLANATION_LINE in lines
     assert after_lead(text, FACTS_LEAD).endswith(" " + FACTS_AFTER)
-    tip_rest = after_lead(text, TIP_LEAD)
-    assert list_part(tip_rest) + ". " + TIP_AFTER == tip_rest
-
-    assert squash(TASK_TIPS) in squash(text.split("## Tonight's facts", 1)[0])
-    assert squash(SHAPE_TIPS) in squash(text.split("## Answer shape", 1)[1])
+    advice_rest = after_lead(text, ADVICE_LEAD)
+    assert list_part(advice_rest) + ". " + ADVICE_AFTER == advice_rest
+    for gone in ("`tips`", "A tip ", "a tip's"):
+        assert gone not in text, gone
     assert prompt.TASK in text
     assert prompt.OUTPUT_SHAPE in text
 
@@ -200,9 +203,9 @@ def test_q6_fixed_lines_and_old_text():
 # Q9 ---------------------------------------------------------------------------
 
 
-def test_q9_tip_line():
+def test_q9_advice_line():
     text, _, _, _ = case()
-    rest = after_lead(text, TIP_LEAD)
+    rest = after_lead(text, ADVICE_LEAD)
     names = ticked(list_part(rest))
-    assert set(names) == tips.TIP_BLOCKED_FACTORS, names
-    assert rest.split(".", 1)[1].strip() == TIP_AFTER
+    assert set(names) == advice.BLOCKED_FACTORS and len(names) == 4, names
+    assert rest.split(".", 1)[1].strip() == ADVICE_AFTER
