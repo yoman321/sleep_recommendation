@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (advice-time-fixes built and verified; build review next, then its pull request). Older detail: `git show prompt-size-test:handoff.md` (prompt size test), `git show 78b581a:handoff.md` (advice-fixes)._
+_Last updated: 2026-12-18 (advice-time-fixes built, verified, reviewed; pull request open, base `advice-numbers`). Older detail: `git show prompt-size-test:handoff.md` (prompt size test), `git show 78b581a:handoff.md` (advice-fixes)._
 
 ## Current work: advice-time-fixes (branch `advice-time-fixes`, stacked on `advice-numbers`; plan `plans/advice-time-fixes.md`, frozen)
 
@@ -8,7 +8,8 @@ _Last updated: 2026-12-18 (advice-time-fixes built and verified; build review ne
 - Built (prompt-9): `advice._time_ok` compares with the plan time cut to the local minute (the prompt shows "plan made at" as HH:MM). New helper `advice._at_own_cutoff`: a caffeine or exercise item at its own cutoff whose text names it passes `advice_free` inside a busy block (`advice_deadline` forces it there). One new prompt line, `prompt.BUSY_CUTOFF_RULE`. A1 in the plan says why `advice_free` gives way, not `advice_deadline`.
 - Gates G1–G4 in `worker/tests/test_advice_time_fixes.py`, seen failing in commit e4a007f.
 - Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` exit 0 (Go all ok, worker 226 passed, web 50); `vet`, `lint`, `build` exit 0.
-- **Next:** build review (`plans/advice-time-fixes.impl-review.md`), push, open its pull request with base `advice-numbers`. If PR #28 merges first, GitHub moves the base to `main`; merge `origin/main` in if needed, never rebase or force-push.
+- Build review: no findings (`plans/advice-time-fixes.impl-review.md`). Branch pushed, pull request opened with base `advice-numbers`.
+- **Next:** the user merges PR #28, then this one. If PR #28 merges first, GitHub moves the base to `main`; merge `origin/main` in if needed, never rebase or force-push.
 
 ## Open PR #28: advice-numbers (branch `advice-numbers`, from `origin/main`; plan `plans/advice-numbers.md`)
 
