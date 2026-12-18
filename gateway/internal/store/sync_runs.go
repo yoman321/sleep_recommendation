@@ -103,8 +103,14 @@ func (s *SyncRuns) Add(ctx context.Context, r SyncRun) error {
 	return err
 }
 
+// inactiveAfter is how long a person may leave every token unused before the
+// schedulers stop fetching for them (plans/worker-scale.md, Design 1). The
+// worker uses the same span (runner.INACTIVE_AFTER). A constant spliced into SQL.
+const inactiveAfter = "14 days"
+
 // syncPersonSQL lists connections to @provider that are active and hold an
-// access token, each with its SyncPerson summary. Runs are ordered by
+// access token, of people who used a token (revoked or not) in the last
+// inactiveAfter, each with its SyncPerson summary. Runs are ordered by
 // (started_at, id) so two runs with the same start still have one newest.
 // FailStreak counts the newest rows before the first one that is not failed.
 const syncPersonSQL = `
@@ -127,9 +133,11 @@ const syncPersonSQL = `
 		SELECT r.started_at, r.outcome FROM sync_runs r
 		WHERE r.user_id = c.user_id AND r.provider = c.provider
 		ORDER BY r.started_at DESC, r.id DESC LIMIT 1) last ON true
-	WHERE c.provider = @provider AND c.status = 'active' AND c.access_token_enc IS NOT NULL`
+	WHERE c.provider = @provider AND c.status = 'active' AND c.access_token_enc IS NOT NULL
+	  AND EXISTS (SELECT 1 FROM api_tokens k
+	              WHERE k.user_id = c.user_id AND k.last_used_at > now() - interval '` + inactiveAfter + `')`
 
-// Due lists every person whose connection to provider is active and holds an
+// Due lists every active person whose connection to provider is active and holds an
 // access token, oldest last run first (never run first). Connections that are
 // pending, error or revoked, or have no token, are not listed.
 func (s *SyncRuns) Due(ctx context.Context, provider string) ([]SyncPerson, error) {
@@ -139,7 +147,7 @@ func (s *SyncRuns) Due(ctx context.Context, provider string) ([]SyncPerson, erro
 }
 
 // State is Due for one person. ErrNotFound when their connection to provider
-// is missing, not active, or has no access token.
+// is missing, not active, or has no access token, or the person is inactive.
 func (s *SyncRuns) State(ctx context.Context, userID, provider string) (SyncPerson, error) {
 	return queryOne[SyncPerson](ctx, s.db, syncPersonSQL+` AND c.user_id = @user_id`,
 		pgx.NamedArgs{"provider": provider, "user_id": userID})
