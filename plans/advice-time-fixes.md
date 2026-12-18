@@ -94,3 +94,11 @@ To `BACKLOG.md`, "Found while working":
 ## Open questions
 
 None that block. Nothing here hits "Stop and ask": no dependency, schema, migration, data, default or invariant change, no paid call. A1 is decided here and stated for the user in the pull request.
+
+## Review
+
+1. MEDIUM, Design 2 and A1. The plan picks, by itself, which of three rules gives way, and calls the result "the user-visible choice to check in the pull request". Advice that names a coffee or workout time inside a busy block is something a person notices, and the user only said "fix them". That is product direction the plan does not settle. Fix: put A1 to the user before building (one message, with the three options), or state in `## Decisions` that the user chose it.
+2. LOW, header and Goal. The branch is stacked on the open, unmerged `advice-numbers` PR and its PR targets that branch. The user did not ask for stacking, and `AGENTS.md` says new branches start from `origin/main`. Fix: record in the plan that the user approved stacking, or rebase onto `main` once `advice-numbers` merges and say which.
+3. LOW, Invariants and Gates. "A plan without a cutoff value gives no exemption, never a guessed time" has no gate. G2 only uses `ta.ctx()`, whose plan always has both cutoffs. Fix: add a G2 case where `plan["caffeine_cutoff_local"]` is `None` (or absent) and the item at 14:35 stays `["advice_free"]`. Also state that `_at_own_cutoff` reads it with `.get`, as `_at_deadline` does.
+4. LOW, Gates G2. Case g's before-state `["advice_free", "advice_numbers"]` and after-state `["advice_numbers"]` only hold if F005's "Suggested action" has no `200`. Fix: name that as a precondition, or use a number that is certainly absent (for example 999 mg).
+5. LOW, Design 3 and "Order of work". The module docstring of `worker/sleepworker/advice.py` and the comment above the `prompt.py` rule constants still describe the old behavior, and `_advice_rules` docstring cites only earlier plans. The plan names `PROMPT_VERSION`'s comment but no comment for `_at_own_cutoff` or `BUSY_CUTOFF_RULE`. Fix: add one line saying both carry a "why" comment that points at this plan, as `DEADLINE_RULE` and `CAFFEINE_TIME_RULE` do.
