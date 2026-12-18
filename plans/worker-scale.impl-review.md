@@ -1,0 +1,13 @@
+# worker-scale: implementation review
+
+1. **Medium** - `worker/tests/test_worker_scale.py:329-354` (`test_g9_two_workers_sync_attempt_first`, a gate). It is flaky: seen failing 2 times in 5 runs of the file, with `make_user` ids random. The sync worker (`batch=False`) plans everyone in `ORDER BY u.id`, and the hook fires on whichever person sorts first. When `other` sorts before `uid`, the hook holds `other`, so `uid` is not locked and is batched, and `assert batch_rows(admin, uid) == []` fails. This is a defect in the gate, not in `runner.py`. Fix (the gate commit is frozen, so log it under Decisions): have the hook fire only for the intended person, or give `other` no `nights` until the sync worker has reached `uid`.
+
+2. **Medium** - `worker/sleepworker/runner.py:476-478` (`_submit`, the `_prepare` call). `_prepare` runs bare here. In the sync path the same work sits inside `_plan_person`'s `except`, which turns an error into a `failed` row. Here one person's bad data (an exception in `compute_facts`, `make_rule_plan` or `build_prompt`) escapes `plan_due`. The remaining candidates are never claimed, the whole pass fails, and it repeats every minute because the person stays due. Fix: wrap the `_prepare` call per candidate, log by class only, and `continue`, or send that person down `_plan_person` so a `failed` row is written.
+
+3. **Low** - `worker/sleepworker/runner.py:552` (`_apply`, `pg_advisory_lock`). It is a blocking lock. A sync worker holding the person's `PLAN_LOCK` through a slow model call stalls the whole `poll_batches` pass, and `plan_due` after it, for as long as that call takes. The plan used `pg_try_advisory_lock` for submit for this very reason, and Decisions 2 says "a slow sync call never stalls the pass". Fix: use `pg_try_advisory_lock` in `_apply` and `return None` when busy, so the row is tried again next pass.
+
+## Decisions
+
+1. **Applied another way**: the gate makes `other` only after the sync worker's hook fires. The worker reads its user list at the start of the pass, so it never sees `other` and the hook always holds `uid`. The gate still fails before the work (no batch: `other` has 0 rows). 6 runs in a row passed.
+2. **Applied**: an error in `_prepare` sends that person down `_plan_person`, which meets the same error and writes a `failed` run. The other candidates are still claimed and sent. New test `test_review2_one_bad_person_does_not_stop_the_batch`. With the old code, the error escaped `plan_due` and the test fails.
+3. **Applied**: `_apply` takes `PLAN_LOCK` with `pg_try_advisory_lock`. When the lock is busy it returns None, the row stays pending, and the next pass tries it again. `test_g9_two_threads_apply_one_result` still gives 1 plan.

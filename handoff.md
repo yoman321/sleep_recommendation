@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (worker-scale: gates committed, gateway part built, worker part in progress). Older detail: `git show origin/main:handoff.md`._
+_Last updated: 2026-12-18 (worker-scale built, verified, reviewed; pull request open). Older detail: `git show origin/main:handoff.md`._
 
 ## Current work: worker-scale (branch `worker-scale`, worktree `.claude/worktrees/worker-scale`, from `origin/main`; plan `plans/worker-scale.md`, frozen)
 
@@ -8,9 +8,10 @@ _Last updated: 2026-12-18 (worker-scale: gates committed, gateway part built, wo
 - Plan graded (0 high, 5 medium, 5 low), all decided (`## Decisions` in the plan).
 - Gates G1–G11 committed in f0c00f3, seen failing (missing column), then again with only 0010 applied (on numbers). One gate passed early (G9 sync-first: "nothing batched" is trivially true) and was fixed in 2de70a1: an unlocked second person must be batched in the same pass.
 - Built: 9e79cbf (migration 0010; `APITokens.Lookup` stamps `last_used_at` at most hourly; `syncPersonSQL` skips inactive people; `TestAPITokenHashOnly` moved to 8 columns) and 0bb22d4 (worker: `ACTIVE_SQL`, wide catch-up in `read_state`, `replan_hash`, `MAX_PLANS = 2`, the batch path: `_submit`, `poll_batches`, `_apply`, `claude_planner.BatchAnswer`, `config.planner_batch`).
-- Verified 2026-12-18 on `sleep_planner_test_worker_scale`: `make test-full` exit 0 (Go all ok, worker 236 passed, web 50, 0 skipped); `vet`, `lint`, `build` exit 0.
+- Build review: 3 findings (2 medium, 1 low), all applied (`plans/worker-scale.impl-review.md`): a flaky gate fixed, one bad person no longer stops a batch pass, `_apply` never waits on a busy lock.
+- Verified 2026-12-18 after the fixes, on `sleep_planner_test_worker_scale`: `make test-full` exit 0 (Go all ok, worker 237 passed, web 50, 0 skipped); `vet`, `lint`, `build` exit 0.
 - Not run: a real paid batch. Gates use a fake batch client.
-- **Next:** build review, then the pull request. After merge: `make migrate` (0010), restart the gateway and the worker.
+- **Next:** the user reviews and merges the pull request. After merge: `make migrate` (0010), restart the gateway and the worker. Expect small merge conflicts in docs with `advice-time-fixes`.
 - In this worktree the sandbox blocks git writes: commits run outside it (`docs/gotchas.md`).
 
 ## Other branches

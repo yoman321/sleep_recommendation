@@ -469,9 +469,12 @@ def _submit(conn, now, pl, setup: PlanSetup, candidates) -> None:
     """Claim each candidate's night under its plan lock, then send every claimed prompt in one batch."""
     sent = []  # (row id, custom_id, prompt)
     for uid, tz, night, inp in candidates:
-        p = _prepare(conn, uid, night, now, setup, inp)
+        try:
+            p = _prepare(conn, uid, night, now, setup, inp)
+        except Exception:  # noqa: BLE001 - the direct path meets the same error and writes the failed run
+            p = {"skip_reason": "error"}
         if p["skip_reason"]:
-            # Nothing to ask: the direct path stores the skipped run, with no call.
+            # Nothing to ask (or an error): the direct path stores the skipped or failed run, with no call.
             _plan_person(conn, uid, tz, night, now, pl, setup, None)
             continue
         # Busy: another worker is planning this person now. Try again next pass, never wait here.
@@ -553,10 +556,13 @@ def _pending_rows(conn, batch_id):
 
 def _apply(conn, row, result, now, pl, setup: PlanSetup) -> str | None:
     """Settle one pending row under the person's plan lock; store its plan when the answer still fits.
-    Returns the new state, or None when another worker settled it first."""
+    Returns the new state, or None when another worker holds the person or settled the row first."""
     rid, uid, _, night, plan_time, inputs_hash, submitted_at, tz = row
     t0 = time.monotonic()
-    conn.execute("SELECT pg_advisory_lock(%s, hashtext(%s::text))", (PLAN_LOCK, str(uid)))
+    # Busy: another worker is planning this person, maybe through a slow call. Never wait: the row
+    # stays pending and is tried next pass (impl-review 3).
+    if not conn.execute("SELECT pg_try_advisory_lock(%s, hashtext(%s::text))", (PLAN_LOCK, str(uid))).fetchone()[0]:
+        return None
     try:
         if conn.execute("SELECT state FROM plan_batch_requests WHERE id = %s", (rid,)).fetchone()[0] != "pending":
             return None

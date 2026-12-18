@@ -331,7 +331,6 @@ def test_g9_planner_none_then_claude(db_url, admin, make_user):
 
 def test_g9_two_workers_sync_attempt_first(db_url, admin, make_user):
     uid = person(admin, make_user)
-    other = person(admin, make_user)  # not locked: batched in the same pass, so the pass did run
     reached, release = threading.Event(), threading.Event()
     sync_fake = bf.FakeBatchClient(sync_reply())
     errors = []
@@ -349,6 +348,9 @@ def test_g9_two_workers_sync_attempt_first(db_url, admin, make_user):
     t = threading.Thread(target=sync_worker)
     t.start()
     assert reached.wait(10)
+    # Made only now, so the sync worker (whose user list is read) holds uid, not other. Not locked:
+    # batched in the same pass, so the pass did run (impl-review 1).
+    other = person(admin, make_user)
     batch_fake = bf.FakeBatchClient()
     run(db_url, "05:00", claude(batch_fake))
     assert batch_rows(admin, uid) == [] and len(batch_rows(admin, other)) == 1
@@ -369,6 +371,23 @@ def test_g9_two_workers_claim_first(db_url, admin, make_user):
     fake.end(bid, {cid(admin, uid): bf.succeeded(answer(db_url, uid))})
     run(db_url, "05:20", claude(fake))
     assert len(recs(admin, uid)) == 1 and fake.calls == []
+
+
+def test_review2_one_bad_person_does_not_stop_the_batch(db_url, admin, make_user, monkeypatch):
+    """impl-review 2: an error while preparing one person's prompt gives them a failed run; the rest are sent."""
+    bad, good = person(admin, make_user), person(admin, make_user)
+    real = runner._prepare
+
+    def prepare(conn, uid, *a, **kw):
+        if uid == bad:
+            raise ValueError("SENTINEL-ERROR")
+        return real(conn, uid, *a, **kw)
+
+    monkeypatch.setattr(runner, "_prepare", prepare)
+    fake = bf.FakeBatchClient()
+    run(db_url, "05:00", claude(fake))
+    assert [[r["custom_id"] for r in reqs] for reqs in fake.created] == [[cid(admin, good)]]
+    assert [r[0] for r in plan_runs(admin, bad)] == ["failed"] and batch_rows(admin, bad) == []
 
 
 # G11 ----------------------------------------------------------------------------
