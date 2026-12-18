@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (advice-numbers built and verified; build review next, then the pull request). Older detail: `git show prompt-size-test:handoff.md` (prompt size test), `git show 78b581a:handoff.md` (advice-fixes)._
+_Last updated: 2026-12-18 (advice-numbers built, verified, reviewed; pull request open). Older detail: `git show prompt-size-test:handoff.md` (prompt size test), `git show 78b581a:handoff.md` (advice-fixes)._
 
 ## Current work: advice-numbers (branch `advice-numbers`, from `origin/main`; plan `plans/advice-numbers.md`, frozen)
 
@@ -9,7 +9,8 @@ _Last updated: 2026-12-18 (advice-numbers built and verified; build review next,
 - Built (prompt-8): a number in advice text must be written in a recap line or a Suggested action the item cites (params no longer count; worked-out numbers stay refused and the prompt now says so). New item check `advice_caffeine_time`: a caffeine item names its own clock only at the caffeine cutoff. One new prompt line, `prompt.CAFFEINE_TIME_RULE`. No schema, data, dependency or default change.
 - Gates G1–G5 in `worker/tests/test_advice_numbers.py`, seen failing in commit 237ffec. "Before" count for G2: 23 of 76 failed `advice_numbers` (now 0).
 - Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` exit 0 (Go all ok, worker 222 passed 0 skipped, web 50); `vet`, `lint`, `build` exit 0.
-- **Next:** build review (`build-reviewer`, `plans/advice-numbers.impl-review.md`), decide its findings, rerun the checks, push, open the pull request.
+- Build review: no findings (`plans/advice-numbers.impl-review.md`). Branch pushed, pull request opened against `main`.
+- **Next:** the user reviews and merges the pull request, then restarts the worker.
 - Whether Haiku now answers the worst line is shown only by a real paid run (`engine.advice_answered_worst`, `engine.advice_checks`). A green build does not prove it.
 - I was wrong in the investigation about morning light: F116 and F118 are citable and mention it. No research change.
 
