@@ -11,7 +11,7 @@ _Last updated: 2026-12-18 (advice-numbers built, verified, reviewed; pull reques
 - Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` exit 0 (Go all ok, worker 222 passed 0 skipped, web 50); `vet`, `lint`, `build` exit 0.
 - Build review: no findings (`plans/advice-numbers.impl-review.md`). Branch pushed, pull request opened against `main`.
 - **Next:** the user reviews and merges the pull request, then restarts the worker.
-- Whether Haiku now answers the worst line is shown only by a real paid run (`engine.advice_answered_worst`, `engine.advice_checks`). A green build does not prove it.
+- Real paid run, 2026-12-18 (the user ran it; `scripts/prompt_size_test.py` variant A, 5 calls, prompt-8, on local branch `prompt-test-8`): LLM plan kept 5/5, advice kept 22 of 24, worst line answered 4/5, 0 `advice_numbers` drops. The same 24 items under the old number check: 6 dropped, worst answered 1/5. The 2 drops were `advice_time` (item at the plan's own minute) and `advice_free` (cutoff inside a busy block): both in `BACKLOG.md`. About 80 s and 20,000 output tokens per call, ~95% thinking. Details in `plans/prompt-size-test.md` on `prompt-test-8`.
 - I was wrong in the investigation about morning light: F116 and F118 are citable and mention it. No research change.
 
 ## Other branch: prompt-size-test (local only, not pushed)
