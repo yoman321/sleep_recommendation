@@ -331,6 +331,7 @@ def test_g9_planner_none_then_claude(db_url, admin, make_user):
 
 def test_g9_two_workers_sync_attempt_first(db_url, admin, make_user):
     uid = person(admin, make_user)
+    other = person(admin, make_user)  # not locked: batched in the same pass, so the pass did run
     reached, release = threading.Event(), threading.Event()
     sync_fake = bf.FakeBatchClient(sync_reply())
     errors = []
@@ -350,13 +351,14 @@ def test_g9_two_workers_sync_attempt_first(db_url, admin, make_user):
     assert reached.wait(10)
     batch_fake = bf.FakeBatchClient()
     run(db_url, "05:00", claude(batch_fake))
-    assert batch_rows(admin, uid) == [] and batch_fake.created == []
+    assert batch_rows(admin, uid) == [] and len(batch_rows(admin, other)) == 1
+    assert [[r["custom_id"] for r in reqs] for reqs in batch_fake.created] == [[cid(admin, other)]]
     release.set()
     t.join(30)
     assert not errors, errors
     assert len(recs(admin, uid)) == 1 and len(sync_fake.calls) == 1
     run(db_url, "05:01", claude(batch_fake))
-    assert batch_fake.created == []
+    assert len(batch_fake.created) == 1, "no second batch: the locked person now has a plan"
 
 
 def test_g9_two_workers_claim_first(db_url, admin, make_user):
