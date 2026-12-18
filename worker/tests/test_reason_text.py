@@ -180,7 +180,7 @@ def test_r6_reason_checks_null_on_rule_plans():
 
 
 def test_r7_prompt4():
-    assert planner.PROMPT_VERSION == "prompt-7"  # moved for plans/recap-advice.md, then plans/advice-fixes.md; the rule lines are unchanged
+    assert planner.PROMPT_VERSION == "prompt-8"  # moved for plans/recap-advice.md, then plans/advice-fixes.md and plans/advice-numbers.md; the rule lines are unchanged
     text, _, r, _ = case()
     names = [k for k in r.knobs if r.is_user_choice(k) and k != "banned_words"]
     assert len(names) == 12  # rules-2: 4 from rules-1 plus the 8 day knobs

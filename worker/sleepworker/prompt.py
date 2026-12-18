@@ -23,6 +23,9 @@ WORST_RULE = ("- One advice item answers `{first}`, the biggest change: it cites
 # Exactly what advice._at_deadline checks, no wider (Design 3, A9).
 DEADLINE_RULE = ("- If an advice item's `text` names the time of `caffeine_cutoff_local` or `workout_cutoff_local`, "
                  "its `at_local` is that time.")
+# Exactly what advice._one_caffeine_time checks (plans/advice-numbers.md, Design 2).
+CAFFEINE_TIME_RULE = ("- A `caffeine` item's `text` names its own `at_local` time only if that time is "
+                      "`caffeine_cutoff_local`.")
 RECAP_INTRO = ("What happened yesterday and last night, each next to this person's usual (the median of their "
                "last 28 days). Cite a line by its key, the word before the colon. A line that says `not recorded`, "
                "`not logged` or `none` has nothing to cite.")
@@ -125,8 +128,10 @@ def answer_rules(facts: dict, rules, recap=(), evening: dt.date | None = None) -
         "- An advice item cites only a finding that has a \"Suggested action\" line and whose factor is not "
         f"{', '.join(blocked[:-1])} or {blocked[-1]}. It cites only a recap line that says what happened, not "
         "`not recorded`, `not logged` or `none`. Its `text` has no clock time but its own, one of the plan's five "
-        "times, or one in a line it cites, and no other number but one in a line it cites or a finding's own "
-        "numbers.",
+        "times, or one in a line it cites. Every other number in its `text`, in digits or words (\"two\"), is "
+        "written in a recap line it cites or in the \"Suggested action\" line of a finding it cites: copy it as "
+        "written there, and never work one out (a difference, a sum, a rounded value) or pick one between two "
+        "numbers given there.",
     ]
     return RULES_HEADER + "\n\n" + RULES_OPENING + "\n\n" + "\n".join(lines)
 
@@ -141,7 +146,8 @@ def _wake_rule(facts: dict, rules) -> list[str]:
 
 
 def _advice_rules(facts: dict, recap, evening) -> list[str]:
-    """What advice.check_item accepts for an item's time and reasons (plans/recap-advice.md, Design 3)."""
+    """What advice.check_item accepts for an item's time and reasons (plans/recap-advice.md, Design 3;
+    plans/advice-numbers.md for the caffeine line)."""
     keys = [x["key"] for x in recap if x["citable"]]
     lines = [f"- An advice item's `category` is one of: {_ticked(advice.CATEGORIES)}. At most {advice.MAX_ADVICE} "
              "items, no two with the same `category` and `at_local`."]
@@ -156,6 +162,7 @@ def _advice_rules(facts: dict, recap, evening) -> list[str]:
     if worst:
         lines.append(WORST_RULE.format(first=worst[0]))
     lines.append(DEADLINE_RULE)
+    lines.append(CAFFEINE_TIME_RULE)
     return lines
 
 
