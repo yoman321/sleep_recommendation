@@ -127,7 +127,7 @@ def rules_part(text):
 
 
 def test_g4_prompt_8():
-    assert planner.PROMPT_VERSION == "prompt-8"
+    assert planner.PROMPT_VERSION == "prompt-9"
     calm = rx.lines(night_rows=rx.rows(**tr.CALM), rating_rows=[fx.rating(rx.EVENING, 4)])
     full = tr.build()[0]
     for text in (full, tr.build_with(calm), tr.build_with([])):
@@ -135,7 +135,7 @@ def test_g4_prompt_8():
         assert tr.DEADLINE_RULE + "\n" + CAFFEINE_TIME_RULE in text
         assert text.count("a finding's own numbers") == 0
         assert text.count("Suggested action\" line of a finding it cites") == 1
-    assert sum(line.startswith("- ") for line in rules_part(full).splitlines()) == 14
+    assert sum(line.startswith("- ") for line in rules_part(full).splitlines()) == 15  # prompt-8: 14; prompt-9 adds BUSY_CUTOFF_RULE (plans/advice-time-fixes.md)
 
 
 # G5 ---------------------------------------------------------------------------
@@ -162,8 +162,8 @@ def test_g5_flow_keeps_the_worst_line_answer():
     kept = out["plan"]["advice"]
     assert [a["category"] for a in kept] == ["nap", "caffeine"]
     assert e["advice_answered_worst"] is True
-    assert e["prompt_version"] == "prompt-8"
-    assert out["engine_version"] == "llm-fake-prompt-8"
+    assert e["prompt_version"] == "prompt-9"
+    assert out["engine_version"] == "llm-fake-prompt-9"
 
     nap = kept[0]
     f055 = REAL.set_index("finding_id")["recommendation"]["F055"]

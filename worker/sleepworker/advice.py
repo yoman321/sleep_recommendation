@@ -7,7 +7,8 @@ that plan's times. A failed item is dropped; the plan is kept.
 An item that names a cutoff sits at it (plans/advice-fixes.md, Design 3), and
 the list says whether the recap's worst line was answered (Design 1). A number
 in advice is one written in what it cites, and a caffeine item names no second
-stop time (plans/advice-numbers.md).
+stop time (plans/advice-numbers.md). The plan time counts to the minute, and an
+item at its own cutoff that names it may sit in a busy time (plans/advice-time-fixes.md).
 """
 
 import datetime as dt
@@ -89,7 +90,7 @@ def check_item(item, actx: AdviceContext) -> dict:
         cutoff = CUTOFFS.get(item["category"])
         if cutoff and t > _wall(actx.plan[cutoff], actx.tz):
             failed.append("advice_cutoffs")
-        if any(s <= t < e for s, e in _blocks(actx)):
+        if any(s <= t < e for s, e in _blocks(actx)) and not _at_own_cutoff(item, actx):
             failed.append("advice_free")
         if not _at_deadline(item, actx):
             failed.append("advice_deadline")
@@ -139,7 +140,9 @@ def _time_ok(t: dt.datetime, actx) -> bool:
     evening = dt.date.fromisoformat(actx.plan["evening_of"])
     if t.date() != evening or t < day_plan.wake_today(actx.facts, evening):
         return False
-    if t.replace(tzinfo=zones.zone(actx.tz)) < actx.plan_time:
+    # To the minute: the prompt shows "plan made at" as HH:MM (plans/advice-time-fixes.md).
+    z = zones.zone(actx.tz)
+    if t.replace(tzinfo=z) < actx.plan_time.astimezone(z).replace(second=0, microsecond=0):
         return False
     return t < _wall(actx.plan["bedtime_target_local"], actx.tz)
 
@@ -206,6 +209,16 @@ def _at_deadline(item, actx) -> bool:
     said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
     at = item["at_local"][11:16]
     return all(actx.plan[k][11:16] == at for k in DEADLINES if actx.plan.get(k) and actx.plan[k][11:16] in said)
+
+
+def _at_own_cutoff(item, actx) -> bool:
+    """A caffeine or exercise item at its own cutoff that names it: a deadline, not an action in a busy
+    time. advice_deadline forces it there, so advice_free gives way (plans/advice-time-fixes.md)."""
+    cutoff = CUTOFFS.get(item["category"])
+    if not cutoff or item["at_local"] != actx.plan[cutoff]:
+        return False
+    said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
+    return actx.plan[cutoff][11:16] in said
 
 
 def _one_caffeine_time(item, actx) -> bool:

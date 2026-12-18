@@ -64,7 +64,7 @@ def build():
 
 
 def test_g2_prompt_6():
-    assert planner.PROMPT_VERSION == "prompt-8"
+    assert planner.PROMPT_VERSION == "prompt-9"
     text, df = build()
     assert text.count("## Yesterday and last night") == 1
     for line in rx.TEXTS:
@@ -150,7 +150,7 @@ def build_with(recap_lines):
 
 
 def test_af_g2_prompt_7_worst_lines():
-    assert planner.PROMPT_VERSION == "prompt-8"
+    assert planner.PROMPT_VERSION == "prompt-9"
     text, _ = build()
     assert text.count(WORST_FIRST) == 1
     assert text.count(WORST_RULE) == 1
