@@ -89,3 +89,10 @@ To `BACKLOG.md`, "Found while working":
 ## Open questions
 
 None that block. Nothing here hits "Stop and ask": no dependency, no schema, no data change, no invariant change, no paid call. A1–A6 are small choices; the user can see them in the pull request.
+
+## Review
+
+1. **medium** — Gates, G4. It reads `prompt.CAFFEINE_TIME_RULE`. Before the work that name does not exist, so the gate fails with an `AttributeError`, not for missing behavior (AGENTS.md "Tests first"). The repo's pattern is a literal copy of the rule line inside the test (`test_recap.DEADLINE_RULE`). Fix: G4 holds the exact line as a string in the test file, and never imports the new name.
+2. **low** — Invariants, "Shipping prompt-8 makes no new rows (no version in the hash)". No gate holds it. A later edit that puts `PROMPT_VERSION` into `runner.read_day_inputs` would re-plan everyone and make paid calls, and nothing would fail. Fix: add one assertion to G4 that `inputs_hash` is the same for `PROMPT_VERSION` "prompt-7" and "prompt-8" (it passes before the work; say so, as a guard, not a gate), or drop the claim from the plan.
+3. **low** — Gates, G5. It runs `make_plan` with `research=REAL`, but the fake plan's reasons (`lf.proposal()`) were built against the 17-row fixture. The plan does not say the 9 plan checks still pass under `REAL`. If one fails, the plan falls back to rules and there is no advice, so "Before: kept `["caffeine", "caffeine"]`" would fail for the wrong reason. Fix: say in G5 that the builder first shows `engine.kind == "llm"` under `REAL` before the new asserts, and that they fail only on the advice fields.
+4. **low** — Gates, G2. "Before: 23" and "76" are counts taken from the investigation, not from a run. If the real count differs, the gate does not say whether that is a plan defect. Fix: say that the builder records the 76 and the "before" count in the gate commit, and that a different citable count (not 76) stops the build and sends the plan back to be re-graded.
