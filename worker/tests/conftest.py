@@ -37,12 +37,15 @@ def make_user(admin):
     """Make users on demand; every one is deleted when the test ends."""
     made = []
 
-    def make(timezone="America/Toronto", display_name=""):
+    def make(timezone="America/Toronto", display_name="", token=True):
         uid = uuid.uuid4()
         admin.execute(
             "INSERT INTO users (id, timezone, display_name) VALUES (%s, %s, %s)",
             (uid, timezone, display_name),
         )
+        if token:
+            # A fresh token: the person is active (plans/worker-scale.md, Design 1).
+            admin.execute("INSERT INTO api_tokens (user_id, token_hash) VALUES (%s, %s)", (uid, os.urandom(32)))
         made.append(uid)
         return uid
 

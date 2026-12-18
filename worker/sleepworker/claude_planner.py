@@ -100,3 +100,11 @@ class ClaudePlanner(planner.Planner):
                 if block.type == "text":
                     return block.text
         raise ModelAnswerUnusable(resp.stop_reason)
+
+    def params(self, prompt_text: str) -> dict:
+        """Stub for the worker-scale gates."""
+        return {}
+
+    def submit(self, items) -> str:
+        """Stub for the worker-scale gates."""
+        return ""

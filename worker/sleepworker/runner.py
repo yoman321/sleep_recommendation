@@ -216,6 +216,7 @@ class PlanSetup:
     rules: object
     legend: dict
     plan_at: dt.time
+    batch: bool = False  # stub for the worker-scale gates
 
 
 @dataclass(frozen=True)
@@ -259,6 +260,10 @@ def read_day_inputs(conn, uid, night: dt.date, rules) -> DayInputs:
         hashed["ai_advice"] = False
     canonical = json.dumps(hashed, sort_keys=True, separators=(",", ":"), allow_nan=False)
     return DayInputs(busy, prep, tz, hashlib.sha256(canonical.encode()).hexdigest(), bool(ai_on))
+
+
+def poll_batches(conn, now: dt.datetime, pl, *, setup: PlanSetup) -> None:
+    """Stub for the worker-scale gates."""
 
 
 def plan_due(conn, now: dt.datetime, pl, *, setup: PlanSetup, after_due_check=None) -> None:

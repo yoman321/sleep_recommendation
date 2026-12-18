@@ -44,3 +44,8 @@ def planner() -> str:
 def planner_model() -> str:
     """PLANNER_MODEL: the Claude model id asked when PLANNER=claude."""
     return os.environ.get("PLANNER_MODEL") or "claude-haiku-5-5"
+
+
+def planner_batch() -> bool:
+    """Stub for the worker-scale gates."""
+    return False

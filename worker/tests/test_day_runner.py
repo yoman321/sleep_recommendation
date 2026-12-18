@@ -5,6 +5,8 @@ the default PLAN_AT_LOCAL (05:00). Evening 2026-12-15, night 2026-12-16.
 """
 
 import datetime as dt
+import hashlib
+import json
 import threading
 
 from psycopg.types.json import Jsonb
@@ -65,11 +67,24 @@ def attempts(lines):
     return [x for x in lines if x.get("msg") == "plan attempt" and "outcome" in x]
 
 
+def replan_hash(blocks, last_night=None):
+    """SHA-256 of the canonical {"busy", "last_night"}, worked out here (plans/worker-scale.md, Design 2)."""
+    busy = sorted([dx.utc(b["start_at"]), dx.utc(b["end_at"])] for b in blocks)
+    canonical = json.dumps({"busy": busy, "last_night": last_night}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def run_rows(admin, uid):
+    return admin.execute("SELECT outcome, replan_hash FROM plan_runs WHERE user_id = %s ORDER BY id", (uid,)).fetchall()
+
+
 def test_d6_morning_plan_and_replans(db_url, admin, make_user):
+    """Moved by plans/worker-scale.md (G6): at most 2 plans a night, and only busy blocks or last night re-plan."""
     a = make_user()
     seed(admin, a)
     add_block(admin, a, dx.EVENING, "09:30", "10:00")
     add_block(admin, a, dx.EVENING, "14:00", "16:00")
+    evening = [dx.block(dx.EVENING, "09:30", "10:00"), dx.block(dx.EVENING, "14:00", "16:00")]
     with Logs() as logs:
         due(db_url, "04:59")
         assert recs(admin, a) == [] and runs(admin, a) == [], "D6 nothing before 05:00"
@@ -82,44 +97,41 @@ def test_d6_morning_plan_and_replans(db_url, admin, make_user):
         assert first[1]["wake_time_local"] == "2026-12-16T08:40"
         (out, reason, h), = runs(admin, a)
         assert out == "ok" and reason is None and len(h) == 64, h
+        assert run_rows(admin, a) == [("ok", replan_hash(evening))]
 
+        admin.execute("UPDATE users SET prep_minutes = 30 WHERE id = %s", (a,))
         due(db_url, "05:40")
-        assert len(recs(admin, a)) == 1, "D6 same inputs: no re-plan"
+        assert len(recs(admin, a)) == 1, "G6 prep_minutes changed: no re-plan"
+        admin.execute("UPDATE users SET prep_minutes = %s WHERE id = %s", (dx.PREP, a))  # the wake below uses 45
 
         add_block(admin, a, NIGHT, "08:30", "09:00")
         due(db_url, "05:40")
         r = recs(admin, a)
         assert len(r) == 2, "D6 a block added: a 2nd row"
         assert r[1][1]["wake_time_local"] == "2026-12-16T07:45"
-
-        add_block(admin, a, dx.EVENING, "12:00", "12:30")
-        due(db_url, "05:50")
-        assert len(recs(admin, a)) == 2, "D6 within 30 min of the last attempt"
+        night_block = dx.block(NIGHT, "08:30", "09:00")
+        assert run_rows(admin, a)[1] == ("ok", replan_hash([*evening, night_block]))
 
         night_row(admin, a, dx.EVENING)
         due(db_url, "06:20")
-        assert len(recs(admin, a)) == 3, "D6 last night's row: a 3rd row"
-
-        admin.execute("UPDATE users SET prep_minutes = 30 WHERE id = %s", (a,))
-        due(db_url, "06:50")
-        assert len(recs(admin, a)) == 4, "D6 prep_minutes changed: a new row"
-
-        add_block(admin, a, dx.EVENING, "17:00", "17:30")
-        due(db_url, "07:20")
-        add_block(admin, a, dx.EVENING, "18:00", "18:30")
-        due(db_url, "07:50")
-        assert len(recs(admin, a)) == 6
-        add_block(admin, a, dx.EVENING, "19:00", "19:30")
-        due(db_url, "08:20")
-        assert len(recs(admin, a)) == 6, "D6 no 7th row"
-        assert [x[0] for x in runs(admin, a)] == ["ok"] * 6
-
-        now = recs(admin, a)
-        assert now[0] == first, "D6 the first row's plan and updated_at never change"
-        assert len({x[2] for x in runs(admin, a)}) == 6, "each row has its own inputs hash"
+        assert len(recs(admin, a)) == 2, "G6 last night's row: the cap of 2 holds"
+        assert [x[0] for x in runs(admin, a)] == ["ok"] * 2
+        assert recs(admin, a)[0] == first, "D6 the first row's plan and updated_at never change"
     lines = logs.lines()
-    assert [x["replan"] for x in attempts(lines)] == [False, True, True, True, True, True]
-    check_logs(lines, [a], attempts=6)
+    assert [x["replan"] for x in attempts(lines)] == [False, True]
+    check_logs(lines, [a], attempts=2)
+
+
+def test_d6_old_run_without_replan_hash(db_url, admin, make_user):
+    """G6: a run stored with an inputs_hash but no replan_hash counts as unchanged: deploying re-plans no one."""
+    d = make_user()
+    seed(admin, d)
+    admin.execute("INSERT INTO plan_runs (user_id, night, outcome, engine_version, started_at, finished_at, inputs_hash) "
+                  "VALUES (%s, %s, 'ok', 'rules-2', %s, %s, 'x')", (d, NIGHT, dx.at(dx.EVENING, "05:00"),
+                                                                   dx.at(dx.EVENING, "05:00")))
+    add_block(admin, d, NIGHT, "08:30", "09:00")
+    due(db_url, "06:00")
+    assert len(runs(admin, d)) == 1 and recs(admin, d) == [], "G6 a null replan_hash counts as unchanged"
 
 
 def test_d6_cap_counts_skipped(db_url, admin, make_user):
@@ -130,14 +142,13 @@ def test_d6_cap_counts_skipped(db_url, admin, make_user):
         add_block(admin, b, dx.EVENING, "09:30", "10:00")
         due(db_url, "05:30")
         assert [x[:2] for x in runs(admin, b)] == [("skipped", "not_enough_nights")] * 2
+        assert [x[1] for x in run_rows(admin, b)] == [replan_hash([]),
+                                                     replan_hash([dx.block(dx.EVENING, "09:30", "10:00")])]
         night_row(admin, b, dx.EVENING)
         due(db_url, "06:00")
-        for i, hhmm in enumerate(("06:30", "07:00", "07:30", "08:00")):
-            add_block(admin, b, dx.EVENING, f"1{i}:00", f"1{i}:15")
-            due(db_url, hhmm)
-        assert [x[0] for x in runs(admin, b)] == ["skipped", "skipped", "ok", "ok", "ok", "ok"]
-        assert len(recs(admin, b)) == 4
-    check_logs(logs.lines(), [b], attempts=6)
+        assert [x[0] for x in runs(admin, b)] == ["skipped", "skipped"], "G6 the cap counts skipped runs"
+        assert len(recs(admin, b)) == 0
+    check_logs(logs.lines(), [b], attempts=2)
 
 
 def test_d6_bedtime_and_null_hash(db_url, admin, make_user):
