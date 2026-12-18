@@ -172,7 +172,7 @@ def rec(fid):
 def test_g6_llm_plan_keeps_good_advice():
     out = flow(lf.FakePlanner(answer()))
     plan = out["plan"]
-    assert out["explanation_source"] == "llm" and out["engine_version"] == "llm-fake-prompt-7"
+    assert out["explanation_source"] == "llm" and out["engine_version"] == "llm-fake-prompt-8"
     assert plan["tips"] == []
     assert [c["result"] for c in plan["engine"]["advice_checks"]] == ["passed", "failed", "passed"]
     assert plan["advice"] == [

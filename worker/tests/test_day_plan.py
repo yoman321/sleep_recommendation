@@ -210,7 +210,7 @@ def test_d5_failed_day_keeps_the_plan():
 def test_d7_prompt():
     """Moved for plans/recap-advice.md: the user said yes to today's busy times (Q1), so they reach the prompt
     as local start–end on the recap's `busy_today` line, and in no other form."""
-    assert planner.PROMPT_VERSION == "prompt-7"
+    assert planner.PROMPT_VERSION == "prompt-8"
     df, r = fx.load()
     busy = dx.blocks()
     f = dx.make_facts(busy=busy)

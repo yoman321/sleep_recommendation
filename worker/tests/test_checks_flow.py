@@ -154,7 +154,7 @@ def test_p7_llm_plan_kept():
     assert s["engine"]["kind"] == "llm"
     assert s["engine"]["fallback_reason"] is None
     assert out["explanation_source"] == "llm"
-    assert out["engine_version"] == "llm-fake-prompt-7"
+    assert out["engine_version"] == "llm-fake-prompt-8"
     assert s["bedtime_target_utc"] == "2026-12-15T05:30:00Z"
     assert all(x["result"] == "passed" for x in s["engine"]["checks"])
 

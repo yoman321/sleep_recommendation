@@ -36,8 +36,10 @@ WORDS_LEAD = ("- Never use these words in `explanation`, in a reason's `text` or
 ADVICE_LEAD = ("- An advice item cites only a finding that has a \"Suggested action\" line and whose factor is "
                "not")
 ADVICE_AFTER = ("It cites only a recap line that says what happened, not `not recorded`, `not logged` or `none`. "
-                "Its `text` has no clock time but its own, one of the plan's five times, or one in a line it cites, "
-                "and no other number but one in a line it cites or a finding's own numbers.")
+                "Its `text` has no clock time but its own, one of the plan's five times, or one in a line it cites. "
+                "Every other number in its `text`, in digits or words (\"two\"), is written in a recap line it cites "
+                "or in the \"Suggested action\" line of a finding it cites: copy it as written there, and never work "
+                "one out (a difference, a sum, a rounded value) or pick one between two numbers given there.")
 
 
 def rested(n):
@@ -100,7 +102,7 @@ def base(f, r, df):
 
 
 def test_q1_version():
-    assert planner.PROMPT_VERSION == "prompt-7"
+    assert planner.PROMPT_VERSION == "prompt-8"
 
 
 # Q2 ---------------------------------------------------------------------------
