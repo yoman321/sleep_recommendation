@@ -44,3 +44,12 @@ def planner() -> str:
 def planner_model() -> str:
     """PLANNER_MODEL: the Claude model id asked when PLANNER=claude."""
     return os.environ.get("PLANNER_MODEL") or "claude-haiku-5-5"
+
+
+def planner_batch() -> bool:
+    """PLANNER_BATCH: `on` (the default) sends the night's first plan in a Message Batch, 50% less;
+    `off` makes every plan a direct call (plans/worker-scale.md, Design 3)."""
+    value = os.environ.get("PLANNER_BATCH") or "on"
+    if value not in ("on", "off"):
+        raise SystemExit(f"PLANNER_BATCH must be on or off, not {value!r}")
+    return value == "on"

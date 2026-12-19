@@ -29,12 +29,14 @@ Work not yet started. Roughly in build-plan order.
 - Rate limits on failed tokens (401s). Needed once the gateway is reachable beyond localhost.
 - `CORS_ORIGINS` takes any 1 to 5 digit port, so `http://localhost:0` or `:99999` is accepted (it never matches a real `Origin`). Check 1..65535 (`plans/fe-ready.impl-review.md` 1).
 - CORS for origins beyond this machine, once there is TLS (`plans/fe-ready.md` A1).
-- `last_used_at` on API tokens, to spot unused ones (cut from `plans/api-auth.md`).
+- Show `last_used_at` in `make admin ARGS='token list'` (the column exists since `plans/worker-scale.md`).
 - Clean up expired and revoked `api_tokens` rows. They stay until their user is deleted.
 - Per-source consent screens.
 - Export all of a user's data as JSON and Parquet.
 - Tables not made yet: `jobs` (`label_runs` and `plan_runs` plus a timer are enough for one worker), `deliveries`, `eval_results`.
 - No endpoints yet for `workout_links` and `raw_payloads`. Add only if something needs them.
+
+- Out of `plans/worker-scale.md`: batch the re-plans too, if real runs show most nights re-plan; `plan_due` reads every active person each minute (skip people before their `PLAN_AT_LOCAL` first); plans made only when the page is opened; webhooks instead of polling.
 
 - Email sign-in follow-ups (out of `plans/email-auth.md`): sign-up from other devices (needs TLS); a mail queue, so a slow SMTP server never holds a request.
 - Web app follow-ups (out of `plans/web-app.md`): serve `web/dist` from the gateway; a "sync now" button and sync notices; deleting one's account from the page; themes.

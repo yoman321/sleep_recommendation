@@ -84,19 +84,65 @@ class ClaudePlanner(planner.Planner):
         self.name = model
         self.last_call = None
 
+    def params(self, prompt_text: str) -> dict:
+        """The Messages API arguments for one plan: the sync call and each batch request send exactly these."""
+        return {
+            "model": self.name,
+            "max_tokens": 32000,
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
+            "messages": [{"role": "user", "content": prompt_text}],
+        }
+
     def propose(self, prompt_text: str) -> str:
         self.last_call = None  # never the previous person's call (Review LR8)
-        resp = self.client.messages.create(
-            model=self.name,
-            max_tokens=32000,
-            thinking={"type": "adaptive"},
-            output_config={"effort": "high", "format": {"type": "json_schema", "schema": SCHEMA}},
-            messages=[{"role": "user", "content": prompt_text}],
-        )
-        self.last_call = {"served_model": resp.model, "stop_reason": resp.stop_reason,
-                          "input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
-        if resp.stop_reason == "end_turn":
-            for block in resp.content:
-                if block.type == "text":
-                    return block.text
-        raise ModelAnswerUnusable(resp.stop_reason)
+        resp = self.client.messages.create(**self.params(prompt_text))
+        self.last_call = _call(resp)
+        return _text(resp)
+
+    # Message Batches (plans/worker-scale.md, Design 3). custom_ids are random, made by the runner.
+
+    def submit(self, items) -> str:
+        """Send (custom_id, prompt_text) pairs as one batch. Returns the batch id."""
+        batch = self.client.messages.batches.create(
+            requests=[{"custom_id": cid, "params": self.params(text)} for cid, text in items])
+        return batch.id
+
+    def batch_status(self, batch_id: str) -> str:
+        return self.client.messages.batches.retrieve(batch_id).processing_status
+
+    def batch_results(self, batch_id: str) -> dict:
+        """custom_id -> result. Results come in any order."""
+        return {item.custom_id: item.result for item in self.client.messages.batches.results(batch_id)}
+
+    def cancel(self, batch_id: str) -> None:
+        self.client.messages.batches.cancel(batch_id)
+
+
+class BatchAnswer(planner.Planner):
+    """A batch result, handed to planner.make_plan as if the model answered now: the same checks run."""
+
+    kind = "claude"
+
+    def __init__(self, model: str, message):
+        self.name = model
+        self.message = message
+        self.last_call = None
+
+    def propose(self, prompt_text: str) -> str:
+        self.last_call = {**_call(self.message), "batch": True}
+        return _text(self.message)
+
+
+def _call(resp) -> dict:
+    """What is stored and logged of a call: no text (Review LR8, LR11)."""
+    return {"served_model": resp.model, "stop_reason": resp.stop_reason,
+            "input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
+
+
+def _text(resp) -> str:
+    if resp.stop_reason == "end_turn":
+        for block in resp.content:
+            if block.type == "text":
+                return block.text
+    raise ModelAnswerUnusable(resp.stop_reason)

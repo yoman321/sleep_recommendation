@@ -67,13 +67,26 @@ func (s *APITokens) Create(ctx context.Context, in APITokenInput, hash []byte) (
 	return tok, err
 }
 
+// lastUsedEvery is how stale last_used_at may get before a lookup stamps it
+// again (plans/worker-scale.md, Design 1). Activity is judged in days, so an
+// hour is nothing, and the page's many requests write at most once an hour.
+// A constant spliced into SQL, never input.
+const lastUsedEvery = "1 hour"
+
 // Lookup returns the user of a live token: not revoked, not expired. Anything
-// else gives ErrNotFound. Expiry is judged by the database clock.
+// else gives ErrNotFound. Expiry is judged by the database clock. A live token
+// whose last_used_at is over lastUsedEvery old is stamped now; under the row
+// lock a second request in the same hour re-checks that and writes nothing.
 func (s *APITokens) Lookup(ctx context.Context, hash []byte) (string, error) {
 	var userID string
 	err := s.db.QueryRow(ctx, `
-		SELECT user_id::text FROM api_tokens
-		WHERE token_hash = @hash AND revoked_at IS NULL AND created_at > now() - interval '`+tokenLife+`'`,
+		WITH t AS (
+			SELECT id, user_id FROM api_tokens
+			WHERE token_hash = @hash AND revoked_at IS NULL AND created_at > now() - interval '`+tokenLife+`'),
+		     u AS (
+			UPDATE api_tokens a SET last_used_at = now() FROM t
+			WHERE a.id = t.id AND a.last_used_at < now() - interval '`+lastUsedEvery+`')
+		SELECT user_id::text FROM t`,
 		pgx.NamedArgs{"hash": hash}).Scan(&userID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNotFound

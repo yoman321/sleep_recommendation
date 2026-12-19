@@ -63,9 +63,10 @@ func TestAPITokenHashOnly(t *testing.T) {
 		cols = append(cols, c)
 	}
 	rows.Close()
-	want := []string{"created_at", "id", "name", "revoked_at", "token_hash", "updated_at", "user_id"}
+	// last_used_at: plans/worker-scale.md, Design 1. A time, no form of the token.
+	want := []string{"created_at", "id", "last_used_at", "name", "revoked_at", "token_hash", "updated_at", "user_id"}
 	if !slices.Equal(cols, want) {
-		t.Errorf("api_tokens columns = %v, want the 7 %v", cols, want)
+		t.Errorf("api_tokens columns = %v, want the 8 %v", cols, want)
 	}
 
 	// The model the store hands back carries no form of the token or its hash.

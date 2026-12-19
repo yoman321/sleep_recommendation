@@ -1,36 +1,34 @@
 # Handoff
 
-_Last updated: 2026-12-18 (advice-time-fixes built, verified, reviewed; PR #29 open, base `main`; PR #28 merged). Older detail: `git show prompt-size-test:handoff.md` (prompt size test), `git show 78b581a:handoff.md` (advice-fixes)._
+_Last updated: 2026-12-18 (worker-scale built, verified, reviewed; PR #30 open; `origin/main` merged in). Older detail: `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
-## Current work: advice-time-fixes (branch `advice-time-fixes`, stacked on `advice-numbers`; plan `plans/advice-time-fixes.md`, frozen)
+## Current work: worker-scale (branch `worker-scale`, worktree `.claude/worktrees/worker-scale`, from `origin/main`; plan `plans/worker-scale.md`, frozen)
 
-- Asked by the user, 2026-12-18, after the real prompt-8 run found two check conflicts: "Yes, fix them".
-- Built (prompt-9): `advice._time_ok` compares with the plan time cut to the local minute (the prompt shows "plan made at" as HH:MM). New helper `advice._at_own_cutoff`: a caffeine or exercise item at its own cutoff whose text names it passes `advice_free` inside a busy block (`advice_deadline` forces it there). One new prompt line, `prompt.BUSY_CUTOFF_RULE`. A1 in the plan says why `advice_free` gives way, not `advice_deadline`.
-- Gates G1–G4 in `worker/tests/test_advice_time_fixes.py`, seen failing in commit e4a007f.
-- Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` exit 0 (Go all ok, worker 226 passed, web 50); `vet`, `lint`, `build` exit 0.
-- Build review: no findings (`plans/advice-time-fixes.impl-review.md`). Pushed; PR #29 opened, then moved to base `main` after the user merged PR #28 (2026-12-18, merge ebb322c; its branch was not deleted, so GitHub kept the old base). The first push attempts failed on the network; a retry outside the sandbox worked.
-- **Next:** the user merges PR #29, then restarts the worker so it runs prompt-9. If PR #28 merges first, GitHub moves the base to `main`; merge `origin/main` in if needed, never rebase or force-push.
-
-## Merged PR #28: advice-numbers (branch `advice-numbers`, from `origin/main`; plan `plans/advice-numbers.md`)
-
-- Fixed advice dropped for numbers: a number counts if written in a recap line or a Suggested action the item cites (prompt-8); new check `advice_caffeine_time`. Gates in `worker/tests/test_advice_numbers.py`. Build review: no findings.
-- Real paid run, 2026-12-18 (the user ran it; `scripts/prompt_size_test.py` variant A, 5 calls, prompt-8, on local branch `prompt-test-8`): LLM plan kept 5/5, advice kept 22 of 24, worst line answered 4/5, 0 `advice_numbers` drops. The same 24 items under the old number check: 6 dropped, worst answered 1/5. The 2 drops are what advice-time-fixes fixes. About 80 s and 20,000 output tokens per call, ~95% thinking. Details in `plans/prompt-size-test.md` on `prompt-test-8`.
+- Asked by the user, 2026-12-18: cost at ~10k people. They picked: skip people inactive 14 days (no fetch, no night build, no plan; a `last_used_at` on API tokens, approved), at most 2 plans a night re-planned only on busy blocks or last night, and the Batch API for the night's first plan, `PLANNER_BATCH` on by default (asked about Anthropic keeping batch data 29 days: "On by default").
+- Plan graded (0 high, 5 medium, 5 low), all decided (`## Decisions` in the plan).
+- Gates G1–G11 committed in f0c00f3, seen failing (missing column), then again with only 0010 applied (on numbers). One gate passed early (G9 sync-first: "nothing batched" is trivially true) and was fixed in 2de70a1: an unlocked second person must be batched in the same pass.
+- Built: 9e79cbf (migration 0010; `APITokens.Lookup` stamps `last_used_at` at most hourly; `syncPersonSQL` skips inactive people; `TestAPITokenHashOnly` moved to 8 columns) and 0bb22d4 (worker: `ACTIVE_SQL`, wide catch-up in `read_state`, `replan_hash`, `MAX_PLANS = 2`, the batch path: `_submit`, `poll_batches`, `_apply`, `claude_planner.BatchAnswer`, `config.planner_batch`).
+- Build review: 3 findings (2 medium, 1 low), all applied (`plans/worker-scale.impl-review.md`): a flaky gate fixed, one bad person no longer stops a batch pass, `_apply` never waits on a busy lock.
+- Verified 2026-12-18 after the fixes, on `sleep_planner_test_worker_scale`: `make test-full` exit 0 (Go all ok, worker 237 passed, web 50, 0 skipped); `vet`, `lint`, `build` exit 0.
+- Not run: a real paid batch. Gates use a fake batch client.
+- `origin/main` (PR #28 advice-numbers, PR #29 advice-time-fixes, prompt-9) merged into this branch: only docs clashed (`README.md`, `docs/project.md`, `handoff.md`), kept both sides.
+- **Next:** the user reviews and merges PR #30. After merge: `make migrate` (0010), restart the gateway and the worker.
+- In this worktree the sandbox blocks git writes: commits run outside it (`docs/gotchas.md`).
 
 ## Local branches: prompt-size-test, prompt-test-8 (not pushed)
 
-- `prompt-test-8` = `advice-numbers` plus `scripts/prompt_size_test.py` and `plans/prompt-size-test.md` with the real prompt-8 results. `prompt-size-test` is the older copy on prompt-7. Variants C and D of the script still list `param_low`/`param_high` as allowed numbers; fix `compact_block` before running them.
-- A test gateway (127.0.0.1:8090) and web page (localhost:5176) on the scratch database `sleep_planner_try` may still run from this session; `.claude/launch.json` was left behind (the sandbox would not delete it).
+- `prompt-test-8` = `advice-numbers` plus `scripts/prompt_size_test.py` and `plans/prompt-size-test.md` with the real prompt-8 results (LLM plan kept 5/5, advice kept 22 of 24). `prompt-size-test` is the older copy on prompt-7. Variants C and D still list `param_low`/`param_high` as allowed numbers; fix `compact_block` before running them.
 
 ## Decisions still in force
 
 - Default model `claude-haiku-5-5`, effort `high`, `max_tokens` 32000 (`plans/llm-prompt-3.md`).
 - `PLANNER` unset or `none` → rule plans only. Per person, `settings.ai_advice` false → rule plans, nothing sent.
 - `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
-- In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`).
+- In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`). Git writes in a worktree run outside the sandbox.
 
 ## Needs the user
 
-1. Merge PR #29; restart the worker so it runs prompt-9. A real run shows whether the two time conflicts are gone.
+1. Merge PR #30; then `make migrate` and restart the gateway and the worker (prompt-9 and worker-scale). A real run shows whether the two prompt-8 time conflicts are gone.
 2. Shorter prompt variants (`plans/prompt-size-test.md`), only if wanted: size did not stop Haiku in the prompt-8 run.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
