@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (one-plan-a-day built, verified, reviewed, PR open; oura-fewer-calls being planned in its own worktree; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-18 (one-plan-a-day built, verified, reviewed, PR open; oura-fewer-calls being planned in its own worktree; PR #30 worker-scale and PR #31 MIT license merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
 
@@ -13,10 +13,14 @@ _Last updated: 2026-12-18 (one-plan-a-day built, verified, reviewed, PR open; ou
 - Build review: 1 low finding, applied (`.env.example` wording; `plans/one-plan-a-day.impl-review.md`). Re-verified after: same results.
 - **Next:** the user reviews and merges the PR; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
 
+## Done: MIT license (PR #31, merged)
+
+- `LICENSE` (MIT) and a README "License" section saying the plans and advice are not medical advice. Detail: `git show 49f37af:handoff.md`.
+
 ## Also in progress: oura-fewer-calls (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b)
 
 - Asked by the user, 2026-12-18: "add also this feature to lower the oura api calls". Idea given to them: one Oura fetch in the morning before the 05:00 plan, one when the page opens (throttled), no hourly timer. Gateway and web only; no worker plan code.
-- A planner is writing `plans/oura-fewer-calls.md` in the worktree. Then grade, decide, gates, build, verify, review, its own PR.
+- Built, verified, reviewed (no findings); PR #33 open. The handoff there is the newer one for that work.
 - The worktree's `worker/.venv` is a link to the main folder's.
 
 ## Local branches: prompt-test-9, prompt-size-test, prompt-test-8 (not pushed)
