@@ -227,16 +227,6 @@ def engines(admin, uid):
             for _, p, _, _ in recs(admin, uid)]
 
 
-def test_g9_inputs_changed_after_submit(db_url, admin, make_user):
-    uid, fake, bid = submitted(db_url, admin, make_user)
-    fake.end(bid, {cid(admin, uid): bf.succeeded(answer(db_url, uid))})
-    add_block(admin, uid, dx.NIGHT, "08:30", "09:00")
-    fake.replies.append(sync_reply())
-    run(db_url, "05:20", claude(fake))
-    assert [e[2] for e in engines(admin, uid)] != [True] and len(recs(admin, uid)) == 1, engines(admin, uid)
-    assert len(fake.calls) == 1 and batch_rows(admin, uid)[0][0] == "superseded"
-
-
 def test_g9_ai_off_after_submit(db_url, admin, make_user):
     uid, fake, bid = submitted(db_url, admin, make_user)
     fake.end(bid, {cid(admin, uid): bf.succeeded(answer(db_url, uid))})
@@ -271,17 +261,6 @@ def test_g9_first_plan_outside_window_is_sync(db_url, admin, make_user):
     fake = bf.FakeBatchClient(sync_reply())
     run(db_url, "06:00", claude(fake))
     assert fake.created == [] and len(fake.calls) == 1 and len(recs(admin, uid)) == 1
-
-
-def test_g9_replan_after_used_is_sync(db_url, admin, make_user):
-    uid, fake, bid = submitted(db_url, admin, make_user)
-    fake.end(bid, {cid(admin, uid): bf.succeeded(answer(db_url, uid))})
-    run(db_url, "05:20", claude(fake))
-    assert batch_rows(admin, uid)[0][0] == "used" and len(recs(admin, uid)) == 1
-    add_block(admin, uid, dx.NIGHT, "08:30", "09:00")
-    fake.replies.append(sync_reply())
-    run(db_url, "05:35", claude(fake))
-    assert len(fake.created) == 1 and len(fake.calls) == 1 and len(recs(admin, uid)) == 2
 
 
 def test_g9_two_threads_apply_one_result(db_url, admin, make_user):

@@ -313,9 +313,20 @@ def _due(conn, uid, tz, night, now, setup: PlanSetup, claude: bool):
         return None
     inp = read_day_inputs(conn, uid, night, setup.rules)
     runs = _plan_runs(conn, uid, night)
-    if plan_schedule.due_night(tz, now, setup.plan_at, runs, inp.replan_hash, _bedtime(conn, uid, night)) != night:
+    # One model answer a night (plans/one-plan-a-day.md): a re-plan that would call a model is made
+    # only while no plan of the night came from one. Re-plans that call no model keep today's rules.
+    replans = not (claude and inp.ai_on) or not _model_planned(conn, uid, night)
+    if plan_schedule.due_night(tz, now, setup.plan_at, runs, inp.replan_hash, _bedtime(conn, uid, night),
+                               replans=replans) != night:
         return None
     return inp, runs
+
+
+def _model_planned(conn, uid, night) -> bool:
+    """Some plan of the night came from a model answer. model_call is set only when a response came
+    back, which is when a call is billed; a rule plan with no call, or a call that never answered, has null."""
+    return conn.execute("SELECT EXISTS (SELECT 1 FROM recommendations WHERE user_id = %s AND night = %s "
+                        "AND jsonb_typeof(plan->'engine'->'model_call') = 'object')", (uid, night)).fetchone()[0]
 
 
 def _plan_runs(conn, uid, night):
@@ -566,11 +577,14 @@ def _apply(conn, row, result, now, pl, setup: PlanSetup) -> str | None:
     try:
         if conn.execute("SELECT state FROM plan_batch_requests WHERE id = %s", (rid,)).fetchone()[0] != "pending":
             return None
-        state = _settle_state(conn, uid, night, now, tz, inputs_hash, result, setup)
+        state = _settle_state(conn, uid, night, now, tz, result, setup)
         if state != "use":
             _settle(conn, rid, state, now)
             return state
         inp = read_day_inputs(conn, uid, night, setup.rules)
+        # Used even when the inputs changed since it was sent: the checks run on the fresh inputs, and
+        # a second paid call would break one call a night (plans/one-plan-a-day.md, Design 2).
+        inputs_changed = inp.inputs_hash != inputs_hash
         answer = claude_planner.BatchAnswer(pl.name, result.message)  # make_plan runs the same checks
         try:
             # The checks use the time the prompt said; the run starts when the request was sent.
@@ -585,13 +599,13 @@ def _apply(conn, row, result, now, pl, setup: PlanSetup) -> str | None:
             return "failed"
         level = logging.INFO if outcome["outcome"] == "ok" else logging.WARNING
         log.log(level, "plan attempt", extra={**outcome, "planner": pl.kind, "replan": False, "batch": True,
-                                              "duration_ms": _ms(t0)})
+                                              "inputs_changed": inputs_changed, "duration_ms": _ms(t0)})
         return "used"
     finally:
         _unlock_plan(conn, uid)
 
 
-def _settle_state(conn, uid, night, now, tz, inputs_hash, result, setup: PlanSetup) -> str:
+def _settle_state(conn, uid, night, now, tz, result, setup: PlanSetup) -> str:
     """'use', or why not: failed, stale, superseded."""
     if result is None or result.type != "succeeded":
         return "failed"
@@ -602,9 +616,8 @@ def _settle_state(conn, uid, night, now, tz, inputs_hash, result, setup: PlanSet
         return "superseded"
     if any(outcome in ("ok", "skipped") for outcome, _, _ in _plan_runs(conn, uid, night)):
         return "superseded"  # planned meanwhile, by a pass with no claude planner
-    inp = read_day_inputs(conn, uid, night, setup.rules)
-    if inp.inputs_hash != inputs_hash or not inp.ai_on:
-        return "superseded"
+    if not read_day_inputs(conn, uid, night, setup.rules).ai_on:
+        return "superseded"  # no model text is stored when AI is off
     return "use"
 
 

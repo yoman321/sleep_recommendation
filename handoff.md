@@ -1,18 +1,8 @@
 # Handoff
 
-_Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; one-plan-a-day PR #32 open; PR #30 worker-scale and PR #31 MIT license merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-19 (one-plan-a-day PR #32 open, `origin/main` merged in; PR #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
-## Current work: oura-fewer-calls (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
-
-- Asked by the user, 2026-12-18: "add also this feature to lower the oura api calls", after: one fetch in the morning before the plan, one on page open, no hourly timer.
-- Plan graded (1 high, 3 medium, 4 low), all applied (`## Decisions` in the plan). The high one: StrictMode would drop the page's first refresh result; fixed with `oneRefresh`.
-- Gates G1–G12 and the replaced hourly gates with compile-only stubs, committed in b68e05c, each seen failing on a number (G5: 460 requests a day, want 23). Built in c7d6c98 (store), 874f30f (oura), 3fb3e00 (route `POST .../connections/oura/refresh`, `main.go` reads `PLAN_AT_LOCAL`), 22dd027 (web), docs in 0d78ba8. Gates and build written by a subagent on the main session's model; checked here (test files unchanged since b68e05c, no stubs left).
-- Verified 2026-12-18 on `sleep_planner_test_oura`: `make test-full` (Go all ok, worker 246, web 57 pass); `vet`, `lint`, `build` exit 0.
-- `web/node_modules` here is a symlink to the main folder's (not committed). On a brand-new test database the first `make test-full` once failed `TestCLIProcess` ("relation users does not exist"), then passed every run.
-- Build review: no findings (`plans/oura-fewer-calls.impl-review.md`).
-- **Next:** the user reviews and merges the PR, then restarts the gateway (it now reads `PLAN_AT_LOCAL`). `handoff.md`, README, `.env.example`, `docs/project.md` and `BACKLOG.md` also change on `one-plan-a-day` (PR #32): whichever merges second takes both sides.
-
-## Also open: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
+## Current work: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
 
 - Asked by the user, 2026-12-18: "make the llm calls done for all users at say 5am eastern time ... personalized", then "then we only need 1 llm call, for each user, once a day". Plans were already per person at 05:00 local; the work is: one model answer a night.
 - Plan graded (0 high, 4 medium, 3 low), all applied (`## Decisions` in the plan).
@@ -21,7 +11,18 @@ _Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; 
 - Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` (Go all ok, worker 252 passed, web 50 pass); `vet`, `lint`, `build` exit 0.
 - Docs: README (Re-plans, Claude, AI switch, Batched), `.env.example`, `docs/project.md` (worker line, new invariant), `BACKLOG.md` (wait for last night; AI-off after 2 plans; calendar fetch cadence).
 - Build review: 1 low finding, applied (`.env.example` wording; `plans/one-plan-a-day.impl-review.md`). Re-verified after: same results.
-- **Next:** the user reviews and merges the PR; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
+- 2026-12-19: `origin/main` (PR #33 oura-fewer-calls) merged into the branch; only `BACKLOG.md` and `handoff.md` clashed, both sides kept (the two Google Calendar backlog lines made one).
+- **Next:** the user reviews and merges PR #32; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
+
+## Done: oura-fewer-calls (PR #33, merged) (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
+
+- Asked by the user, 2026-12-18: "add also this feature to lower the oura api calls", after: one fetch in the morning before the plan, one on page open, no hourly timer.
+- Plan graded (1 high, 3 medium, 4 low), all applied (`## Decisions` in the plan). The high one: StrictMode would drop the page's first refresh result; fixed with `oneRefresh`.
+- Gates G1–G12 and the replaced hourly gates with compile-only stubs, committed in b68e05c, each seen failing on a number (G5: 460 requests a day, want 23). Built in c7d6c98 (store), 874f30f (oura), 3fb3e00 (route `POST .../connections/oura/refresh`, `main.go` reads `PLAN_AT_LOCAL`), 22dd027 (web), docs in 0d78ba8. Gates and build written by a subagent on the main session's model; checked here (test files unchanged since b68e05c, no stubs left).
+- Verified 2026-12-18 on `sleep_planner_test_oura`: `make test-full` (Go all ok, worker 246, web 57 pass); `vet`, `lint`, `build` exit 0.
+- `web/node_modules` here is a symlink to the main folder's (not committed). On a brand-new test database the first `make test-full` once failed `TestCLIProcess` ("relation users does not exist"), then passed every run.
+- Build review: no findings (`plans/oura-fewer-calls.impl-review.md`).
+- Merged as PR #33 (0ac2f47). After it: restart the gateway (it now reads `PLAN_AT_LOCAL`).
 
 ## Done: MIT license (PR #31, merged)
 
@@ -42,7 +43,7 @@ _Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; 
 
 ## Needs the user
 
-1. After PR #30 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
+1. After PR #30 and #33 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
