@@ -48,6 +48,9 @@ type PersonState struct {
 	LastSweep   *time.Time // started_at of the newest kept import or daily run
 	Anchor      *string    // to_day (YYYY-MM-DD) of the newest kept run
 	FailStreak  int        // newest runs in a row that are failed
+	// stub for the oura-fewer-calls gates
+	SweepStarted *time.Time
+	SweepOutcome string
 }
 
 // Run is one scheduled run: its kind, its range (YYYY-MM-DD, both ends
@@ -61,7 +64,8 @@ type Run struct {
 
 // NextRun decides whether p is due at now and, if so, what to fetch
 // (plans/oura-scheduled-sync.md, "Choosing the next run"). It does no I/O.
-func NextRun(p PersonState, now time.Time) (Run, bool) {
+// stub for the oura-fewer-calls gates: morning is ignored.
+func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 	// Rule 1. A failed run waits for the next hour. A discarded run means the
 	// connection was lost; it is listed again only after a reconnect, so go now.
 	due := p.LastStarted == nil || p.LastOutcome == OutcomeDiscarded || now.Sub(*p.LastStarted) >= runEvery
@@ -101,6 +105,15 @@ func NextRun(p PersonState, now time.Time) (Run, bool) {
 	return run, true
 }
 
+// MorningAt is a stub for the oura-fewer-calls gates.
+func MorningAt(planAt string) (time.Duration, error) { return 0, nil } // stub for the oura-fewer-calls gates
+
+// PageTypes is a stub for the oura-fewer-calls gates.
+var PageTypes []string // stub for the oura-fewer-calls gates
+
+// OpenRun is a stub for the oura-fewer-calls gates.
+func OpenRun(p PersonState, now time.Time) (Run, bool) { return Run{}, false } // stub for the oura-fewer-calls gates
+
 // Today is the date in zone tz at now, as midnight UTC, so day arithmetic on it
 // is plain calendar arithmetic.
 func Today(tz string, now time.Time) time.Time {
@@ -137,7 +150,11 @@ type Scheduler struct {
 	Now        func() time.Time // nil: time.Now
 	Tick       time.Duration    // time between passes; 0: one minute
 	RunTimeout time.Duration    // most one run may take; 0: ten minutes
+	Morning    time.Duration    // stub for the oura-fewer-calls gates
 }
+
+// RunOpen is a stub for the oura-fewer-calls gates.
+func (s *Scheduler) RunOpen(ctx context.Context, userID string) (bool, error) { return false, nil } // stub for the oura-fewer-calls gates
 
 func (s *Scheduler) now() time.Time {
 	if s.Now != nil {
@@ -180,7 +197,7 @@ func (s *Scheduler) RunDue(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if run, due := NextRun(personState(p), s.now()); due {
+		if run, due := NextRun(personState(p), s.now(), s.Morning); due {
 			s.runOne(ctx, p.UserID, run)
 		}
 	}
@@ -216,7 +233,7 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
 			if err != nil {
 				return false, err
 			}
-			again, due := NextRun(personState(p), row.StartedAt)
+			again, due := NextRun(personState(p), row.StartedAt, s.Morning)
 			return due && again == run, nil
 		},
 		BeforeCommit: func(ctx context.Context, tx *store.Store, report map[string]TypeReport) error {

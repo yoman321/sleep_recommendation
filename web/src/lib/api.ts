@@ -165,6 +165,7 @@ export interface Api {
   connections(): Promise<Connection[]>;
   ouraAuthorize(): Promise<string>;
   gcalAuthorize(): Promise<string>;
+  ouraRefresh(me: User): Promise<boolean>;
   tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
   stepsWeek(me: User, now: Date): Promise<Document[]>;
   workouts(me: User, now: Date): Promise<Workout[]>;
@@ -274,6 +275,8 @@ export function createApi(o: ApiOptions): Api {
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/oura/authorize`)).authorize_url,
     gcalAuthorize: async () =>
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/gcal/authorize`)).authorize_url,
+    // stub for the oura-fewer-calls gates
+    ouraRefresh: async () => false,
     // tonight is the plan for right now (now.pickCurrent), else the newest plan there is.
     tonight: async (me, now) => {
       const u = urls(me, now);
@@ -293,4 +296,9 @@ export function createApi(o: ApiOptions): Api {
       }
     },
   };
+}
+
+// stub for the oura-fewer-calls gates
+export function oneRefresh(_api: Pick<Api, "ouraRefresh">): (me: User, onFresh: () => void) => void {
+  return () => {};
 }

@@ -40,12 +40,18 @@ var schedT0 = time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
 
 const schedTZ = "America/Toronto"
 
+// schedMorning is oura.MorningAt("05:00"), written out: the morning run is
+// at 03:30 in America/Toronto, 08:30Z in December (plans/oura-fewer-calls.md).
+const schedMorning = 3*time.Hour + 30*time.Minute
+
+// schedSlot is the first morning run after t0: 2026-12-14T08:30:00Z.
+var schedSlot = time.Date(2026, 12, 14, 8, 30, 0, 0, time.UTC)
+
 // The ranges of the fixed example (plan, "Gates").
 const (
 	importFrom = "2026-06-16"
 	t0To       = "2026-12-13"
-	hourlyFrom = "2026-12-11"
-	// At t0+24 h+1 min, To is 2026-12-14 and a daily run starts 13 days before.
+	// At the morning run, To is 2026-12-14 and a daily run starts 13 days before.
 	dayTo     = "2026-12-14"
 	dailyFrom = "2026-12-01"
 )
@@ -84,6 +90,8 @@ type schedEnv struct {
 	*syncEnv
 	h     *hookFake
 	clock *fakeClock
+	// morning, when set, is the scheduler's Morning in place of schedMorning.
+	morning *time.Duration
 }
 
 // schedScratchDB makes an empty database next to the one TEST_DATABASE_URL
@@ -183,11 +191,16 @@ func (s *schedEnv) scheduler() *oura.Scheduler {
 		Sleep:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }, // nothing really waits
 		Now:    s.clock.Now,
 	})
+	morning := schedMorning
+	if s.morning != nil {
+		morning = *s.morning
+	}
 	return &oura.Scheduler{
 		Store:      s.st,
 		Client:     client,
 		Now:        s.clock.Now,
 		RunTimeout: 2 * time.Minute,
+		Morning:    morning,
 	}
 }
 

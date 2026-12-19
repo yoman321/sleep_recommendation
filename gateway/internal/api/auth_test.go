@@ -129,7 +129,7 @@ var resources = []struct{ name, body string }{
 
 type route struct{ method, path, body string }
 
-// userRoutes lists the 48 protected routes for user uid, with valid bodies.
+// userRoutes lists the 49 protected routes for user uid, with valid bodies.
 // Item routes use rowIDs[resource], or a random id when there is none.
 // DELETE of the user comes last.
 func userRoutes(uid string, rowIDs map[string]string) []route {
@@ -148,6 +148,7 @@ func userRoutes(uid string, rowIDs map[string]string) []route {
 	return append(rs,
 		route{"GET", u + "/connections/oura/authorize", ""},
 		route{"POST", u + "/connections/oura/sync", ""},
+		route{"POST", u + "/connections/oura/refresh", ""},
 		route{"GET", u + "/nights/2026-12-11/detail", ""},
 		route{"GET", u + "/time-series?metric=heart_rate&from=2026-12-10&to=2026-12-11", ""},
 		route{"GET", u + "/provider-documents?type=daily_sleep", ""},
@@ -205,8 +206,8 @@ func TestAuthAllRoutesNeedToken(t *testing.T) {
 			uid, _ := newTokenUser(t, s.st, store.UserInput{DisplayName: "g2"})
 			before := ownedCounts(t, s.st, uid)
 			routes := userRoutes(uid, nil)
-			if len(routes) != 48 {
-				t.Fatalf("%d routes, want 48", len(routes))
+			if len(routes) != 49 {
+				t.Fatalf("%d routes, want 49", len(routes))
 			}
 			for _, r := range routes {
 				status, hdr, body := send(t, r.method, s.url+r.path, "", r.body)
@@ -285,8 +286,8 @@ func TestAuthOtherPerson404(t *testing.T) {
 	}
 	before := ownedCounts(t, st, b)
 	routes := userRoutes(b, rowIDs)
-	if len(routes) != 48 {
-		t.Fatalf("%d routes, want 48", len(routes))
+	if len(routes) != 49 {
+		t.Fatalf("%d routes, want 49", len(routes))
 	}
 	for _, r := range routes {
 		status, _, body := send(t, r.method, srv.URL+r.path, "Bearer "+atok, r.body)

@@ -68,6 +68,9 @@ type SyncPerson struct {
 	LastSweep   *time.Time `db:"last_sweep"`   // newest kept import or daily run
 	Anchor      *string    `db:"anchor"`       // to_day of the newest kept run
 	FailStreak  int        `db:"fail_streak"`  // newest runs in a row that are failed
+	// stub for the oura-fewer-calls gates
+	SweepStarted *time.Time `db:"sweep_started"`
+	SweepOutcome string     `db:"sweep_outcome"`
 }
 
 // SyncRuns writes and reads sync_runs. Rows are written once, never updated.
