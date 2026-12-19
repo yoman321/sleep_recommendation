@@ -295,7 +295,14 @@ func run() error {
 		close(schedDone)
 		slog.Info("oura scheduler off (OURA_SCHEDULER=off)")
 	default:
-		sched := &oura.Scheduler{Store: st, Client: api.NewOuraClient(st, apiCfg)}
+		// The morning run comes before the worker's plan, so both read
+		// PLAN_AT_LOCAL (plans/oura-fewer-calls.md). Read here only, so the CLI
+		// never fails on it.
+		morning, err := oura.MorningAt(os.Getenv("PLAN_AT_LOCAL"))
+		if err != nil {
+			return err
+		}
+		sched := &oura.Scheduler{Store: st, Client: api.NewOuraClient(st, apiCfg), Morning: morning}
 		go func() {
 			defer close(schedDone)
 			slog.Info("oura scheduler started")

@@ -10,22 +10,27 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"sleepplanner/gateway/internal/providers/oura"
 )
 
 // Gates for phase 4 of plans/oura-scheduled-sync.md ("The scheduler"): G12
 // to G19. Invariants 1-4, 6, 7, 11, 12, 14, 16. Every gate uses the plan's
 // fixed example: zone America/Toronto, t0 = 2026-12-13T15:00:00Z.
+// plans/oura-fewer-calls.md replaced the hourly steps of G12, G14, G15, G16
+// and G19 with the morning daily at 2026-12-14T08:30:00Z (schedSlot), and a
+// failed run's retry with one 30 minutes later; it adds G5 and G6.
 //
 // G12 to G16 are written as scenarios, so G19 can run them again with the
 // log captured. Each scenario returns the runs it expects, oldest first.
 
-// G12: the first run is an import; then nothing for an hour; then hourly; a
-// day later, daily. Unchanged Oura data adds no row.
-func TestOuraSchedulerImportHourlyDaily(t *testing.T) {
-	scenarioImportHourlyDaily(t, newSchedEnv(t))
+// G12: the first run is an import; then nothing until the morning run, a
+// daily. Unchanged Oura data adds no row.
+func TestOuraSchedulerImportThenMorning(t *testing.T) {
+	scenarioImportThenMorning(t, newSchedEnv(t))
 }
 
-func scenarioImportHourlyDaily(t *testing.T, s *schedEnv) []kindOutcome {
+func scenarioImportThenMorning(t *testing.T, s *schedEnv) []kindOutcome {
 	uid := s.newSchedUser(t, schedTZ)
 	setAllDocs(s.syncEnv, allFixtures())
 	if at := s.importedAt(t, uid); at != nil {
@@ -42,27 +47,103 @@ func scenarioImportHourlyDaily(t *testing.T, s *schedEnv) []kindOutcome {
 	checkAllCounts(t, s.syncEnv, uid, allFirstCounts)
 	counts := allCounts(t, s.syncEnv, uid)
 
-	// t0+30 min: not due.
-	reqs, tokens := s.runDueAt(t, schedT0.Add(30*time.Minute))
-	if len(reqs) != 0 || tokens != 0 {
-		t.Errorf("t0+30 min: %d data requests and %d token calls, want 0 and 0 (not due)", len(reqs), tokens)
+	// t0+30 min, t0+61 min and a minute before the slot: not due.
+	for _, at := range []time.Time{schedT0.Add(30 * time.Minute), schedT0.Add(61 * time.Minute), schedSlot.Add(-time.Minute)} {
+		reqs, tokens := s.runDueAt(t, at)
+		if len(reqs) != 0 || tokens != 0 {
+			t.Errorf("%s: %d data requests and %d token calls, want 0 and 0 (not due)", at.Format(time.RFC3339), len(reqs), tokens)
+		}
 	}
 	s.checkRuns(t, uid, imp)
 
-	t1 := schedT0.Add(61 * time.Minute)
-	hourly := runWant{"hourly", hourlyFrom, t0To, "ok", nil, t1}
-	reqs, _ = s.runDueAt(t, t1)
-	s.checkRuns(t, uid, imp, hourly)
-	checkFetched(t, reqs, hourlyFrom, t0To)
-	checkAllCounts(t, s.syncEnv, uid, counts)
-
 	// To is now 2026-12-14; the anchor (2026-12-13) is later than To-13.
-	t2 := schedT0.Add(24*time.Hour + time.Minute)
-	reqs, _ = s.runDueAt(t, t2)
-	s.checkRuns(t, uid, imp, hourly, runWant{"daily", dailyFrom, dayTo, "ok", nil, t2})
+	reqs, _ = s.runDueAt(t, schedSlot)
+	s.checkRuns(t, uid, imp, runWant{"daily", dailyFrom, dayTo, "ok", nil, schedSlot})
 	checkFetched(t, reqs, dailyFrom, dayTo)
 	checkAllCounts(t, s.syncEnv, uid, counts)
-	return []kindOutcome{{"import", "ok"}, {"hourly", "ok"}, {"daily", "ok"}}
+	return []kindOutcome{{"import", "ok"}, {"daily", "ok"}}
+}
+
+// schedPassEvery5 runs a pass every 5 minutes from t0+5 min to t0+24 h (288
+// passes), and returns the data requests with no next_token (first pages)
+// and the token calls of all of them.
+func schedPassEvery5(t *testing.T, s *schedEnv) (first []fullReq, tokenCalls int) {
+	t.Helper()
+	passes := 0
+	for at := schedT0.Add(5 * time.Minute); !at.After(schedT0.Add(24 * time.Hour)); at = at.Add(5 * time.Minute) {
+		passes++
+		reqs, tokens := s.runDueAt(t, at)
+		tokenCalls += tokens
+		for _, r := range reqs {
+			if r.query.Get("next_token") == "" {
+				first = append(first, r)
+			}
+		}
+	}
+	if passes != 288 {
+		t.Fatalf("%d passes, want 288", passes)
+	}
+	return first, tokenCalls
+}
+
+// G5 (plans/oura-fewer-calls.md): a day of passes after the import costs
+// exactly one daily run: 23 first-page requests, no token call.
+func TestOuraSchedulerOneRunADay(t *testing.T) {
+	s := newSchedEnv(t)
+	uid := s.newSchedUser(t, schedTZ)
+	setAllDocs(s.syncEnv, allFixtures())
+	imp := runWant{"import", importFrom, t0To, "ok", nil, schedT0}
+	s.runDueAt(t, schedT0)
+	s.checkRuns(t, uid, imp)
+	counts := allCounts(t, s.syncEnv, uid)
+
+	first, tokens := schedPassEvery5(t, s)
+	if len(first) != 23 {
+		t.Errorf("%d first-page data requests in a day, want 23 (one daily run)", len(first))
+	}
+	asked := map[string]int{}
+	for _, r := range first {
+		asked[r.dataType]++
+	}
+	for _, typ := range allTypes {
+		want := 1
+		if slices.Contains(sampleTypes, typ) {
+			want = 3 // 14 dates: three 7-day windows
+		}
+		if asked[typ] != want {
+			t.Errorf("%s asked %d times, want %d", typ, asked[typ], want)
+		}
+	}
+	if tokens != 0 {
+		t.Errorf("token URL hit %d times, want 0", tokens)
+	}
+	s.checkRuns(t, uid, imp, runWant{"daily", dailyFrom, dayTo, "ok", nil, schedSlot})
+	checkAllCounts(t, s.syncEnv, uid, counts)
+}
+
+// G6 (plans/oura-fewer-calls.md): the morning run follows PLAN_AT_LOCAL.
+func TestOuraSchedulerMorningFollowsPlanAt(t *testing.T) {
+	s := newSchedEnv(t)
+	uid := s.newSchedUser(t, schedTZ)
+	setAllDocs(s.syncEnv, allFixtures())
+	imp := runWant{"import", importFrom, t0To, "ok", nil, schedT0}
+	s.runDueAt(t, schedT0)
+	s.checkRuns(t, uid, imp)
+
+	morning, err := oura.MorningAt("07:00")
+	if err != nil {
+		t.Fatalf("MorningAt(07:00): %v", err)
+	}
+	s.morning = &morning
+	slot := time.Date(2026, 12, 14, 10, 30, 0, 0, time.UTC)
+	for at := schedT0.Add(5 * time.Minute); at.Before(slot); at = at.Add(5 * time.Minute) {
+		if reqs, _ := s.runDueAt(t, at); len(reqs) != 0 {
+			t.Fatalf("a run at %s, before 10:30Z: %d data requests, want 0", at.Format(time.RFC3339), len(reqs))
+		}
+	}
+	reqs, _ := s.runDueAt(t, slot)
+	s.checkRuns(t, uid, imp, runWant{"daily", dailyFrom, dayTo, "ok", nil, slot})
+	checkFetched(t, reqs, dailyFrom, dayTo)
 }
 
 // G13: connections that are error, revoked, pending or hold no token get no
@@ -141,14 +222,14 @@ func scenarioFailureStreakThenKeep(t *testing.T, s *schedEnv) []kindOutcome {
 		t.Errorf("imported_at = %s after a failed import, want null", at)
 	}
 
-	// t0+1 min: a failed run waits for the next hour.
-	reqs, tokens := s.runDueAt(t, schedT0.Add(time.Minute))
+	// t0+29 min: a failed run waits 30 minutes.
+	reqs, tokens := s.runDueAt(t, schedT0.Add(29*time.Minute))
 	if len(reqs) != 0 || tokens != 0 {
-		t.Errorf("t0+1 min: %d data requests and %d token calls, want 0 and 0 (not due)", len(reqs), tokens)
+		t.Errorf("t0+29 min: %d data requests and %d token calls, want 0 and 0 (not due)", len(reqs), tokens)
 	}
 	s.checkRuns(t, uid, try1)
 
-	t2 := schedT0.Add(61 * time.Minute)
+	t2 := schedT0.Add(30 * time.Minute)
 	try2 := runWant{"import", importFrom, t0To, "failed", stress, t2}
 	reqs, _ = s.runDueAt(t, t2)
 	s.checkRuns(t, uid, try1, try2)
@@ -159,7 +240,7 @@ func scenarioFailureStreakThenKeep(t *testing.T, s *schedEnv) []kindOutcome {
 	}
 
 	// The 3rd try in a row keeps what worked.
-	t3 := schedT0.Add(122 * time.Minute)
+	t3 := schedT0.Add(60 * time.Minute)
 	try3 := runWant{"import", importFrom, t0To, "partial", stress, t3}
 	reqs, _ = s.runDueAt(t, t3)
 	s.checkRuns(t, uid, try1, try2, try3)
@@ -172,14 +253,14 @@ func scenarioFailureStreakThenKeep(t *testing.T, s *schedEnv) []kindOutcome {
 	}
 	counts := allCounts(t, s.syncEnv, uid)
 
-	// Imported now: the next hour is hourly. daily_stress still fails, and
-	// the streak was broken by the partial run, so this one is undone.
-	t4 := schedT0.Add(183 * time.Minute)
+	// Imported now: the next run is the morning daily. daily_stress still
+	// fails, and the streak was broken by the partial run, so it is undone.
+	t4 := schedSlot
 	reqs, _ = s.runDueAt(t, t4)
-	s.checkRuns(t, uid, try1, try2, try3, runWant{"hourly", hourlyFrom, t0To, "failed", stress, t4})
-	checkFetched(t, reqs, hourlyFrom, t0To)
+	s.checkRuns(t, uid, try1, try2, try3, runWant{"daily", dailyFrom, dayTo, "failed", stress, t4})
+	checkFetched(t, reqs, dailyFrom, dayTo)
 	checkAllCounts(t, s.syncEnv, uid, counts)
-	return []kindOutcome{{"import", "failed"}, {"import", "failed"}, {"import", "partial"}, {"hourly", "failed"}}
+	return []kindOutcome{{"import", "failed"}, {"import", "failed"}, {"import", "partial"}, {"daily", "failed"}}
 }
 
 // G15: an undone daily run is a daily run again on the next try, over the
@@ -198,7 +279,7 @@ func scenarioUndoneDailyStaysDaily(t *testing.T, s *schedEnv) []kindOutcome {
 	counts := allCounts(t, s.syncEnv, uid)
 
 	s.fake.setRefusal("sleep", http.StatusInternalServerError, `{"detail":"Internal Server Error"}`)
-	t1 := schedT0.Add(24*time.Hour + time.Minute)
+	t1 := schedSlot
 	failedDaily := runWant{"daily", dailyFrom, dayTo, "failed", []string{"sleep"}, t1}
 	reqs, _ := s.runDueAt(t, t1)
 	s.checkRuns(t, uid, imp, failedDaily)
@@ -206,14 +287,14 @@ func scenarioUndoneDailyStaysDaily(t *testing.T, s *schedEnv) []kindOutcome {
 	checkAllCounts(t, s.syncEnv, uid, counts)
 
 	s.fake.setDocs("sleep", fx["sleep"]...) // Oura recovers
-	t2 := schedT0.Add(25*time.Hour + 2*time.Minute)
+	t2 := schedSlot.Add(30 * time.Minute)   // a failed run's retry
 	reqs, _ = s.runDueAt(t, t2)
 	s.checkRuns(t, uid, imp, failedDaily, runWant{"daily", dailyFrom, dayTo, "ok", nil, t2})
 	checkFetched(t, reqs, dailyFrom, dayTo)
 	return []kindOutcome{{"import", "ok"}, {"daily", "failed"}, {"daily", "ok"}}
 }
 
-// g16Readiness is a document in the hourly range, served from G16's hourly
+// g16Readiness is a document in the daily range, served from G16's daily
 // run on: a run that kept anything would add rows for it.
 var g16Readiness = fixtureReadiness("drd-3", "2026-12-12", 77)
 
@@ -235,8 +316,8 @@ func scenario409ThenReconnect(t *testing.T, s *schedEnv) []kindOutcome {
 	s.fake.setDocs("daily_readiness", slices.Concat(fx["daily_readiness"], []string{g16Readiness})...)
 	counts := allCounts(t, s.syncEnv, uid)
 	refuseAfterRefresh(s.h)
-	t1 := schedT0.Add(61 * time.Minute)
-	discarded := runWant{"hourly", hourlyFrom, t0To, "discarded", nil, t1}
+	t1 := schedSlot
+	discarded := runWant{"daily", dailyFrom, dayTo, "discarded", nil, t1}
 	_, tokens := s.runDueAt(t, t1)
 	s.checkRuns(t, uid, imp, discarded)
 	if tokens != 1 {
@@ -248,11 +329,11 @@ func scenario409ThenReconnect(t *testing.T, s *schedEnv) []kindOutcome {
 	}
 	s.h.setHook(nil)
 
-	// t0+2 h: revoked, so skipped.
-	t2 := schedT0.Add(2 * time.Hour)
+	// The slot+2 h: revoked, so skipped.
+	t2 := schedSlot.Add(2 * time.Hour)
 	reqs, tokens := s.runDueAt(t, t2)
 	if len(reqs) != 0 || tokens != 0 {
-		t.Errorf("t0+2 h: %d data requests and %d token calls, want 0 and 0 (access lost)", len(reqs), tokens)
+		t.Errorf("slot+2 h: %d data requests and %d token calls, want 0 and 0 (access lost)", len(reqs), tokens)
 	}
 	s.checkRuns(t, uid, imp, discarded)
 
@@ -264,13 +345,15 @@ func scenario409ThenReconnect(t *testing.T, s *schedEnv) []kindOutcome {
 		t.Errorf("imported_at = %s after the reconnect, want null", at)
 	}
 
+	// To is now 2026-12-14, so the import starts a day later than t0's.
+	const reimportFrom = "2026-06-17"
 	reqs, _ = s.runDueAt(t, t2)
-	s.checkRuns(t, uid, imp, discarded, runWant{"import", importFrom, t0To, "ok", nil, t2})
-	checkFetched(t, reqs, importFrom, t0To)
+	s.checkRuns(t, uid, imp, discarded, runWant{"import", reimportFrom, dayTo, "ok", nil, t2})
+	checkFetched(t, reqs, reimportFrom, dayTo)
 	if at := s.importedAt(t, uid); at == nil || !at.Equal(t2) {
 		t.Errorf("imported_at = %v after the new import was kept, want %s", at, t2)
 	}
-	return []kindOutcome{{"import", "ok"}, {"hourly", "discarded"}, {"import", "ok"}}
+	return []kindOutcome{{"import", "ok"}, {"daily", "discarded"}, {"import", "ok"}}
 }
 
 // G17: the hand route never sets imported_at and never writes sync_runs.
@@ -381,7 +464,7 @@ func TestOuraSchedulerLogs(t *testing.T) {
 		name string
 		run  func(*testing.T, *schedEnv) []kindOutcome
 	}{
-		{"G12", scenarioImportHourlyDaily},
+		{"G12", scenarioImportThenMorning},
 		{"G13", scenarioSkipsLostAccess},
 		{"G14", scenarioFailureStreakThenKeep},
 		{"G15", scenarioUndoneDailyStaysDaily},

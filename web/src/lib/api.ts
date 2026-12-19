@@ -165,6 +165,7 @@ export interface Api {
   connections(): Promise<Connection[]>;
   ouraAuthorize(): Promise<string>;
   gcalAuthorize(): Promise<string>;
+  ouraRefresh(me: User): Promise<boolean>;
   tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
   stepsWeek(me: User, now: Date): Promise<Document[]>;
   workouts(me: User, now: Date): Promise<Workout[]>;
@@ -274,6 +275,18 @@ export function createApi(o: ApiOptions): Api {
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/oura/authorize`)).authorize_url,
     gcalAuthorize: async () =>
       (await get<{ authorize_url: string }>(`${base}/v1/users/${encodeURIComponent(uid())}/connections/gcal/authorize`)).authorize_url,
+    // ouraRefresh asks the gateway for a short Oura run (plans/oura-fewer-calls.md,
+    // Design 3). true only when one was kept, so the page reads again; any
+    // error is false (a 401 has already signed out in call).
+    ouraRefresh: async (me) => {
+      try {
+        const body = await call<{ refreshed?: unknown }>("POST", `${base}/v1/users/${encodeURIComponent(me.id)}/connections/oura/refresh`, { token: true });
+        return body?.refreshed === true;
+      } catch (e) {
+        if (e instanceof ApiError) return false;
+        throw e;
+      }
+    },
     // tonight is the plan for right now (now.pickCurrent), else the newest plan there is.
     tonight: async (me, now) => {
       const u = urls(me, now);
@@ -292,5 +305,27 @@ export function createApi(o: ApiOptions): Api {
         throw e;
       }
     },
+  };
+}
+
+// oneRefresh shares one ouraRefresh request per person while it is in
+// flight: a second call sends nothing and only replaces the onFresh to call.
+// On true the newest onFresh runs once. React's StrictMode runs each effect
+// twice, and the server throttles, so a second request would answer false
+// and the page would never read again (plans/oura-fewer-calls.md, Design 4).
+export function oneRefresh(api: Pick<Api, "ouraRefresh">): (me: User, onFresh: () => void) => void {
+  let current: { id: string; onFresh: () => void } | null = null;
+  return (me, onFresh) => {
+    if (current && current.id === me.id) {
+      current.onFresh = onFresh;
+      return;
+    }
+    const mine = { id: me.id, onFresh };
+    current = mine;
+    const done = (fresh: boolean) => {
+      if (current === mine) current = null;
+      if (fresh) mine.onFresh();
+    };
+    api.ouraRefresh(me).then(done, () => done(false));
   };
 }
