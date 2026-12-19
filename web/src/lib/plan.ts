@@ -1,7 +1,8 @@
 // Tonight's plan, as the worker writes it (worker/sleepworker/rule_plan.py,
 // planner.py). The page reads it; it never changes it.
 
-import { hhmm } from "./time.ts";
+import { duration } from "./format.ts";
+import { clock, hhmm } from "./time.ts";
 
 export interface Reason {
   about: string;
@@ -146,17 +147,45 @@ export function warningText(code: string): string {
   return WARNINGS[code] ?? "";
 }
 
-// stub for the short-night-warning gates
-export function lateBusyText(_plan: Plan): string | null {
-  return null;
+// The calendar warnings in plain words (plans/short-night-warning.md). Clocks
+// are in plan.timezone, the zone of the plan's own local times, so every time
+// in a line agrees. Only a block's start and end are read, never more.
+const LATE_CODES = ["busy_past_bedtime", "busy_into_wind_down"];
+
+const seconds = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 1000;
+
+export function lateBusyText(plan: Plan): string | null {
+  const b = plan.late_busy;
+  if (!b || !LATE_CODES.includes(b.warning)) return null;
+  const busy = `You are busy ${clock(b.start_utc, plan.timezone)}–${clock(b.end_utc, plan.timezone)}.`;
+  const bed = hhmm(plan.bedtime_target_local);
+  const wake = hhmm(plan.wake_time_local);
+  // A wake before 04:00 can come before the block ends: no gap to count then.
+  if (seconds(plan.wake_time_utc, b.end_utc) >= 0) {
+    return `${busy} That is past your bedtime (${bed}) and your alarm at ${wake}.`;
+  }
+  if (b.warning === "busy_past_bedtime") {
+    const gap = duration(seconds(b.end_utc, plan.wake_time_utc));
+    return `${busy} That is past your bedtime (${bed}). Only ${gap} are left until your alarm at ${wake}.`;
+  }
+  return `${busy} That runs into your wind-down (${hhmm(plan.wind_down_start_local)}). Keep a few calm minutes before bed at ${bed}.`;
 }
 
-// stub for the short-night-warning gates
-export function earlyStartText(_plan: Plan): string | null {
-  return null;
+export function earlyStartText(plan: Plan): string | null {
+  const e = plan.early_start;
+  if (!e) return null;
+  const start = `Your first thing tomorrow starts at ${clock(e.start_utc, plan.timezone)}.`;
+  const wake = hhmm(plan.wake_time_local);
+  const gap = seconds(plan.wake_time_utc, e.start_utc);
+  if (gap <= 0) return `${start} Your alarm is at ${wake}, so set an earlier one.`;
+  return `${start} Your alarm at ${wake} leaves ${duration(gap)} to get ready, not the ${duration(e.prep_minutes * 60)} you set.`;
 }
 
-// stub for the short-night-warning gates
+// warningLines is what TonightCard lists: today's codes, then the late line, then the early line.
 export function warningLines(plan: Plan): string[] {
-  return plan.warnings.map((w) => warningText(w) || w);
+  const lines = plan.warnings.map((w) => warningText(w) || w);
+  for (const line of [lateBusyText(plan), earlyStartText(plan)]) {
+    if (line !== null) lines.push(line);
+  }
+  return lines;
 }
