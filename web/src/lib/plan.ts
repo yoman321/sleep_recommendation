@@ -49,6 +49,19 @@ export interface Day {
   items: DayItem[];
 }
 
+// Calendar warnings the worker adds (plans/short-night-warning.md): a block's
+// start and end only, never its title.
+export interface LateBusy {
+  warning: string;
+  start_utc: string;
+  end_utc: string;
+}
+
+export interface EarlyStart {
+  start_utc: string;
+  prep_minutes: number;
+}
+
 export interface Plan {
   night: string;
   timezone: string;
@@ -69,6 +82,8 @@ export interface Plan {
   tips: Tip[];
   day?: Day | null; // plans/day-plan.md: rows from before phase 2 have none
   advice?: Advice[]; // plans/recap-advice.md: rows from before it have none
+  late_busy?: LateBusy | null; // plans/short-night-warning.md: rows from before it have none
+  early_start?: EarlyStart | null;
 }
 
 export interface Recommendation {
@@ -129,4 +144,19 @@ const WARNINGS: Record<string, string> = {
 
 export function warningText(code: string): string {
   return WARNINGS[code] ?? "";
+}
+
+// stub for the short-night-warning gates
+export function lateBusyText(_plan: Plan): string | null {
+  return null;
+}
+
+// stub for the short-night-warning gates
+export function earlyStartText(_plan: Plan): string | null {
+  return null;
+}
+
+// stub for the short-night-warning gates
+export function warningLines(plan: Plan): string[] {
+  return plan.warnings.map((w) => warningText(w) || w);
 }
