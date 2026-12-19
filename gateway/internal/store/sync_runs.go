@@ -58,7 +58,9 @@ func (r *SyncRun) normalize() error {
 
 // SyncPerson is what the scheduler needs to pick one person's next run: their
 // zone, their connection's imported_at, and a summary of their sync_runs rows.
-// "Kept" runs are those with outcome ok or partial.
+// "Kept" runs are those with outcome ok or partial. Sweeps are import and
+// daily runs; a page run (hourly) never moves the sweep's fields
+// (plans/oura-fewer-calls.md, Design 2).
 type SyncPerson struct {
 	UserID      string     `db:"user_id"`
 	TZ          string     `db:"tz"`           // users.timezone
@@ -66,8 +68,12 @@ type SyncPerson struct {
 	LastStarted *time.Time `db:"last_started"` // newest run, any outcome
 	LastOutcome string     `db:"last_outcome"` // "" when there is no run
 	LastSweep   *time.Time `db:"last_sweep"`   // newest kept import or daily run
-	Anchor      *string    `db:"anchor"`       // to_day of the newest kept run
-	FailStreak  int        `db:"fail_streak"`  // newest runs in a row that are failed
+	Anchor      *string    `db:"anchor"`       // to_day of the newest kept sweep
+	FailStreak  int        `db:"fail_streak"`  // newest sweeps in a row that are failed
+	// SweepStarted and SweepOutcome are the newest sweep, any outcome;
+	// nil and "" when there is none.
+	SweepStarted *time.Time `db:"sweep_started"`
+	SweepOutcome string     `db:"sweep_outcome"`
 }
 
 // SyncRuns writes and reads sync_runs. Rows are written once, never updated.
@@ -76,6 +82,15 @@ type SyncRuns struct{ db dbtx }
 // syncLockClass keys the per-person sync lock. It differs from rawLockClass,
 // and the two-key form never clashes with the migration runner's one-key lock.
 const syncLockClass = 7_402_217
+
+// TryLockPerson is LockPerson without the wait: false, at once, when another
+// transaction holds the lock. Call it first in a Store from InTx.
+func (s *SyncRuns) TryLockPerson(ctx context.Context, userID string) (bool, error) {
+	var ok bool
+	err := s.db.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(@class::int, hashtext(@user_id::text))`,
+		pgx.NamedArgs{"class": syncLockClass, "user_id": userID}).Scan(&ok)
+	return ok, err
+}
 
 // LockPerson waits for, then takes, the user's sync lock: a second sync for
 // the same person waits until the first one's transaction ends. Call it first
@@ -112,7 +127,9 @@ const inactiveAfter = "14 days"
 // access token, of people who used a token (revoked or not) in the last
 // inactiveAfter, each with its SyncPerson summary. Runs are ordered by
 // (started_at, id) so two runs with the same start still have one newest.
-// FailStreak counts the newest rows before the first one that is not failed.
+// FailStreak counts the newest sweeps before the first one that is not
+// failed. last_started and last_outcome read every kind; the rest read
+// sweeps (import, daily) only.
 const syncPersonSQL = `
 	SELECT c.user_id, u.timezone AS tz, c.imported_at,
 		last.started_at AS last_started, coalesce(last.outcome, '') AS last_outcome,
@@ -120,19 +137,26 @@ const syncPersonSQL = `
 		 WHERE r.user_id = c.user_id AND r.provider = c.provider
 		   AND r.kind IN ('import', 'daily') AND r.outcome IN ('ok', 'partial')) AS last_sweep,
 		(SELECT r.to_day::text FROM sync_runs r
-		 WHERE r.user_id = c.user_id AND r.provider = c.provider AND r.outcome IN ('ok', 'partial')
+		 WHERE r.user_id = c.user_id AND r.provider = c.provider
+		   AND r.kind IN ('import', 'daily') AND r.outcome IN ('ok', 'partial')
 		 ORDER BY r.started_at DESC, r.id DESC LIMIT 1) AS anchor,
 		(SELECT count(*) FROM (
 			SELECT count(*) FILTER (WHERE r.outcome <> 'failed')
 				OVER (ORDER BY r.started_at DESC, r.id DESC) AS not_failed_so_far
-			FROM sync_runs r WHERE r.user_id = c.user_id AND r.provider = c.provider) w
-		 WHERE w.not_failed_so_far = 0) AS fail_streak
+			FROM sync_runs r WHERE r.user_id = c.user_id AND r.provider = c.provider
+			  AND r.kind IN ('import', 'daily')) w
+		 WHERE w.not_failed_so_far = 0) AS fail_streak,
+		sweep.started_at AS sweep_started, coalesce(sweep.outcome, '') AS sweep_outcome
 	FROM connections c
 	JOIN users u ON u.id = c.user_id
 	LEFT JOIN LATERAL (
 		SELECT r.started_at, r.outcome FROM sync_runs r
 		WHERE r.user_id = c.user_id AND r.provider = c.provider
 		ORDER BY r.started_at DESC, r.id DESC LIMIT 1) last ON true
+	LEFT JOIN LATERAL (
+		SELECT r.started_at, r.outcome FROM sync_runs r
+		WHERE r.user_id = c.user_id AND r.provider = c.provider AND r.kind IN ('import', 'daily')
+		ORDER BY r.started_at DESC, r.id DESC LIMIT 1) sweep ON true
 	WHERE c.provider = @provider AND c.status = 'active' AND c.access_token_enc IS NOT NULL
 	  AND EXISTS (SELECT 1 FROM api_tokens k
 	              WHERE k.user_id = c.user_id AND k.last_used_at > now() - interval '` + inactiveAfter + `')`

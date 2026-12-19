@@ -85,10 +85,15 @@ type SyncOptions struct {
 	// report is final and must not be changed. An error undoes the run and
 	// is returned.
 	BeforeCommit func(ctx context.Context, tx *store.Store, report map[string]TypeReport) error
+	// TryLock: when another transaction holds the person's sync lock, stop at
+	// once with ErrSyncStopped instead of waiting. Nothing is fetched or
+	// written; Start, before the lock, may still have refreshed the token.
+	TryLock bool
 }
 
 // ErrSyncStopped is returned by SyncWith when SyncOptions.AfterLock said not
-// to go on. Nothing was fetched or written.
+// to go on, or SyncOptions.TryLock found the lock held. Nothing was fetched
+// or written.
 var ErrSyncStopped = errors.New("oura sync stopped after the lock")
 
 // errUndo rolls back a savepoint or a run on purpose. It never leaves this package.
@@ -130,7 +135,15 @@ func (c *Client) SyncWith(ctx context.Context, userID, from, to string, names []
 	}
 
 	err = c.cfg.Store.InTx(ctx, func(tx *store.Store) error {
-		if err := tx.SyncRuns.LockPerson(ctx, userID); err != nil {
+		if opts.TryLock {
+			ok, err := tx.SyncRuns.TryLockPerson(ctx, userID)
+			if err != nil {
+				return fmt.Errorf("try the oura sync lock: %w", err)
+			}
+			if !ok {
+				return ErrSyncStopped
+			}
+		} else if err := tx.SyncRuns.LockPerson(ctx, userID); err != nil {
 			return fmt.Errorf("take the oura sync lock: %w", err)
 		}
 		if opts.AfterLock != nil {

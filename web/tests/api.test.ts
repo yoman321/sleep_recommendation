@@ -2,7 +2,7 @@
 // fake storage stands in for sessionStorage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, TOKEN_KEY, USER_KEY, apiBase, createApi, readUrls } from "../src/lib/api.ts";
+import { ApiError, TOKEN_KEY, USER_KEY, apiBase, createApi, oneRefresh, readUrls } from "../src/lib/api.ts";
 import type { KeyValueStore, User } from "../src/lib/api.ts";
 import { gcalReturn } from "../src/lib/onboarding.ts";
 
@@ -212,4 +212,89 @@ test("N4 the ?gcal= word from Google's return trip", () => {
   assert.equal(gcalReturn("?oura=connected"), null);
   assert.equal(gcalReturn("?gcal=<b>hi</b>"), null);
   assert.equal(gcalReturn(""), null);
+});
+
+// G11 (plans/oura-fewer-calls.md): the page's Oura refresh -----------------------
+
+const U1: User = { ...me, id: "u1" };
+
+test("G11 ouraRefresh: one Bearer POST with no body; true only for refreshed true", async () => {
+  const { api, calls, loggedOut } = setup([{ status: 200, body: { refreshed: true } }]);
+  assert.equal(await api.ouraRefresh(U1), true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].url, BASE + "/v1/users/u1/connections/oura/refresh");
+  assert.equal(calls[0].headers["authorization"], "Bearer " + TOKEN);
+  assert.equal(calls[0].body, null);
+  assert.equal(loggedOut(), 0);
+
+  const no = setup([{ status: 200, body: { refreshed: false } }]);
+  assert.equal(await no.api.ouraRefresh(U1), false);
+  assert.equal(no.calls.length, 1);
+});
+
+test("G11 ouraRefresh: 409, 503 or no network is false and keeps the sign-in; 401 signs out", async () => {
+  const replies: Reply[] = [
+    { status: 409, body: { error: { code: "oura_reconnect_needed", message: "x" } } },
+    { status: 503, body: { error: { code: "not_configured", message: "x" } } },
+    "throw",
+  ];
+  for (const r of replies) {
+    const { api, calls, loggedOut } = setup([r]);
+    assert.equal(await api.ouraRefresh(U1), false);
+    assert.equal(calls.length, 1);
+    assert.equal(loggedOut(), 0);
+  }
+  const { api, calls, loggedOut } = setup([{ status: 401, body: { error: { code: "unauthorized", message: "x" } } }]);
+  assert.equal(await api.ouraRefresh(U1), false);
+  assert.equal(calls.length, 1);
+  assert.equal(loggedOut(), 1);
+});
+
+// heldRefresh is a fake ouraRefresh whose answer the test gives.
+function heldRefresh() {
+  let n = 0;
+  let settle: { ok: (v: boolean) => void; fail: (e: unknown) => void } = { ok: () => {}, fail: () => {} };
+  const fake = {
+    ouraRefresh: (_me: User) =>
+      new Promise<boolean>((ok, fail) => {
+        n++;
+        settle = { ok, fail };
+      }),
+  };
+  return { fake, count: () => n, answer: (v: boolean) => settle.ok(v), reject: () => settle.fail(new Error("x")) };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test("G11 oneRefresh: two calls in flight (StrictMode) send 1 request; only the newest onFresh runs on true", async () => {
+  const h = heldRefresh();
+  const refresh = oneRefresh(h.fake);
+  let first = 0;
+  let second = 0;
+  refresh(U1, () => first++);
+  refresh(U1, () => second++);
+  assert.equal(h.count(), 1);
+  h.answer(true);
+  await tick();
+  assert.equal(first, 0);
+  assert.equal(second, 1);
+
+  refresh(U1, () => second++);
+  assert.equal(h.count(), 2);
+});
+
+test("G11 oneRefresh: false or a rejection calls no onFresh", async () => {
+  for (const end of ["false", "reject"]) {
+    const h = heldRefresh();
+    const refresh = oneRefresh(h.fake);
+    let calls = 0;
+    refresh(U1, () => calls++);
+    refresh(U1, () => calls++);
+    assert.equal(h.count(), 1);
+    if (end === "false") h.answer(false);
+    else h.reject();
+    await tick();
+    assert.equal(calls, 0);
+  }
 });

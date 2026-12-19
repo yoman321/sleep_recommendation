@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 //	GET  /v1/users/{userID}/connections/oura/authorize          {"authorize_url"}: Oura's allow screen
 //	GET  /v1/oauth/oura/callback?code=&state=                   Oura sends the person back here
 //	POST /v1/users/{userID}/connections/oura/sync?from=&to=&types=   runs a sync now
+//	POST /v1/users/{userID}/connections/oura/refresh            the page's short run, at most every 30 min
 
 // ouraRequestedScopes is every Oura scope except email: an email address says
 // nothing about sleep, and it identifies the person.
@@ -98,6 +100,38 @@ func (s *Server) mountOura() {
 	// Public: Oura sends the person's browser here. The single-use state names the person.
 	s.mux.HandleFunc("GET /v1/oauth/oura/callback", s.ouraCallback)
 	s.handle("POST /v1/users/{userID}/connections/oura/sync", s.ouraSync)
+	s.handle("POST /v1/users/{userID}/connections/oura/refresh", s.ouraRefresh)
+}
+
+// ouraRefreshTimeout is the most a page run may take: under the server's
+// WriteTimeout (30 s), so the answer still gets out.
+const ouraRefreshTimeout = 20 * time.Second
+
+// ouraRefresh runs a page run (plans/oura-fewer-calls.md, Design 3) when the
+// person is due one: the last 3 dates of oura.PageTypes, at most every 30
+// minutes, all or nothing, never waiting on another run. It answers
+// {"refreshed": true} only when a run was kept, so the page knows to read
+// again. No body or query is read.
+func (s *Server) ouraRefresh(w http.ResponseWriter, r *http.Request) {
+	if !s.ouraConfigured(w) {
+		return
+	}
+	userID, ok := pathUUID(w, r, "userID")
+	if !ok {
+		return
+	}
+	if !s.requireOuraConnection(w, r, userID) {
+		return
+	}
+	sched := &oura.Scheduler{Store: s.store, Client: NewOuraClient(s.store, s.cfg), RunTimeout: ouraRefreshTimeout}
+	// A closed tab must not undo a run half-way and leave no row: the next
+	// load would then fetch again.
+	kept, err := sched.RunOpen(context.WithoutCancel(r.Context()), userID)
+	if err != nil {
+		internalError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"refreshed": kept})
 }
 
 // ouraConfigured is false without the client credentials or the token key:
