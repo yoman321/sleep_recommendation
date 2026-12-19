@@ -1,18 +1,27 @@
 # Handoff
 
-_Last updated: 2026-12-19 (one-plan-a-day PR #32 open, `origin/main` merged in; PR #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-19 (test-skill and fix-loadmail-env PRs open; PR #32 one-plan-a-day, #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
-## Current work: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
+## Current work: fix-loadmail-env (branch `fix-loadmail-env`, worktree `.claude/worktrees/fix-loadmail-env`, from `origin/main` f3fe6f1; plan `plans/fix-loadmail-env.md`, frozen)
 
-- Asked by the user, 2026-12-18: "make the llm calls done for all users at say 5am eastern time ... personalized", then "then we only need 1 llm call, for each user, once a day". Plans were already per person at 05:00 local; the work is: one model answer a night.
-- Plan graded (0 high, 4 medium, 3 low), all applied (`## Decisions` in the plan).
-- Gates G1–G6 and guards K1, K2 in `worker/tests/test_one_plan_a_day.py`, committed in 97ec7c1, seen failing on their numbers (G1 (2, 2) vs (1, 1); G2, G3 1 call vs 0; G4 (1, 1, 2) vs (1, 0, 1); G5 the night vs None; G6 4 failed vs 3); K1, K2 pass. `test_g9_inputs_changed_after_submit` and `test_g9_replan_after_used_is_sync` moved to G2 and G4.
-- Built in 09920e3: `plan_schedule.due_night(replans=...)`, `MAX_FAILED = 3`; `runner._model_planned`, `_due` passes `replans`; `_settle_state` no longer supersedes on changed inputs; `_apply` logs `inputs_changed`.
-- Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` (Go all ok, worker 252 passed, web 50 pass); `vet`, `lint`, `build` exit 0.
-- Docs: README (Re-plans, Claude, AI switch, Batched), `.env.example`, `docs/project.md` (worker line, new invariant), `BACKLOG.md` (wait for last night; AI-off after 2 plans; calendar fetch cadence).
-- Build review: 1 low finding, applied (`.env.example` wording; `plans/one-plan-a-day.impl-review.md`). Re-verified after: same results.
-- 2026-12-19: `origin/main` (PR #33 oura-fewer-calls) merged into the branch; only `BACKLOG.md` and `handoff.md` clashed, both sides kept (the two Google Calendar backlog lines made one).
-- **Next:** the user reviews and merges PR #32; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
+- Asked by the user, 2026-12-19: "Yes, fix it", for `TestLoadMail` failing in `make test-full` with their `.env` (`WEB_APP_URL ... is not in CORS_ORIGINS`). Found by the new `/test` skill.
+- Cause: `make` exports `.env` into `go test`; the config tests in `gateway/cmd/gateway` cleared only some settings. Four tests leaked (`TestLoadMail`, `TestListenDefault`, `TestCORSOriginsConfig`, `TestCLIProcess`).
+- Fix, test code only: `configEnv` (28 settings) in `main_test.go`; `TestMain` unsets them before `m.Run()`.
+- Plan graded (0 high, 0 medium, 2 low), both applied (`## Decisions`).
+- Gates G3 `TestConfigEnvCleared`, G4 `TestConfigEnvIgnoresOuterEnv` and a stub committed in 74b6c42, seen failing: G1 (command) `TestLoadMail` with the reported message; G2 (command) 4 FAIL, 1 PASS; G3 28 settings missing; G4 child exit 1, 3 FAIL. G2's `TestCLIProcess` failure re-checked with the tables present: still fails before the fix.
+- Built in 462a1ec. Verified 2026-12-19 on `sleep_planner_test_fix_loadmail_env`, outside the sandbox so the real `.env` loaded: `make test-full` (Go all ok, worker 252 passed, web 57 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
+- **Next:** the user reviews and merges the PR. Nothing to restart (test code only).
+
+## Current work: test-skill (branch `test-skill`, main folder, from `main` f3fe6f1, with `fix-loadmail-env` merged in)
+
+- Asked by the user, 2026-12-19: "do I have a test command?" meaning a Claude `/test` skill, then "do full regression, so if there are some builds like workers build that needs to be re-run, do that", then "Yes, open a PR".
+- `.claude/skills/test/SKILL.md`: `make worker-setup`; `make web-setup` only when `web/package-lock.json` is newer than the last install, run outside the sandbox (in it npm fails after wiping `node_modules`); then `make build`, `vet`, `lint`, `test-full`; if Go fails, it runs the worker and web tests by hand so every result shows. Its row is in the Skills table of `docs/project.md`.
+- Tried once on `main` 2026-12-19: every step passed but `TestLoadMail` (the fix-loadmail-env bug). The run found the two gaps above, both fixed in the skill.
+- `fix-loadmail-env` is merged into this branch so `make test-full` passes before the PR (`AGENTS.md`). **Next:** merge PR #34 first, then this PR; its diff is then the skill and docs row only. The main folder is on `test-skill`, not `main`, until then; the triage skill's step 0 moves it back.
+
+## Done: one-plan-a-day (PR #32, merged as f3fe6f1)
+
+- One model answer a night. Detail: `git show f3fe6f1:handoff.md`. After it: restart the worker.
 
 ## Done: oura-fewer-calls (PR #33, merged) (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
 
@@ -43,7 +52,7 @@ _Last updated: 2026-12-19 (one-plan-a-day PR #32 open, `origin/main` merged in; 
 
 ## Needs the user
 
-1. After PR #30 and #33 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
+1. After PR #30, #32 and #33 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.

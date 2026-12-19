@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -16,11 +19,19 @@ import (
 	"sleepplanner/gateway/internal/store"
 )
 
-// TestMain lets G16 run this test binary as the gateway itself.
+// TestMain lets G16 run this test binary as the gateway itself. Otherwise it
+// clears every gateway setting first: `make` exports the person's .env, and a
+// test must not pass or fail on their values (plans/fix-loadmail-env.md).
 func TestMain(m *testing.M) {
 	if os.Getenv("GATEWAY_TEST_MAIN") == "1" {
 		main()
 		os.Exit(0)
+	}
+	for _, n := range configEnv {
+		if err := os.Unsetenv(n); err != nil {
+			fmt.Fprintf(os.Stderr, "unset %s: %v\n", n, err)
+			os.Exit(1)
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -43,6 +54,95 @@ func TestListenDefault(t *testing.T) {
 	}
 	if c.httpAddr != ":9000" {
 		t.Errorf("HTTP_ADDR=:9000: httpAddr = %q, want :9000", c.httpAddr)
+	}
+}
+
+// configEnv is every setting this package's non-test code reads. A new setting
+// goes here, or TestConfigEnvCleared fails. Never TEST_DATABASE_URL or
+// GATEWAY_TEST_MAIN: the tests need them.
+var configEnv = []string{
+	// main.go, os.Getenv
+	"DATABASE_URL", "MIGRATE_ON_START", "OURA_SCHEDULER", "GCAL_SCHEDULER",
+	"TOKEN_ENC_KEY", "CORS_ORIGINS", "WEB_APP_URL", "OURA_CLIENT_ID",
+	"OURA_CLIENT_SECRET", "OURA_USE_SANDBOX", "GCAL_CLIENT_ID",
+	"GCAL_CLIENT_SECRET", "LOG_LEVEL", "PLAN_AT_LOCAL",
+	// main.go, envOr
+	"HTTP_ADDR", "MIGRATIONS_DIR", "OURA_REDIRECT_URL", "OURA_AUTH_URL",
+	"OURA_API_URL", "GCAL_REDIRECT_URL", "GCAL_AUTH_URL", "GCAL_TOKEN_URL",
+	"GCAL_API_URL",
+	// mail_config.go
+	"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM",
+}
+
+// G3 (plans/fix-loadmail-env.md): configEnv names every setting the package
+// reads, never one the tests need, and TestMain has cleared each of them.
+func TestConfigEnvCleared(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := regexp.MustCompile(`(?:os\.Getenv|os\.LookupEnv|envOr)\("([A-Z0-9_]+)"`)
+	in := map[string]bool{}
+	for _, n := range configEnv {
+		in[n] = true
+	}
+	found := map[string]bool{}
+	var missing []string
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range read.FindAllStringSubmatch(string(src), -1) {
+			if !found[m[1]] && !in[m[1]] {
+				missing = append(missing, m[1])
+			}
+			found[m[1]] = true
+		}
+	}
+	if len(found) == 0 {
+		t.Fatal("found no setting reads in the package's non-test files")
+	}
+	if len(missing) > 0 {
+		t.Errorf("%d settings read but not in configEnv: %v", len(missing), missing)
+	}
+	for _, n := range []string{"TEST_DATABASE_URL", "GATEWAY_TEST_MAIN"} {
+		if in[n] {
+			t.Errorf("configEnv holds %s, which the tests need", n)
+		}
+	}
+	for _, n := range configEnv {
+		if _, ok := os.LookupEnv(n); ok {
+			t.Errorf("%s is set when tests run; TestMain should have cleared it", n)
+		}
+	}
+}
+
+// G4 (plans/fix-loadmail-env.md): the config tests pass with bad settings in
+// the outer environment, as `make` exports them from .env. The values are fake.
+func TestConfigEnvIgnoresOuterEnv(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.v", "-test.count=1",
+		"-test.run", "^(TestLoadMail|TestListenDefault|TestCORSOriginsConfig)$")
+	cmd.Env = append(os.Environ(), "GATEWAY_TEST_MAIN=", "CORS_ORIGINS=*",
+		"WEB_APP_URL=http://127.0.0.1:5173", "TOKEN_ENC_KEY=not-base64", "HTTP_ADDR=:1")
+	out, err := cmd.CombinedOutput()
+	code := 0
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+	case errors.As(err, &exit):
+		code = exit.ExitCode()
+	default:
+		t.Fatalf("run test binary: %v", err)
+	}
+	fails, passes := strings.Count(string(out), "--- FAIL:"), strings.Count(string(out), "--- PASS:")
+	if code != 0 || fails != 0 || passes != 3 {
+		t.Errorf("child run: exit %d, %d FAIL, %d PASS; want exit 0, 0 FAIL, 3 PASS\n%s", code, fails, passes, out)
 	}
 }
 
