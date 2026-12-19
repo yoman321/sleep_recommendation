@@ -25,6 +25,7 @@
 //	GET    /v1/users/{userID}/connections/oura/authorize   {"authorize_url"}: Oura's allow screen
 //	GET    /v1/oauth/oura/callback                         stores the connection and its sealed tokens
 //	POST   /v1/users/{userID}/connections/oura/sync        fetches Oura data now, ?from=&to=&types=
+//	POST   /v1/users/{userID}/connections/oura/refresh     the page's short run, {"refreshed"}
 //
 //	Reads (reads.go, plans/oura-nights.md):
 //	GET    /v1/users/{userID}/nights/{day}/detail          a night with its sessions and scores
