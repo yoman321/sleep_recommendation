@@ -4,11 +4,13 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { oneRefresh } from "../lib/api.ts";
 import type { Api, NightDetail, User, Workout } from "../lib/api.ts";
 import { activitySummary, hrPoints, stepsWeek } from "../lib/activity.ts";
 import type { Document, SeriesPoint } from "../lib/activity.ts";
 import { DASH, duration, kcal, num } from "../lib/format.ts";
 import { adviceAt, dayStrip, nowCard, whyLines } from "../lib/now.ts";
+import { readDeps } from "../lib/reads.ts";
 import type { StripItem } from "../lib/now.ts";
 import { timeline, warningText } from "../lib/plan.ts";
 import type { Plan, Recommendation, TimelineItem } from "../lib/plan.ts";
@@ -57,13 +59,20 @@ function longDay(day: string): string {
 
 export function Dashboard({ api, me }: { api: Api; me: User }) {
   const now = useNow(60_000);
-  // Reads run once per load, and again when the day changes.
+  // Reads run once per load, and again when the day changes. Once per load
+  // the page asks for a fresh Oura run; when one is kept, the reads in
+  // readDeps run again. Old data stays shown until the new data comes.
   const day = zonedToday(me.timezone, now);
-  const tonight = useLoad(() => api.tonight(me, new Date()), [me.id, day]);
-  const steps = useLoad(() => api.stepsWeek(me, new Date()), [me.id, day]);
-  const workouts = useLoad(() => api.workouts(me, new Date()), [me.id, day]);
-  const hr = useLoad(() => api.heartRate(me, new Date()), [me.id, day]);
-  const last = useLoad(() => api.lastNight(me, new Date()), [me.id, day]);
+  const [fresh, setFresh] = useState(0);
+  const [refresh] = useState(() => oneRefresh(api));
+  useEffect(() => {
+    refresh(me, () => setFresh((n) => n + 1));
+  }, [me.id]);
+  const tonight = useLoad(() => api.tonight(me, new Date()), readDeps("tonight", me.id, day, fresh));
+  const steps = useLoad(() => api.stepsWeek(me, new Date()), readDeps("steps", me.id, day, fresh));
+  const workouts = useLoad(() => api.workouts(me, new Date()), readDeps("workouts", me.id, day, fresh));
+  const hr = useLoad(() => api.heartRate(me, new Date()), readDeps("hr", me.id, day, fresh));
+  const last = useLoad(() => api.lastNight(me, new Date()), readDeps("last", me.id, day, fresh));
 
   return (
     <div className="dash">
