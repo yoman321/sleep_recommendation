@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; one-plan-a-day PR #32 open; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; one-plan-a-day PR #32 open; PR #30 worker-scale and PR #31 MIT license merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: oura-fewer-calls (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
 
@@ -22,6 +22,10 @@ _Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; 
 - Docs: README (Re-plans, Claude, AI switch, Batched), `.env.example`, `docs/project.md` (worker line, new invariant), `BACKLOG.md` (wait for last night; AI-off after 2 plans; calendar fetch cadence).
 - Build review: 1 low finding, applied (`.env.example` wording; `plans/one-plan-a-day.impl-review.md`). Re-verified after: same results.
 - **Next:** the user reviews and merges the PR; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
+
+## Done: MIT license (PR #31, merged)
+
+- `LICENSE` (MIT) and a README "License" section saying the plans and advice are not medical advice. Detail: `git show 49f37af:handoff.md`.
 
 ## Local branches: prompt-test-9, prompt-size-test, prompt-test-8 (not pushed)
 
