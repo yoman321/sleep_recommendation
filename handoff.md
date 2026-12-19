@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (one-plan-a-day built and verified, build review next; oura-fewer-calls being planned in its own worktree; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-18 (one-plan-a-day built, verified, reviewed, PR open; oura-fewer-calls being planned in its own worktree; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
 
@@ -10,7 +10,8 @@ _Last updated: 2026-12-18 (one-plan-a-day built and verified, build review next;
 - Built in 09920e3: `plan_schedule.due_night(replans=...)`, `MAX_FAILED = 3`; `runner._model_planned`, `_due` passes `replans`; `_settle_state` no longer supersedes on changed inputs; `_apply` logs `inputs_changed`.
 - Verified 2026-12-18: `make test-full TEST_DATABASE_URL=postgres://localhost:5432/sleep_planner_test?sslmode=disable` (Go all ok, worker 252 passed, web 50 pass); `vet`, `lint`, `build` exit 0.
 - Docs: README (Re-plans, Claude, AI switch, Batched), `.env.example`, `docs/project.md` (worker line, new invariant), `BACKLOG.md` (wait for last night; AI-off after 2 plans; calendar fetch cadence).
-- **Next:** build review (`build-reviewer`), decide findings in `plans/one-plan-a-day.impl-review.md`, re-verify, push, open the PR. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
+- Build review: 1 low finding, applied (`.env.example` wording; `plans/one-plan-a-day.impl-review.md`). Re-verified after: same results.
+- **Next:** the user reviews and merges the PR; restart the worker. The PR states A1 (each person's own 05:00), A2 (no mid-day change after the model plan), A6 (AI off after 2 plans keeps model text that day), A8 (a changed batch answer is used).
 
 ## Also in progress: oura-fewer-calls (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b)
 
