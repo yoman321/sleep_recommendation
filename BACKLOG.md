@@ -48,6 +48,8 @@ Work not yet started. Roughly in build-plan order.
 - Google Calendar is still fetched every 15 minutes per person (`gateway/internal/providers/gcal/schedule.go`, `runEvery`), and after a person's model answer it feeds no plan. Fetch less. Out of `plans/oura-fewer-calls.md` and `plans/one-plan-a-day.md`.
 - The worker builds `nights` at most an hour after an Oura fetch, so the Oura morning run starts 90 minutes before `PLAN_AT_LOCAL`. A night build right after a fetch would allow a shorter lead. Worker timing belongs to `one-plan-a-day`. Out of `plans/oura-fewer-calls.md`.
 - Oura webhooks instead of fetching. Out of `plans/oura-fewer-calls.md`.
+- `TestCLIProcess`, "token create for an unknown user", checks only exit 1 and one stderr line, not the reason: a config error or a missing `users` table passes it. Assert the message. Out of `plans/fix-loadmail-env.md`.
+- Worker (`worker/tests`) and web tests were not checked for the same `.env` leak as the gateway config tests (`PLANNER`, `PLAN_AT_LOCAL`, `RULES_FILE`, `PLANNER_BATCH` are all exported by `make test-full`). Out of `plans/fix-loadmail-env.md`.
 - Page runs are stored as `sync_runs.kind` `hourly`, the old 3-date kind, so no migration was needed. Rename it (a migration on the CHECK). Out of `plans/oura-fewer-calls.md` (A3).
 - The prompt sends the whole research list: about 121,000 characters in the first real prompt-6 run, and the call took 76 s. Send only the findings a plan or advice item can cite, or a shorter form of each. Out of `plans/advice-fixes.md`.
 - `CATEGORY_LABELS.light` says "Daylight", but Claude also uses `light` for an evening "dim the lights" item, so the strip can say "Daylight 20:30". Out of `plans/advice-fixes.md`.
