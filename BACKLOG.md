@@ -43,6 +43,11 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- Google Calendar is still fetched every 15 minutes per person (`internal/providers/gcal/schedule.go`). Out of `plans/oura-fewer-calls.md`.
+- The worker builds `nights` at most an hour after an Oura fetch, so the Oura morning run starts 90 minutes before `PLAN_AT_LOCAL`. A night build right after a fetch would allow a shorter lead. Worker timing belongs to `one-plan-a-day`. Out of `plans/oura-fewer-calls.md`.
+- Oura webhooks instead of fetching. Out of `plans/oura-fewer-calls.md`.
+- Page runs are stored as `sync_runs.kind` `hourly`, the old 3-date kind, so no migration was needed. Rename it (a migration on the CHECK). Out of `plans/oura-fewer-calls.md` (A3).
+
 - The prompt sends the whole research list: about 121,000 characters in the first real prompt-6 run, and the call took 76 s. Send only the findings a plan or advice item can cite, or a shorter form of each. Out of `plans/advice-fixes.md`.
 - `CATEGORY_LABELS.light` says "Daylight", but Claude also uses `light` for an evening "dim the lights" item, so the strip can say "Daylight 20:30". Out of `plans/advice-fixes.md`.
 - When Claude misses the worst recap line (`engine.advice_answered_worst` false), nothing is retried: a retry is a second paid call. Decide after a few real runs. Out of `plans/advice-fixes.md`.
