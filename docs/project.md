@@ -134,3 +134,4 @@ Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its 
 | `feature` | Build or change behavior, plan to pull request. | Yes |
 | `investigate` | "Why does X happen?", a failing test, an error. | No |
 | `project-status` | "What is left?", "What blocks the front end?", "What next?" | No |
+| `test` | "Run the tests", a full regression. Brings worker and web packages up to date (`make worker-setup`; `make web-setup` only when the lock file changed), then `make build`, `vet`, `lint`, `test-full`, and reports each. | No |
