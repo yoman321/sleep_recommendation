@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,11 +19,19 @@ import (
 	"sleepplanner/gateway/internal/store"
 )
 
-// TestMain lets G16 run this test binary as the gateway itself.
+// TestMain lets G16 run this test binary as the gateway itself. Otherwise it
+// clears every gateway setting first: `make` exports the person's .env, and a
+// test must not pass or fail on their values (plans/fix-loadmail-env.md).
 func TestMain(m *testing.M) {
 	if os.Getenv("GATEWAY_TEST_MAIN") == "1" {
 		main()
 		os.Exit(0)
+	}
+	for _, n := range configEnv {
+		if err := os.Unsetenv(n); err != nil {
+			fmt.Fprintf(os.Stderr, "unset %s: %v\n", n, err)
+			os.Exit(1)
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -48,9 +57,22 @@ func TestListenDefault(t *testing.T) {
 	}
 }
 
-// configEnv is every setting this package's non-test code reads. stub for the
-// fix-loadmail-env gates.
-var configEnv []string
+// configEnv is every setting this package's non-test code reads. A new setting
+// goes here, or TestConfigEnvCleared fails. Never TEST_DATABASE_URL or
+// GATEWAY_TEST_MAIN: the tests need them.
+var configEnv = []string{
+	// main.go, os.Getenv
+	"DATABASE_URL", "MIGRATE_ON_START", "OURA_SCHEDULER", "GCAL_SCHEDULER",
+	"TOKEN_ENC_KEY", "CORS_ORIGINS", "WEB_APP_URL", "OURA_CLIENT_ID",
+	"OURA_CLIENT_SECRET", "OURA_USE_SANDBOX", "GCAL_CLIENT_ID",
+	"GCAL_CLIENT_SECRET", "LOG_LEVEL", "PLAN_AT_LOCAL",
+	// main.go, envOr
+	"HTTP_ADDR", "MIGRATIONS_DIR", "OURA_REDIRECT_URL", "OURA_AUTH_URL",
+	"OURA_API_URL", "GCAL_REDIRECT_URL", "GCAL_AUTH_URL", "GCAL_TOKEN_URL",
+	"GCAL_API_URL",
+	// mail_config.go
+	"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM",
+}
 
 // G3 (plans/fix-loadmail-env.md): configEnv names every setting the package
 // reads, never one the tests need, and TestMain has cleared each of them.
