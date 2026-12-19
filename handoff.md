@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (fix-loadmail-env PR open; PR #32 one-plan-a-day, #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-19 (test-skill and fix-loadmail-env PRs open; PR #32 one-plan-a-day, #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: fix-loadmail-env (branch `fix-loadmail-env`, worktree `.claude/worktrees/fix-loadmail-env`, from `origin/main` f3fe6f1; plan `plans/fix-loadmail-env.md`, frozen)
 
@@ -12,9 +12,12 @@ _Last updated: 2026-12-19 (fix-loadmail-env PR open; PR #32 one-plan-a-day, #33 
 - Built in 462a1ec. Verified 2026-12-19 on `sleep_planner_test_fix_loadmail_env`, outside the sandbox so the real `.env` loaded: `make test-full` (Go all ok, worker 252 passed, web 57 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
 - **Next:** the user reviews and merges the PR. Nothing to restart (test code only).
 
-## Not committed: the `/test` skill (main folder)
+## Current work: test-skill (branch `test-skill`, main folder, from `main` f3fe6f1, with `fix-loadmail-env` merged in)
 
-- `.claude/skills/test/SKILL.md` and its row in the Skills table of `docs/project.md` sit uncommitted in the main folder, on `main`. `/test` runs `make test-full`, `vet`, `lint`, `build` (or `make test-unit` with `fast`) and reports. Needs its own branch and PR.
+- Asked by the user, 2026-12-19: "do I have a test command?" meaning a Claude `/test` skill, then "do full regression, so if there are some builds like workers build that needs to be re-run, do that", then "Yes, open a PR".
+- `.claude/skills/test/SKILL.md`: `make worker-setup`; `make web-setup` only when `web/package-lock.json` is newer than the last install, run outside the sandbox (in it npm fails after wiping `node_modules`); then `make build`, `vet`, `lint`, `test-full`; if Go fails, it runs the worker and web tests by hand so every result shows. Its row is in the Skills table of `docs/project.md`.
+- Tried once on `main` 2026-12-19: every step passed but `TestLoadMail` (the fix-loadmail-env bug). The run found the two gaps above, both fixed in the skill.
+- `fix-loadmail-env` is merged into this branch so `make test-full` passes before the PR (`AGENTS.md`). **Next:** merge PR #34 first, then this PR; its diff is then the skill and docs row only. The main folder is on `test-skill`, not `main`, until then; the triage skill's step 0 moves it back.
 
 ## Done: one-plan-a-day (PR #32, merged as f3fe6f1)
 
