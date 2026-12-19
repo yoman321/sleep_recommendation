@@ -1,13 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-19 (short-night-warning in progress; PR #34, #35, #32, #33, #31, #30 merged). Older detail: `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #31, #30 merged). Older detail: `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: short-night-warning (branch `short-night-warning`, main folder, from `origin/main` fbf26a3; plan `plans/short-night-warning.md`, frozen)
 
 - Asked by the user, 2026-12-19: "it sees how late your last meeting/last thing to do is, and see how early your next day is, and warns you about it".
-- Plan: code-made `plan->'late_busy'` (last block tonight ends after wind-down or bedtime) and `plan->'early_start'` (wake leaves less than `prep_minutes` before tomorrow's first block, from the 120-min clamp). Plan times do not move. Page lines via `warningLines` in `web/src/lib/plan.ts`.
-- Graded: 0 high, 1 medium, 5 low, plus one from the main session; all applied (`## Decisions`).
-- **Next:** gates G1–G12 with stubs, seen failing, committed alone; then build.
+- Code adds `plan->'late_busy'` (last block tonight ends after the plan's wind-down or bedtime) and `plan->'early_start'` (the wake leaves less than `prep_minutes` before tomorrow's first block, from the 120-min clamp) in `worker/sleepworker/busy_warnings.py`, called in `runner._make`. Plan times do not move. The page shows them through `warningLines` in `web/src/lib/plan.ts`.
+- Plan graded: 0 high, 1 medium, 5 low, plus one from the main session (the clamp); all applied (`## Decisions`).
+- Gates G1–G12 committed with stubs in 0b7f986, each seen failing on a missing value. Built in f180e4d (worker), 63eb122 (web), docs in 7db300e. Gates and build written by a subagent on the main session's model; checked here.
+- Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
+- Build review: no findings (`plans/short-night-warning.impl-review.md`).
+- **Next:** the user reviews and merges the PR. After it: restart the worker (no migration). Open question Q1 in the PR: with `PLANNER=claude`, a block added after the night's model plan gets no warning that night (BACKLOG).
 
 ## Done: fix-loadmail-env (PR #34, merged) and test-skill (PR #35, merged as fbf26a3)
 
