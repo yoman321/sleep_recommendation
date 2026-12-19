@@ -12,7 +12,7 @@ import { DASH, duration, kcal, num } from "../lib/format.ts";
 import { adviceAt, dayStrip, nowCard, whyLines } from "../lib/now.ts";
 import { readDeps } from "../lib/reads.ts";
 import type { StripItem } from "../lib/now.ts";
-import { timeline, warningText } from "../lib/plan.ts";
+import { timeline, warningLines } from "../lib/plan.ts";
 import type { Plan, Recommendation, TimelineItem } from "../lib/plan.ts";
 import { adviceShown } from "../lib/settings.ts";
 import { clock, until, zonedToday } from "../lib/time.ts";
@@ -200,6 +200,7 @@ function TonightCard({ state, now, tz, settings }: { state: Loaded<{ plan: Recom
   const items = timeline(plan, now);
   const upcoming = items.find((i) => !i.passed);
   const isTonight = state.data?.plan != null;
+  const lines = warningLines(plan); // code-made, so they show with AI advice off too
   const text = row.explanation ?? plan.explanation;
   return (
     <section className="card tonight" aria-labelledby="tonight-title">
@@ -230,10 +231,10 @@ function TonightCard({ state, now, tz, settings }: { state: Loaded<{ plan: Recom
         ))}
       </ol>
       {text && <p className="explanation">{text}</p>}
-      {isTonight && plan.warnings.length > 0 && (
+      {isTonight && lines.length > 0 && (
         <ul className="warnings">
-          {plan.warnings.map((w) => (
-            <li key={w}>{warningText(w) || w}</li>
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
           ))}
         </ul>
       )}
