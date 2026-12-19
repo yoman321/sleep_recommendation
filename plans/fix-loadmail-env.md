@@ -1,6 +1,6 @@
 # Plan: gateway config tests ignore the person's `.env`
 
-_Status: draft 2026-12-19. Asked by the user: "Yes, fix it", answering "Do you want me to fix `TestLoadMail` with the `feature` skill?"._
+_Status: frozen 2026-12-19. Asked by the user: "Yes, fix it", answering "Do you want me to fix `TestLoadMail` with the `feature` skill?"._
 
 ## Goal
 
@@ -20,7 +20,7 @@ _Status: draft 2026-12-19. Asked by the user: "Yes, fix it", answering "Do you w
    Today they pass only because the person's `CORS_ORIGINS` happens to hold their `WEB_APP_URL`. Why it matters: a test's result should not depend on the person's settings. Worse, `TestCLIProcess`'s "token create for an unknown user" case checks only exit 1 and one stderr line, so a leaked bad setting makes it pass for the wrong reason.
    `SMTP_*` and `PLAN_AT_LOCAL` are read only in `run()`'s server path, which no test reaches; `TestLoadMail` sets all five `SMTP_*` itself. Nothing under `gateway/internal` reads a setting (`grep 'os.Getenv("'` outside tests: no match).
 
-**Done when** G1–G3 pass, and `make test-full`, `make vet`, `make lint`, `make build` pass (the person's own `make test-full`, with their `.env`, too).
+**Done when** G1–G4 pass, and `make test-full`, `make vet`, `make lint`, `make build` pass (the person's own `make test-full`, with their `.env`, too).
 
 ## Design
 
@@ -42,6 +42,7 @@ The fix is test code only. `loadConfig`, `loadWebAppURL` and `loadMail` do not c
 ### Keeping the list whole
 
 - G3 below scans the package's non-test `.go` files for `os.Getenv("X")`, `os.LookupEnv("X")` and `envOr("X"` and fails if a name is missing from `configEnv`. So a new gateway setting without a `configEnv` entry fails `make test-unit`, naming it.
+- G4 below guards the `TestMain` loop itself. G3's "unset" check proves nothing when the outer env is already empty (CI, `make test-unit` without `.env`), so G4 runs the package's config tests in a child of the test binary with leaked values it sets itself. Removing the loop then fails `make test-unit` on every machine.
 
 ### Docs
 
@@ -56,20 +57,23 @@ The fix is test code only. `loadConfig`, `loadWebAppURL` and `loadMail` do not c
 
 ## Gates
 
-The bug is in test code, so the failing behavior is the test package taking settings from outside. G1 and G2 show it by giving `go test` an outer env, the way `make` does. They run `go test` directly from `gateway/`, never through `make`: the Makefile's `-include .env` beats shell variables (`docs/gotchas.md`), and the sandbox hides `.env`. G3 is the lasting guard inside the repo. Commit G3 with its stub first, run G1–G3, paste each failure in the PR.
+The bug is in test code, so the failing behavior is the test package taking settings from outside. G1 and G2 show it by giving `go test` an outer env, the way `make` does. They run `go test` directly from `gateway/`, never through `make`: the Makefile's `-include .env` beats shell variables (`docs/gotchas.md`), and the sandbox hides `.env`. G3 and G4 are the lasting guards inside the repo. Commit G3, G4 and the stub first, run G1–G4, paste each failure in the PR.
+
+G2 and the verify step use this branch's own test database, never the shared `sleep_planner_test` (`docs/gotchas.md`: branches with different migrations clash there). Make it once: `createdb -h localhost sleep_planner_test_fix_loadmail_env`. Its URL, called `$TDB` below: `postgres://localhost:5432/sleep_planner_test_fix_loadmail_env?sslmode=disable`. Verify runs `make test-full TEST_DATABASE_URL="$TDB"`.
 
 - **G1** the reported failure, by command. Values as in the person's `.env` (A1):
   `cd gateway && CORS_ORIGINS=http://localhost:5173 WEB_APP_URL=http://localhost:5173 go test -count=1 -run '^TestLoadMail$' ./cmd/gateway`
   Before: exit 1, exactly 1 `--- FAIL:` line (`TestLoadMail`), and the output holds `WEB_APP_URL: "http://localhost:5173" is not in CORS_ORIGINS`. After: exit 0, `ok`, 0 `--- FAIL:` lines.
 - **G2** every leak, by command, database on:
-  `cd gateway && TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable" CORS_ORIGINS='*' WEB_APP_URL=http://127.0.0.1:5173 TOKEN_ENC_KEY=not-base64 HTTP_ADDR=:1 go test -count=1 -v -run '^(TestLoadMail|TestListenDefault|TestCORSOriginsConfig|TestWebAppURLConfig|TestCLIProcess)$' ./cmd/gateway`
+  `cd gateway && TEST_DATABASE_URL="$TDB" CORS_ORIGINS='*' WEB_APP_URL=http://127.0.0.1:5173 TOKEN_ENC_KEY=not-base64 HTTP_ADDR=:1 go test -count=1 -v -run '^(TestLoadMail|TestListenDefault|TestCORSOriginsConfig|TestWebAppURLConfig|TestCLIProcess)$' ./cmd/gateway`
   Before: exactly 4 `--- FAIL:` lines, for `TestLoadMail`, `TestListenDefault`, `TestCORSOriginsConfig`, `TestCLIProcess` (its "user create" case exits 1), and 1 `--- PASS:` (`TestWebAppURLConfig`). `TOKEN_ENC_KEY` and `HTTP_ADDR` are guards: every test already sets them. After: 5 `--- PASS:` lines, 0 `--- FAIL:`, 0 `--- SKIP:` (`TestCLIProcess` must run, not skip).
 - **G3** `TestConfigEnvCleared`, unit, `main_test.go`, no database. It globs `*.go` in its own directory, skips `_test.go`, and collects every name matched by `(?:os\.Getenv|os\.LookupEnv|envOr)\("([A-Z0-9_]+)"`. Asserts: at least 1 name found; every found name is in `configEnv` (the error lists the missing names and their count); `configEnv` holds neither `TEST_DATABASE_URL` nor `GATEWAY_TEST_MAIN`; and `os.LookupEnv` reports each `configEnv` name unset when the test runs (proof `TestMain` cleared them; under G2's env this part fails without the `TestMain` loop). Gate commit: `var configEnv []string`, commented "stub for the fix-loadmail-env gates". Before: fails with 28 names missing. After: passes.
+- **G4** `TestConfigEnvIgnoresOuterEnv`, unit, `main_test.go`, no database. It runs `os.Args[0]` (the test binary, as `runGateway` does, but without `GATEWAY_TEST_MAIN=1`, so the child runs tests, not the gateway) with args `-test.v -test.run '^(TestLoadMail|TestListenDefault|TestCORSOriginsConfig)$'` and env `os.Environ()` plus `GATEWAY_TEST_MAIN=`, `CORS_ORIGINS=*`, `WEB_APP_URL=http://127.0.0.1:5173`, `TOKEN_ENC_KEY=not-base64`, `HTTP_ADDR=:1` (G2's leaked values), with a one-minute timeout. The pattern leaves out G4, so the child never starts another child. Asserts on the child's output and exit: exit 0, 0 `--- FAIL:` lines, exactly 3 `--- PASS:` lines. On failure it prints the child's output (values there are the fake ones above, never the person's). Before (no loop in `TestMain`): exit 1, 3 `--- FAIL:` lines, so G4 fails on any machine, `.env` or not. After: passes.
 
 ## Order of work
 
-1. Gates: G3 and the stub in `main_test.go`. Run G1, G2, G3; check each fails for the reason above (not a compile error). Commit alone.
-2. Build: fill `configEnv` (28 names), add the unset loop to `TestMain`. Run G1–G3: all pass. Run G2 once more with `-run TestConfigEnvCleared` added: passes.
+1. Gates: G3, G4 and the stub in `main_test.go`. Run G1, G2, G3, G4; check each fails for the reason above (not a compile error). Commit alone.
+2. Build: fill `configEnv` (28 names), add the unset loop to `TestMain`. Run G1–G4: all pass. Run G2 once more with `-run TestConfigEnvCleared` added: passes.
 3. Verify (`AGENTS.md`), then docs, review, ship.
 
 ## Assumptions
@@ -82,3 +86,13 @@ The bug is in test code, so the failing behavior is the test package taking sett
 
 - `TestCLIProcess`, "token create for an unknown user": it checks exit 1 and one stderr line, not the reason. A config error passes it. Asserting the message would make it exact.
 - Worker (`worker/tests`) and web tests were not checked for the same `.env` leak (`PLANNER`, `PLAN_AT_LOCAL`, `RULES_FILE`, `PLANNER_BATCH`, all exported by `make test-full`).
+
+## Review
+
+1. **Low** — Gates, G1 and G2. Both are shell commands, not committed tests. The only gate that stays in the repo is G3. Its "unset" half checks nothing when the outer env is empty, which is the case for `make test-unit` without `.env` and for CI. A later edit that removes the `TestMain` loop passes everywhere except on a machine with a `.env`. Smallest fix: add one committed test that sets `WEB_APP_URL=http://localhost:5173` and `CORS_ORIGINS=` in a child run of the test binary (as `runGateway` does) and runs `TestLoadMail` there. Or state in the plan that the `TestMain` loop is guarded only by G1/G2 at build time.
+2. **Low** — Gates, G2. The command needs a database named `sleep_planner_test` on `localhost:5432`, and `TestCLIProcess` writes a user into it. `docs/gotchas.md` says branches share that database and can clash. Smallest fix: name the database in G2 as a per-branch one, `sleep_planner_test_fix_loadmail_env`, created with `createdb`.
+
+## Decisions
+
+1. **Applied.** The claim holds: with an empty outer env, `os.LookupEnv` reports every name unset whether or not `TestMain` clears it. Added G4 `TestConfigEnvIgnoresOuterEnv`: a child of the test binary (like `runGateway`, without `GATEWAY_TEST_MAIN=1`) runs `TestLoadMail`, `TestListenDefault`, `TestCORSOriginsConfig` with G2's leaked values set by the test itself; it wants exit 0, 0 `--- FAIL:`, 3 `--- PASS:`. It runs all three, not only `TestLoadMail`, so it covers the `CORS_ORIGINS` leak too. Design, Gates, Done when and Order of work updated.
+2. **Applied.** G2 and the verify step now use `sleep_planner_test_fix_loadmail_env`, made once with `createdb -h localhost`, as `docs/gotchas.md` says. This branch adds no migration, but its own database costs one command and rules out the clash.
