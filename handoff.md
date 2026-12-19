@@ -1,8 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-18 (worker-scale built, verified, reviewed; PR #30 open; `origin/main` merged in). Older detail: `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-18 (MIT license added on branch `add-mit-license`; worker-scale merged as PR #30). Older detail: `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
-## Current work: worker-scale (branch `worker-scale`, worktree `.claude/worktrees/worker-scale`, from `origin/main`; plan `plans/worker-scale.md`, frozen)
+## Current work: MIT license (branch `add-mit-license`, worktree `.claude/worktrees/add-mit-license`, from `origin/main`)
+
+- Asked by the user, 2026-12-18: the public repo had no license. The goal is visibility (LinkedIn, Instagram), so they picked MIT.
+- Added `LICENSE` (MIT, Philip Luo, 2026) and a README "License" section that also says the plans and advice are not medical advice. No code changed.
+- Verified on `sleep_planner_test_worker_scale`: `make test-full` exit 0 (Go all ok, worker 246 passed, web 50, 0 skipped); `vet`, `lint`, `build` exit 0.
+- **Next:** the user reviews and merges the license PR.
+- Separately, branch `one-plan-a-day` (plan `plans/one-plan-a-day.md`) is being built in the main folder, with uncommitted edits to `runner.py` and `plan_schedule.py`.
+
+## Done: worker-scale (branch `worker-scale`, worktree `.claude/worktrees/worker-scale`, from `origin/main`; plan `plans/worker-scale.md`, frozen)
 
 - Asked by the user, 2026-12-18: cost at ~10k people. They picked: skip people inactive 14 days (no fetch, no night build, no plan; a `last_used_at` on API tokens, approved), at most 2 plans a night re-planned only on busy blocks or last night, and the Batch API for the night's first plan, `PLANNER_BATCH` on by default (asked about Anthropic keeping batch data 29 days: "On by default").
 - Plan graded (0 high, 5 medium, 5 low), all decided (`## Decisions` in the plan).
@@ -28,7 +36,7 @@ _Last updated: 2026-12-18 (worker-scale built, verified, reviewed; PR #30 open; 
 
 ## Needs the user
 
-1. Merge PR #30; then `make migrate` and restart the gateway and the worker (prompt-9 and worker-scale). A real run shows whether the two prompt-8 time conflicts are gone.
+1. PR #30 is merged: `make migrate` and restart the gateway and the worker (prompt-9 and worker-scale). A real run shows whether the two prompt-8 time conflicts are gone.
 2. Shorter prompt variants (`plans/prompt-size-test.md`), only if wanted: size did not stop Haiku in the prompt-8 run.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.

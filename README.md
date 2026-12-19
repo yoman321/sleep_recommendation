@@ -10,6 +10,7 @@ The full design is in the project's architecture doc ("Sleep planner: system arc
 
 ```
 AGENTS.md                 rules for coding agents (CLAUDE.md imports it)
+LICENSE                   MIT license
 BACKLOG.md                work not yet started
 handoff.md                where the work stands, next step
 plans/                    one spec per feature (made by plan sessions)
@@ -314,3 +315,7 @@ Health data and work calendars are both sensitive, so these hold from the first 
 - Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
 
 Still to come: per-source consent screens, export of all data as JSON and Parquet, and webhook verification.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The plans and advice this software makes are not medical advice.
