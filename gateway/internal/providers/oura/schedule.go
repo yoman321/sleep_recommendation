@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"strings"
 	"time"
 
 	"sleepplanner/gateway/internal/store"
@@ -14,11 +16,13 @@ import (
 // range: From = To minus this (plans/oura-scheduled-sync.md, D1).
 const ImportDays = 180
 
-// Kinds of scheduled run, as stored in sync_runs.kind.
+// Kinds of scheduled run, as stored in sync_runs.kind. Import and daily runs
+// are sweeps; the scheduler makes them. Page runs are stored as hourly, the
+// old 3-date kind, so no migration touches the CHECK (plans/oura-fewer-calls.md, A3).
 const (
 	KindImport = "import" // first run after a connect: ImportDays of history
-	KindDaily  = "daily"  // once a day: the last 14 dates
-	KindHourly = "hourly" // every hour: the last 3 dates
+	KindDaily  = "daily"  // once a day, before the plan: the last 14 dates
+	KindHourly = "hourly" // a short run of PageTypes, on page open: the last 3 dates
 )
 
 // Outcomes of a scheduled run, as stored in sync_runs.outcome. Kept runs are
@@ -31,26 +35,35 @@ const (
 )
 
 const (
-	runEvery   = time.Hour      // at most one run per person per hour
-	sweepEvery = 24 * time.Hour // a daily run when no kept sweep started in this long
-	dailyDays  = 13             // From = To - 13: 14 dates
-	hourlyDays = 2              // From = To - 2: 3 dates
-	keepAfter  = 2              // failed runs in a row before a run keeps what worked
+	// morningLead is how long before PLAN_AT_LOCAL the morning run starts: the
+	// worker builds nights at most an hour after a fetch, plus the run, plus a
+	// minute's tick on each side (plans/oura-fewer-calls.md, Design 1).
+	morningLead = 90 * time.Minute
+	retryAfter  = 30 * time.Minute // a failed sweep's next try, until keepAfter
+	openEvery   = 30 * time.Minute // at most one page run per person this often
+	dailyDays   = 13               // From = To - 13: 14 dates
+	hourlyDays  = 2                // From = To - 2: 3 dates
+	keepAfter   = 2                // failed sweeps in a row before a sweep keeps what worked
 )
 
-// PersonState is what NextRun needs about one person: their zone, their
-// connection's imported_at, and a summary of their sync_runs rows.
+// PageTypes are the types a page run fetches: what the page shows (steps,
+// workouts, heart rate) and last night, once the worker builds it.
+var PageTypes = []string{"sleep", "workout", "daily_sleep", "daily_readiness", "daily_activity", "heartrate"}
+
+// PersonState is what NextRun and OpenRun need about one person: their zone,
+// their connection's imported_at, and a summary of their sync_runs rows.
+// Sweeps are import and daily runs; page runs move only LastStarted and
+// LastOutcome.
 type PersonState struct {
-	TZ          string     // users.timezone
-	ImportedAt  *time.Time // connections.imported_at; nil: the next run is an import
-	LastStarted *time.Time // newest run, any outcome; nil: never run
-	LastOutcome string     // that run's outcome; "" when there is none
-	LastSweep   *time.Time // started_at of the newest kept import or daily run
-	Anchor      *string    // to_day (YYYY-MM-DD) of the newest kept run
-	FailStreak  int        // newest runs in a row that are failed
-	// stub for the oura-fewer-calls gates
-	SweepStarted *time.Time
-	SweepOutcome string
+	TZ           string     // users.timezone
+	ImportedAt   *time.Time // connections.imported_at; nil: the next run is an import
+	LastStarted  *time.Time // newest run, any kind or outcome; nil: never run
+	LastOutcome  string     // that run's outcome; "" when there is none
+	LastSweep    *time.Time // started_at of the newest kept sweep
+	Anchor       *string    // to_day (YYYY-MM-DD) of the newest kept sweep
+	FailStreak   int        // newest sweeps in a row that are failed
+	SweepStarted *time.Time // newest sweep, any outcome; nil: none
+	SweepOutcome string     // that sweep's outcome; "" when there is none
 }
 
 // Run is one scheduled run: its kind, its range (YYYY-MM-DD, both ends
@@ -62,32 +75,78 @@ type Run struct {
 	KeepPartial bool
 }
 
-// NextRun decides whether p is due at now and, if so, what to fetch
-// (plans/oura-scheduled-sync.md, "Choosing the next run"). It does no I/O.
-// stub for the oura-fewer-calls gates: morning is ignored.
+// MorningAt turns PLAN_AT_LOCAL (H:MM or HH:MM, as the worker reads it; empty
+// is 05:00) into the morning run's time after local midnight: morningLead
+// earlier, wrapped into one day.
+func MorningAt(planAt string) (time.Duration, error) {
+	planAt = strings.TrimSpace(planAt)
+	if planAt == "" {
+		planAt = "05:00"
+	}
+	bad := errors.New("PLAN_AT_LOCAL must be HH:MM")
+	hs, ms, ok := strings.Cut(planAt, ":")
+	digits := func(s string) bool { return strings.Trim(s, "0123456789") == "" }
+	if !ok || len(hs) < 1 || len(hs) > 2 || len(ms) != 2 || !digits(hs) || !digits(ms) {
+		return 0, bad
+	}
+	h, _ := strconv.Atoi(hs) // digits only, so it parses
+	m, _ := strconv.Atoi(ms)
+	if h > 23 || m > 59 {
+		return 0, bad
+	}
+	day := 24 * time.Hour
+	at := time.Duration(h)*time.Hour + time.Duration(m)*time.Minute
+	return ((at-morningLead)%day + day) % day, nil
+}
+
+// morningSlot is the newest time at or before now that is morning after a
+// local midnight in tz. time.Date works in the zone, so DST is handled.
+func morningSlot(tz string, now time.Time, morning time.Duration) time.Time {
+	loc := Zone(tz)
+	y, m, d := now.In(loc).Date()
+	h, mi := int(morning/time.Hour), int(morning%time.Hour/time.Minute)
+	slot := time.Date(y, m, d, h, mi, 0, 0, loc)
+	if slot.After(now) {
+		slot = time.Date(y, m, d-1, h, mi, 0, 0, loc)
+	}
+	return slot
+}
+
+// NextRun decides whether the scheduler owes p a sweep at now and, if so,
+// what to fetch (plans/oura-fewer-calls.md, Design 1). morning is MorningAt's
+// answer. It does no I/O.
 func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
-	// Rule 1. A failed run waits for the next hour. A discarded run means the
-	// connection was lost; it is listed again only after a reconnect, so go now.
-	due := p.LastStarted == nil || p.LastOutcome == OutcomeDiscarded || now.Sub(*p.LastStarted) >= runEvery
-	if !due {
+	slot := morningSlot(p.TZ, now, morning)
+
+	// Rule 1: an import until one is kept, then one daily per slot.
+	if p.ImportedAt != nil && p.LastSweep != nil && !p.LastSweep.Before(slot) {
 		return Run{}, false
 	}
 
-	// Rules 2 and 3.
+	// Rule 2. A sweep that failed since the slot waits; page runs do not
+	// count. A discarded run means the connection was lost; it is listed again
+	// only after a reconnect, so go now.
+	if p.SweepOutcome == OutcomeFailed && p.SweepStarted != nil && !p.SweepStarted.Before(slot) {
+		wait := retryAfter
+		if p.FailStreak > keepAfter {
+			wait = time.Hour
+		}
+		if now.Sub(*p.SweepStarted) < wait {
+			return Run{}, false
+		}
+	}
+
+	// Rules 2 and 3 of plans/oura-scheduled-sync.md.
 	to := Today(p.TZ, now)
 	oldest := to.AddDate(0, 0, -ImportDays)
 	run := Run{Kind: KindImport}
 	from := oldest
-	switch {
-	case p.ImportedAt == nil:
-	case p.LastSweep == nil || now.Sub(*p.LastSweep) >= sweepEvery:
+	if p.ImportedAt != nil {
 		run.Kind, from = KindDaily, to.AddDate(0, 0, -dailyDays)
-	default:
-		run.Kind, from = KindHourly, to.AddDate(0, 0, -hourlyDays)
 	}
 
-	// Rule 4: reach back to the newest kept run, its own day included, so
-	// missed hours are fetched. The anchor comes from a date column, so a value
+	// Rule 4: reach back to the newest kept sweep, its own day included, so
+	// missed days are fetched. The anchor comes from a date column, so a value
 	// that does not parse cannot happen; it is ignored rather than guessed at.
 	if run.Kind != KindImport && p.Anchor != nil {
 		if anchor, err := time.Parse(time.DateOnly, *p.Anchor); err == nil && anchor.Before(from) {
@@ -105,14 +164,17 @@ func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 	return run, true
 }
 
-// MorningAt is a stub for the oura-fewer-calls gates.
-func MorningAt(planAt string) (time.Duration, error) { return 0, nil } // stub for the oura-fewer-calls gates
-
-// PageTypes is a stub for the oura-fewer-calls gates.
-var PageTypes []string // stub for the oura-fewer-calls gates
-
-// OpenRun is a stub for the oura-fewer-calls gates.
-func OpenRun(p PersonState, now time.Time) (Run, bool) { return Run{}, false } // stub for the oura-fewer-calls gates
+// OpenRun decides whether a page open may fetch for p at now: only after the
+// import, and when no run of any kind or outcome started in the last
+// openEvery. A page run fetches the last 3 dates of PageTypes, with no
+// catch-up, and is all or nothing (plans/oura-fewer-calls.md, Design 3).
+func OpenRun(p PersonState, now time.Time) (Run, bool) {
+	if p.ImportedAt == nil || (p.LastStarted != nil && now.Sub(*p.LastStarted) < openEvery) {
+		return Run{}, false
+	}
+	to := Today(p.TZ, now)
+	return Run{Kind: KindHourly, From: to.AddDate(0, 0, -hourlyDays).Format(time.DateOnly), To: to.Format(time.DateOnly)}, true
+}
 
 // Today is the date in zone tz at now, as midnight UTC, so day arithmetic on it
 // is plain calendar arithmetic.
@@ -150,11 +212,8 @@ type Scheduler struct {
 	Now        func() time.Time // nil: time.Now
 	Tick       time.Duration    // time between passes; 0: one minute
 	RunTimeout time.Duration    // most one run may take; 0: ten minutes
-	Morning    time.Duration    // stub for the oura-fewer-calls gates
+	Morning    time.Duration    // the morning run's time after local midnight (MorningAt)
 }
-
-// RunOpen is a stub for the oura-fewer-calls gates.
-func (s *Scheduler) RunOpen(ctx context.Context, userID string) (bool, error) { return false, nil } // stub for the oura-fewer-calls gates
 
 func (s *Scheduler) now() time.Time {
 	if s.Now != nil {
@@ -198,17 +257,44 @@ func (s *Scheduler) RunDue(ctx context.Context) error {
 			return err
 		}
 		if run, due := NextRun(personState(p), s.now(), s.Morning); due {
-			s.runOne(ctx, p.UserID, run)
+			s.runOne(ctx, p.UserID, run, s.nextRun, false)
 		}
 	}
 	return ctx.Err()
+}
+
+func (s *Scheduler) nextRun(p PersonState, now time.Time) (Run, bool) {
+	return NextRun(p, now, s.Morning)
+}
+
+// RunOpen makes a page run for one person if OpenRun says they are due
+// (plans/oura-fewer-calls.md, Design 3). It does not wait for the person's
+// lock: while another run holds it, nothing is fetched. kept is true only
+// when the run was kept. err is a failure to read the person's state; a
+// run's own failure is recorded in sync_runs and logged, as in RunDue.
+func (s *Scheduler) RunOpen(ctx context.Context, userID string) (kept bool, err error) {
+	p, err := s.Store.SyncRuns.State(ctx, userID, "oura")
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read the oura sync state: %w", err)
+	}
+	run, due := OpenRun(personState(p), s.now())
+	if !due {
+		return false, nil
+	}
+	return s.runOne(ctx, userID, run, OpenRun, true), nil
 }
 
 // runOne runs one person's sync under RunTimeout and writes its sync_runs
 // row: a kept run's inside the run's transaction, so data and log land
 // together; an undone run's on the pool, after the rollback. A run cut by
 // shutdown (ctx ended) leaves no row, so the person is still due next time.
-func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
+// decide is asked again under the lock. tryLock: when another run holds the
+// lock, stop at once with no row instead of waiting. A page run (KindHourly)
+// fetches PageTypes only. It returns whether the run was kept.
+func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide func(PersonState, time.Time) (Run, bool), tryLock bool) bool {
 	timeout := s.RunTimeout
 	if timeout <= 0 {
 		timeout = defaultRunTimeout
@@ -219,9 +305,14 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
 	began := time.Now() // real time, for the log; s.now() may be a test clock
 	row := store.SyncRun{UserID: userID, Provider: "oura", Kind: run.Kind,
 		FromDay: run.From, ToDay: run.To, StartedAt: s.now()}
+	var names []string
+	if run.Kind == KindHourly {
+		names = PageTypes
+	}
 	locked, kept := false, false
-	report, err := s.Client.SyncWith(runCtx, userID, run.From, run.To, nil, SyncOptions{
+	report, err := s.Client.SyncWith(runCtx, userID, run.From, run.To, names, SyncOptions{
 		KeepPartial: run.KeepPartial,
+		TryLock:     tryLock,
 		// Another runner may have run this person since the list was read.
 		// Under the lock its row, if kept, is committed: ask again.
 		AfterLock: func(ctx context.Context, tx *store.Store) (bool, error) {
@@ -233,7 +324,7 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
 			if err != nil {
 				return false, err
 			}
-			again, due := NextRun(personState(p), row.StartedAt, s.Morning)
+			again, due := decide(personState(p), row.StartedAt)
 			return due && again == run, nil
 		},
 		BeforeCommit: func(ctx context.Context, tx *store.Store, report map[string]TypeReport) error {
@@ -254,13 +345,13 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
 
 	switch {
 	case errors.Is(err, ErrSyncStopped):
-		slog.Debug("oura run skipped: another runner just ran it, or access was lost")
-		return
+		slog.Debug("oura run skipped: another runner holds or just ran it, or access was lost")
+		return false
 	case kept:
 		// Committed with its row.
 	case ctx.Err() != nil:
 		slog.Info("oura run cut by shutdown; nothing kept, no sync_runs row")
-		return
+		return false
 	default:
 		row.Outcome, row.FailedTypes = OutcomeFailed, nil
 		switch {
@@ -292,6 +383,7 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run) {
 		}
 	}
 	logRun(row, time.Since(began))
+	return kept
 }
 
 // logRun writes the one log line of a run: kind, outcome, failed type names
@@ -325,12 +417,14 @@ func failedTypes(report map[string]TypeReport) []string {
 // personState is the store's summary of a person, minus their user id.
 func personState(p store.SyncPerson) PersonState {
 	return PersonState{
-		TZ:          p.TZ,
-		ImportedAt:  p.ImportedAt,
-		LastStarted: p.LastStarted,
-		LastOutcome: p.LastOutcome,
-		LastSweep:   p.LastSweep,
-		Anchor:      p.Anchor,
-		FailStreak:  p.FailStreak,
+		TZ:           p.TZ,
+		ImportedAt:   p.ImportedAt,
+		LastStarted:  p.LastStarted,
+		LastOutcome:  p.LastOutcome,
+		LastSweep:    p.LastSweep,
+		Anchor:       p.Anchor,
+		FailStreak:   p.FailStreak,
+		SweepStarted: p.SweepStarted,
+		SweepOutcome: p.SweepOutcome,
 	}
 }
