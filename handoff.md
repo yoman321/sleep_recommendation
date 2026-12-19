@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (oura-fewer-calls built and verified, build review next; one-plan-a-day PR #32 open; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-18 (oura-fewer-calls built, verified, reviewed, PR open; one-plan-a-day PR #32 open; PR #30 worker-scale merged). Older detail: `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: oura-fewer-calls (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
 
@@ -9,7 +9,8 @@ _Last updated: 2026-12-18 (oura-fewer-calls built and verified, build review nex
 - Gates G1–G12 and the replaced hourly gates with compile-only stubs, committed in b68e05c, each seen failing on a number (G5: 460 requests a day, want 23). Built in c7d6c98 (store), 874f30f (oura), 3fb3e00 (route `POST .../connections/oura/refresh`, `main.go` reads `PLAN_AT_LOCAL`), 22dd027 (web), docs in 0d78ba8. Gates and build written by a subagent on the main session's model; checked here (test files unchanged since b68e05c, no stubs left).
 - Verified 2026-12-18 on `sleep_planner_test_oura`: `make test-full` (Go all ok, worker 246, web 57 pass); `vet`, `lint`, `build` exit 0.
 - `web/node_modules` here is a symlink to the main folder's (not committed). On a brand-new test database the first `make test-full` once failed `TestCLIProcess` ("relation users does not exist"), then passed every run.
-- **Next:** build review, PR. `handoff.md`, README, `.env.example`, `docs/project.md` and `BACKLOG.md` also change on `one-plan-a-day` (PR #32): whichever merges second takes both sides.
+- Build review: no findings (`plans/oura-fewer-calls.impl-review.md`).
+- **Next:** the user reviews and merges the PR, then restarts the gateway (it now reads `PLAN_AT_LOCAL`). `handoff.md`, README, `.env.example`, `docs/project.md` and `BACKLOG.md` also change on `one-plan-a-day` (PR #32): whichever merges second takes both sides.
 
 ## Also open: one-plan-a-day (branch `one-plan-a-day`, main folder, from `origin/main` 1adfe2b; plan `plans/one-plan-a-day.md`, frozen)
 
