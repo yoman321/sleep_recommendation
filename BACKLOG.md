@@ -43,6 +43,9 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- Wait for last night before the morning plan: with one model answer a night, sleep that syncs after `PLAN_AT_LOCAL` does not reach that day's plan. Plan when last night's `nights` row exists, with a latest time. Out of `plans/one-plan-a-day.md` (A2).
+- Turning AI off after a night's second plan leaves the model's text on the page until the next night: the AI-off re-plan obeys `MAX_PLANS` and the 30-minute gap. Let an AI-off re-plan (no call) pass those limits. Out of `plans/one-plan-a-day.md` (A6).
+- The Google Calendar fetch every 15 minutes (`gateway/internal/providers/gcal/schedule.go`, `runEvery`) now feeds no plan for AI-on people after their model answer. Fetch less. Out of `plans/one-plan-a-day.md`.
 - The prompt sends the whole research list: about 121,000 characters in the first real prompt-6 run, and the call took 76 s. Send only the findings a plan or advice item can cite, or a shorter form of each. Out of `plans/advice-fixes.md`.
 - `CATEGORY_LABELS.light` says "Daylight", but Claude also uses `light` for an evening "dim the lights" item, so the strip can say "Daylight 20:30". Out of `plans/advice-fixes.md`.
 - When Claude misses the worst recap line (`engine.advice_answered_worst` false), nothing is retried: a retry is a second paid call. Decide after a few real runs. Out of `plans/advice-fixes.md`.
