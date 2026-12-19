@@ -43,6 +43,11 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- Calendar warnings go stale with a model planner: a busy block added after the night's model plan makes no re-plan (one model answer a night), so `late_busy`/`early_start` stay as they were. Refreshing code-made keys without a model call touches the "never overwritten" and "one model answer" invariants. Out of `plans/short-night-warning.md`.
+- Tell the model about a late block or a short get-ready time, so its advice can answer them. Out of `plans/short-night-warning.md`.
+- A busy block that crosses 04:00 overnight, and shift work, get no late-busy warning. Out of `plans/short-night-warning.md`.
+- The 120-minute limit on moving the wake earlier (`calendar_max_wake_earlier_minutes`) itself: `early_start` only warns about it. Out of `plans/short-night-warning.md`.
+
 - Wait for last night before the morning plan: with one model answer a night, sleep that syncs after `PLAN_AT_LOCAL` does not reach that day's plan. Plan when last night's `nights` row exists, with a latest time. Out of `plans/one-plan-a-day.md` (A2).
 - Turning AI off after a night's second plan leaves the model's text on the page until the next night: the AI-off re-plan obeys `MAX_PLANS` and the 30-minute gap. Let an AI-off re-plan (no call) pass those limits. Out of `plans/one-plan-a-day.md` (A6).
 - Google Calendar is still fetched every 15 minutes per person (`gateway/internal/providers/gcal/schedule.go`, `runEvery`), and after a person's model answer it feeds no plan. Fetch less. Out of `plans/oura-fewer-calls.md` and `plans/one-plan-a-day.md`.

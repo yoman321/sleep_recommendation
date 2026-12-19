@@ -1,0 +1,209 @@
+{
+  "night": "2026-12-16",
+  "evening_of": "2026-12-15",
+  "timezone": "America/Toronto",
+  "wake_time_local": "2026-12-16T07:45",
+  "bedtime_target_local": "2026-12-15T23:35",
+  "wind_down_start_local": "2026-12-15T22:35",
+  "caffeine_cutoff_local": "2026-12-15T14:35",
+  "workout_cutoff_local": "2026-12-15T19:35",
+  "sleep_need_hours": 8.0,
+  "reasons": [
+    {
+      "about": "wake_time_local",
+      "source": "your_nights",
+      "fact": "usual_wake_minutes_after_6pm",
+      "value": 880.0,
+      "text": "Your usual wake time over 19 usable nights in the last 28 days is 08:40."
+    },
+    {
+      "about": "wake_time_local",
+      "source": "your_nights",
+      "fact": "first_commitment_minutes_after_6pm",
+      "value": 870.0,
+      "text": "Your first commitment tomorrow starts at 08:30, so your wake time moves to 07:45."
+    },
+    {
+      "about": "sleep_need_hours",
+      "source": "research",
+      "finding_id": "F042",
+      "text": "Adults should aim for 7 to 9 hours of sleep per night."
+    },
+    {
+      "about": "bedtime_target_local",
+      "source": "your_nights",
+      "fact": "usual_minutes_to_fall_asleep",
+      "value": 10.0,
+      "text": "You usually take about 10 minutes to fall asleep."
+    },
+    {
+      "about": "wind_down_start_local",
+      "source": "rule",
+      "rule": "wind_down_minutes_before_bedtime",
+      "text": "Start winding down an hour before bed."
+    },
+    {
+      "about": "wind_down_start_local",
+      "source": "research",
+      "finding_id": "F028",
+      "text": "Dim the lights for at least the last 3 hours before bedtime."
+    },
+    {
+      "about": "caffeine_cutoff_local",
+      "source": "research",
+      "finding_id": "F005",
+      "text": "Have your last regular coffee (about 107 mg of caffeine) at least 8.8 hours, or about 9 hours, before bedtime."
+    },
+    {
+      "about": "workout_cutoff_local",
+      "source": "research",
+      "finding_id": "F021",
+      "text": "End hard workouts at least 4 hours before you plan to fall asleep."
+    }
+  ],
+  "warnings": [],
+  "explanation": "Aim to be in bed by 23:35 to wake around 07:45 with about 8.0 hours of sleep. Start winding down at 22:35. Have your last caffeine by 14:35 and finish hard workouts by 19:35.",
+  "wake_time_utc": "2026-12-16T12:45:00Z",
+  "bedtime_target_utc": "2026-12-16T04:35:00Z",
+  "wind_down_start_utc": "2026-12-16T03:35:00Z",
+  "caffeine_cutoff_utc": "2026-12-15T19:35:00Z",
+  "workout_cutoff_utc": "2026-12-16T00:35:00Z",
+  "tips": [],
+  "advice": [],
+  "engine": {
+    "kind": "rules",
+    "rules_version": "rules-2",
+    "prompt_version": null,
+    "fallback_reason": "no_model_configured",
+    "checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "night_matches",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_order",
+        "result": "passed"
+      },
+      {
+        "name": "times_in_bounds",
+        "result": "passed"
+      },
+      {
+        "name": "reasons_cited",
+        "result": "passed"
+      },
+      {
+        "name": "explanation_matches",
+        "result": "passed"
+      },
+      {
+        "name": "wording",
+        "result": "passed"
+      },
+      {
+        "name": "times_within_rules",
+        "result": "passed"
+      }
+    ],
+    "llm_checks": null,
+    "model_call": null,
+    "tip_checks": null,
+    "tips_dropped_reason": null,
+    "reason_checks": null,
+    "day_checks": [
+      {
+        "name": "shape",
+        "result": "passed"
+      },
+      {
+        "name": "times_valid",
+        "result": "passed"
+      },
+      {
+        "name": "in_order",
+        "result": "passed"
+      },
+      {
+        "name": "coffee_before_cutoff",
+        "result": "passed"
+      },
+      {
+        "name": "research_cited",
+        "result": "passed"
+      },
+      {
+        "name": "facts_match",
+        "result": "passed"
+      },
+      {
+        "name": "calendar_matches",
+        "result": "passed"
+      }
+    ]
+  },
+  "day": {
+    "date": "2026-12-15",
+    "items": [
+      {
+        "key": "wake_daylight",
+        "at_local": "2026-12-15T07:45",
+        "at_utc": "2026-12-15T12:45:00Z",
+        "why": [
+          {
+            "source": "your_nights",
+            "fact": "wake_today_minutes_after_6pm",
+            "value": 825.0
+          },
+          {
+            "source": "research",
+            "finding_id": "F116",
+            "text": "A night owl who must be up early can shift earlier by getting up and going to bed earlier, getting morning light, and keeping meals at fixed times."
+          }
+        ]
+      },
+      {
+        "key": "coffee_by",
+        "at_local": "2026-12-15T09:00",
+        "at_utc": "2026-12-15T14:00:00Z",
+        "why": [
+          {
+            "source": "your_nights",
+            "fact": "last_night_total_sleep_minutes",
+            "value": 435.0
+          },
+          {
+            "source": "calendar",
+            "start_utc": "2026-12-15T14:30:00Z",
+            "end_utc": "2026-12-15T15:00:00Z"
+          }
+        ]
+      },
+      {
+        "key": "lunch_by",
+        "at_local": "2026-12-15T13:30",
+        "at_utc": "2026-12-15T18:30:00Z",
+        "why": [
+          {
+            "source": "calendar",
+            "start_utc": "2026-12-15T19:00:00Z",
+            "end_utc": "2026-12-15T21:00:00Z"
+          }
+        ]
+      }
+    ]
+  },
+  "late_busy": {
+    "warning": "busy_past_bedtime",
+    "start_utc": "2026-12-16T04:00:00Z",
+    "end_utc": "2026-12-16T05:30:00Z"
+  },
+  "early_start": null
+}

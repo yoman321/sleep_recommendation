@@ -19,7 +19,7 @@ import pandas as pd
 import psycopg
 from psycopg.types.json import Jsonb
 
-from . import claude_planner, day_plan, facts, nights, plan_schedule, planner, prompt, recap, rule_plan, schedule, zones
+from . import busy_warnings, claude_planner, day_plan, facts, nights, plan_schedule, planner, prompt, recap, rule_plan, schedule, zones
 
 log = logging.getLogger("sleepworker")
 
@@ -413,7 +413,8 @@ def _prepare(conn, uid, night, now, setup: PlanSetup, inp: DayInputs) -> dict:
 
 def _make(conn, uid, night, now, pl, setup: PlanSetup, inp: DayInputs) -> dict:
     """Read, compute and ask the planner, outside any transaction. Writes nothing.
-    Code adds the day items to the final plan, whoever proposed it (plans/day-plan.md, Q11)."""
+    Code adds the day items and the calendar warnings to the final plan, whoever proposed it
+    (plans/day-plan.md, Q11; plans/short-night-warning.md)."""
     p = _prepare(conn, uid, night, now, setup, inp)
     if p["skip_reason"]:
         return {"plan": None, "skip_reason": p["skip_reason"], "engine_version": None, "log": {}}
@@ -423,6 +424,7 @@ def _make(conn, uid, night, now, pl, setup: PlanSetup, inp: DayInputs) -> dict:
                             rule=p["rule"])
     if out["plan"] is not None:
         day_plan.add_day(out["plan"], f, setup.rules, inp.busy, inp.tz, setup.research)
+        busy_warnings.add_warnings(out["plan"], inp.busy, inp.tz, setup.rules, inp.prep_minutes)
     return out
 
 

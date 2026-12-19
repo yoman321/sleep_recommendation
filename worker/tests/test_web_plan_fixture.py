@@ -7,6 +7,10 @@ the worker makes for it.
 
 Moved again for plans/recap-advice.md (G10): a stored plan has `advice`, and
 advice-plan.json's advice is what make_plan keeps for its answer.
+
+Moved again for plans/short-night-warning.md (G4): a stored plan has `late_busy` and
+`early_start`, which the runner adds (busy_warnings.add_warnings). The key set is a
+shape check only; the gate is that each fixture's two keys are what the worker makes.
 """
 import json
 import pathlib
@@ -15,12 +19,13 @@ import day_fixtures as dx
 import llm_fakes as lf
 import plan_fixtures as fx
 import recap_fixtures as rx
-from sleepworker import day_plan, facts, planner, rule_plan, template
+from sleepworker import busy_warnings, day_plan, facts, planner, rule_plan, template
 
 FIXTURES = pathlib.Path(__file__).resolve().parents[2] / "web" / "tests" / "fixtures"
 FIXTURE = FIXTURES / "plan.json"
 DAY_FIXTURE = FIXTURES / "day-plan.json"  # the fixed example of plans/day-plan.md "Gates"
 ADVICE_FIXTURE = FIXTURES / "advice-plan.json"  # recap_fixtures' example, with 3 advice items
+LATE_FIXTURE = FIXTURES / "late-busy-plan.json"  # day-plan.json with a block 23:00-00:30 tonight
 
 
 def load(path=FIXTURE):
@@ -30,8 +35,20 @@ def load(path=FIXTURE):
 def test_top_keys_match_a_worker_plan():
     real = lf.make_plan(planner.NoModel())["plan"]
     assert "advice" in real
-    for path in (FIXTURE, DAY_FIXTURE, ADVICE_FIXTURE):
-        assert set(load(path)) == set(real) | {"day"}, path.name
+    for path in (FIXTURE, DAY_FIXTURE, ADVICE_FIXTURE, LATE_FIXTURE):
+        assert set(load(path)) == set(real) | {"day", "late_busy", "early_start"}, path.name
+
+
+def test_each_fixture_warnings_are_the_workers():
+    _, r = fx.load()
+    late = dx.blocks(dx.block(dx.EVENING, "23:00", "00:30", dx.NIGHT))
+    cases = [(FIXTURE, [], 60, fx.TZ), (DAY_FIXTURE, dx.blocks(), 45, dx.TZ),
+             (ADVICE_FIXTURE, rx.blocks(), dx.PREP, rx.TZ), (LATE_FIXTURE, late, 45, dx.TZ)]
+    got = [(load(path)["late_busy"], load(path)["early_start"]) for path, _, _, _ in cases]
+    assert got == [(busy_warnings.late_busy(load(path), busy, tz, r),
+                    busy_warnings.early_start(load(path), busy, tz, r, prep)) for path, busy, prep, tz in cases]
+    assert got[3][0] == {"warning": "busy_past_bedtime", "start_utc": "2026-12-16T04:00:00Z",
+                         "end_utc": "2026-12-16T05:30:00Z"}
 
 
 def test_each_fixture_day_is_the_workers():
