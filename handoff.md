@@ -1,23 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-19 (test-skill and fix-loadmail-env PRs open; PR #32 one-plan-a-day, #33 oura-fewer-calls, #31 MIT license, #30 worker-scale merged). Older detail: `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale), `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
+_Last updated: 2026-12-19 (short-night-warning in progress; PR #34, #35, #32, #33, #31, #30 merged). Older detail: `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: fix-loadmail-env (branch `fix-loadmail-env`, worktree `.claude/worktrees/fix-loadmail-env`, from `origin/main` f3fe6f1; plan `plans/fix-loadmail-env.md`, frozen)
+## Current work: short-night-warning (branch `short-night-warning`, main folder, from `origin/main` fbf26a3; plan `plans/short-night-warning.md`, frozen)
 
-- Asked by the user, 2026-12-19: "Yes, fix it", for `TestLoadMail` failing in `make test-full` with their `.env` (`WEB_APP_URL ... is not in CORS_ORIGINS`). Found by the new `/test` skill.
-- Cause: `make` exports `.env` into `go test`; the config tests in `gateway/cmd/gateway` cleared only some settings. Four tests leaked (`TestLoadMail`, `TestListenDefault`, `TestCORSOriginsConfig`, `TestCLIProcess`).
-- Fix, test code only: `configEnv` (28 settings) in `main_test.go`; `TestMain` unsets them before `m.Run()`.
-- Plan graded (0 high, 0 medium, 2 low), both applied (`## Decisions`).
-- Gates G3 `TestConfigEnvCleared`, G4 `TestConfigEnvIgnoresOuterEnv` and a stub committed in 74b6c42, seen failing: G1 (command) `TestLoadMail` with the reported message; G2 (command) 4 FAIL, 1 PASS; G3 28 settings missing; G4 child exit 1, 3 FAIL. G2's `TestCLIProcess` failure re-checked with the tables present: still fails before the fix.
-- Built in 462a1ec. Verified 2026-12-19 on `sleep_planner_test_fix_loadmail_env`, outside the sandbox so the real `.env` loaded: `make test-full` (Go all ok, worker 252 passed, web 57 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- **Next:** the user reviews and merges the PR. Nothing to restart (test code only).
+- Asked by the user, 2026-12-19: "it sees how late your last meeting/last thing to do is, and see how early your next day is, and warns you about it".
+- Plan: code-made `plan->'late_busy'` (last block tonight ends after wind-down or bedtime) and `plan->'early_start'` (wake leaves less than `prep_minutes` before tomorrow's first block, from the 120-min clamp). Plan times do not move. Page lines via `warningLines` in `web/src/lib/plan.ts`.
+- Graded: 0 high, 1 medium, 5 low, plus one from the main session; all applied (`## Decisions`).
+- **Next:** gates G1–G12 with stubs, seen failing, committed alone; then build.
 
-## Current work: test-skill (branch `test-skill`, main folder, from `main` f3fe6f1, with `fix-loadmail-env` merged in)
+## Done: fix-loadmail-env (PR #34, merged) and test-skill (PR #35, merged as fbf26a3)
 
-- Asked by the user, 2026-12-19: "do I have a test command?" meaning a Claude `/test` skill, then "do full regression, so if there are some builds like workers build that needs to be re-run, do that", then "Yes, open a PR".
-- `.claude/skills/test/SKILL.md`: `make worker-setup`; `make web-setup` only when `web/package-lock.json` is newer than the last install, run outside the sandbox (in it npm fails after wiping `node_modules`); then `make build`, `vet`, `lint`, `test-full`; if Go fails, it runs the worker and web tests by hand so every result shows. Its row is in the Skills table of `docs/project.md`.
-- Tried once on `main` 2026-12-19: every step passed but `TestLoadMail` (the fix-loadmail-env bug). The run found the two gaps above, both fixed in the skill.
-- `fix-loadmail-env` is merged into this branch so `make test-full` passes before the PR (`AGENTS.md`). **Next:** merge PR #34 first, then this PR; its diff is then the skill and docs row only. The main folder is on `test-skill`, not `main`, until then; the triage skill's step 0 moves it back.
+- `TestMain` clears `configEnv`; `/test` skill added. Detail: `git show caf0b85:handoff.md`.
 
 ## Done: one-plan-a-day (PR #32, merged as f3fe6f1)
 
