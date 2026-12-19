@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-18 (worker-scale built, verified, reviewed; pull request open). Older detail: `git show origin/main:handoff.md`._
+_Last updated: 2026-12-18 (worker-scale built, verified, reviewed; PR #30 open; `origin/main` merged in). Older detail: `git show e66a22e:handoff.md` (advice-time-fixes, advice-numbers)._
 
 ## Current work: worker-scale (branch `worker-scale`, worktree `.claude/worktrees/worker-scale`, from `origin/main`; plan `plans/worker-scale.md`, frozen)
 
@@ -11,31 +11,33 @@ _Last updated: 2026-12-18 (worker-scale built, verified, reviewed; pull request 
 - Build review: 3 findings (2 medium, 1 low), all applied (`plans/worker-scale.impl-review.md`): a flaky gate fixed, one bad person no longer stops a batch pass, `_apply` never waits on a busy lock.
 - Verified 2026-12-18 after the fixes, on `sleep_planner_test_worker_scale`: `make test-full` exit 0 (Go all ok, worker 237 passed, web 50, 0 skipped); `vet`, `lint`, `build` exit 0.
 - Not run: a real paid batch. Gates use a fake batch client.
-- **Next:** the user reviews and merges the pull request. After merge: `make migrate` (0010), restart the gateway and the worker. Expect small merge conflicts in docs with `advice-time-fixes`.
+- `origin/main` (PR #28 advice-numbers, PR #29 advice-time-fixes, prompt-9) merged into this branch: only docs clashed (`README.md`, `docs/project.md`, `handoff.md`), kept both sides.
+- **Next:** the user reviews and merges PR #30. After merge: `make migrate` (0010), restart the gateway and the worker.
 - In this worktree the sandbox blocks git writes: commits run outside it (`docs/gotchas.md`).
 
-## Other branches
+## Local branches: prompt-size-test, prompt-test-8 (not pushed)
 
-- `advice-time-fixes` (main folder, not pushed: GitHub was unreachable) and `advice-numbers` are unmerged. They edit `planner.py`, `prompt.py`, `advice.py`; worker-scale does not.
-- `prompt-size-test` (local only).
+- `prompt-test-8` = `advice-numbers` plus `scripts/prompt_size_test.py` and `plans/prompt-size-test.md` with the real prompt-8 results (LLM plan kept 5/5, advice kept 22 of 24). `prompt-size-test` is the older copy on prompt-7. Variants C and D still list `param_low`/`param_high` as allowed numbers; fix `compact_block` before running them.
 
 ## Decisions still in force
 
 - Default model `claude-haiku-5-5`, effort `high`, `max_tokens` 32000 (`plans/llm-prompt-3.md`).
 - `PLANNER` unset or `none` → rule plans only. Per person, `settings.ai_advice` false → rule plans, nothing sent.
-- `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A worker pass plans for every user in a database, so a paid test run uses its own scratch database.
-- In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; Vite needs a restart after edits (`docs/gotchas.md`).
+- `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
+- In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`). Git writes in a worktree run outside the sandbox.
 
 ## Needs the user
 
-1. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
-2. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
-3. For email sign-in: the `SMTP_*` settings in `.env`. No real mail has been sent yet.
-4. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days).
-5. On or after 2026-12-22: claim the Max plan's API credits.
-6. Old merged branches on GitHub may be deleted.
+1. Merge PR #30; then `make migrate` and restart the gateway and the worker (prompt-9 and worker-scale). A real run shows whether the two prompt-8 time conflicts are gone.
+2. Shorter prompt variants (`plans/prompt-size-test.md`), only if wanted: size did not stop Haiku in the prompt-8 run.
+3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
+4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
+5. For email sign-in: the `SMTP_*` settings in `.env`. No real mail has been sent yet.
+6. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days).
+7. On or after 2026-12-22: claim the Max plan's API credits.
+8. Old merged branches on GitHub may be deleted.
 
 ## Open work
 
-- `BACKLOG.md` "Found while working".
+- `BACKLOG.md` "Found while working": print the difference from usual in a recap line; a clockless "last coffee" still passes; `warnings_for` compares to the second; store a dropped item's category; cut the research list in the prompt; "Daylight" label on an evening dim-lights item; no retry when the worst line is missed; no code nap item; `PlanSetup.legend` and `load_legend` unused.
 - Phase 4 of `plans/day-plan.md`: the real run against the real calendar.

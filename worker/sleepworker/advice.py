@@ -5,7 +5,10 @@ time, one sentence, and 1 to 3 reasons (a recap line or a research finding).
 Items are checked only on an LLM plan that passed the 9 plan checks, against
 that plan's times. A failed item is dropped; the plan is kept.
 An item that names a cutoff sits at it (plans/advice-fixes.md, Design 3), and
-the list says whether the recap's worst line was answered (Design 1).
+the list says whether the recap's worst line was answered (Design 1). A number
+in advice is one written in what it cites, and a caffeine item names no second
+stop time (plans/advice-numbers.md). The plan time counts to the minute, and an
+item at its own cutoff that names it may sit in a busy time (plans/advice-time-fixes.md).
 """
 
 import datetime as dt
@@ -87,10 +90,12 @@ def check_item(item, actx: AdviceContext) -> dict:
         cutoff = CUTOFFS.get(item["category"])
         if cutoff and t > _wall(actx.plan[cutoff], actx.tz):
             failed.append("advice_cutoffs")
-        if any(s <= t < e for s, e in _blocks(actx)):
+        if any(s <= t < e for s, e in _blocks(actx)) and not _at_own_cutoff(item, actx):
             failed.append("advice_free")
         if not _at_deadline(item, actx):
             failed.append("advice_deadline")
+        if item["category"] == "caffeine" and not _one_caffeine_time(item, actx):
+            failed.append("advice_caffeine_time")
     if not _cites(item, actx):
         failed.append("advice_cites")
     if not _numbers(item, actx):
@@ -135,7 +140,9 @@ def _time_ok(t: dt.datetime, actx) -> bool:
     evening = dt.date.fromisoformat(actx.plan["evening_of"])
     if t.date() != evening or t < day_plan.wake_today(actx.facts, evening):
         return False
-    if t.replace(tzinfo=zones.zone(actx.tz)) < actx.plan_time:
+    # To the minute: the prompt shows "plan made at" as HH:MM (plans/advice-time-fixes.md).
+    z = zones.zone(actx.tz)
+    if t.replace(tzinfo=z) < actx.plan_time.astimezone(z).replace(second=0, microsecond=0):
         return False
     return t < _wall(actx.plan["bedtime_target_local"], actx.tz)
 
@@ -170,27 +177,31 @@ def _cites(item, actx) -> bool:
 
 
 def _numbers(item, actx) -> bool:
-    """Every clock is the item's own, a plan time, or in a cited line; every other number is in a
-    cited line or is a cited finding's param_low or param_high (R2: numbers match the recap)."""
+    """Every clock is the item's own, a plan time, or in a cited line; every other number is written in
+    a cited line or in a cited finding's Suggested action (R2; plans/advice-numbers.md). The prompt shows
+    that line, and _stored shows it as the reason, so the person sees where each number comes from."""
     lines = _lines(actx)
     cited = [lines[w["line"]]["text"] for w in item["why"] if w["source"] == "recap" and w["line"] in lines]
     clocks = {item["at_local"][11:16]} | {actx.plan[k][11:16] for k, _ in rule_plan.TIME_KEYS}
-    numbers = set()
     for text in cited:
         clocks |= {_hhmm(m) for m in _CLOCK.finditer(text)}
-        numbers |= {float(x) for x in _NUMBER.findall(_CLOCK.sub(" ", text))}
     for w in item["why"]:
         row = _finding(w["finding_id"], actx) if w["source"] == "research" else None
-        if row is not None:
-            numbers |= {float(row[k]) for k in ("param_low", "param_high") if not _empty(row[k])}
+        if row is not None and not _empty(row["recommendation"]):
+            cited.append(str(row["recommendation"]))
+    numbers = {x for text in cited for x in _said(text)}
 
     text = _FINDING_ID.sub(" ", item["text"])
     if any(_hhmm(m) not in clocks for m in _CLOCK.finditer(text)):
         return False
+    return all(x in numbers for x in _said(text))
+
+
+def _said(text: str) -> list[float]:
+    """The non-clock numbers in a text, digits and number words ("two") alike."""
     text = _CLOCK.sub(" ", text)
-    said = [float(x) for x in _NUMBER.findall(text)]
-    said += [float(checks.NUMBER_WORDS[m.group(1).lower()]) for m in checks._NUMBER_WORD.finditer(text)]
-    return all(x in numbers for x in said)
+    return ([float(x) for x in _NUMBER.findall(text)]
+            + [float(checks.NUMBER_WORDS[m.group(1).lower()]) for m in checks._NUMBER_WORD.finditer(text)])
 
 
 def _at_deadline(item, actx) -> bool:
@@ -198,6 +209,23 @@ def _at_deadline(item, actx) -> bool:
     said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
     at = item["at_local"][11:16]
     return all(actx.plan[k][11:16] == at for k in DEADLINES if actx.plan.get(k) and actx.plan[k][11:16] in said)
+
+
+def _at_own_cutoff(item, actx) -> bool:
+    """A caffeine or exercise item at its own cutoff that names it: a deadline, not an action in a busy
+    time. advice_deadline forces it there, so advice_free gives way (plans/advice-time-fixes.md)."""
+    cutoff = CUTOFFS.get(item["category"])
+    if not cutoff or item["at_local"] != actx.plan[cutoff]:
+        return False
+    said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
+    return actx.plan[cutoff][11:16] in said
+
+
+def _one_caffeine_time(item, actx) -> bool:
+    """A caffeine item names its own clock only at the cutoff: no second stop time (clocks only, no words)."""
+    said = {_hhmm(m) for m in _CLOCK.finditer(_FINDING_ID.sub(" ", item["text"]))}
+    at = item["at_local"][11:16]
+    return at not in said or at == actx.plan["caffeine_cutoff_local"][11:16]
 
 
 def _wording(item, actx) -> bool:

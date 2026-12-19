@@ -60,9 +60,9 @@ def test_advice_fixture_is_what_make_plan_keeps():
     assert [x["category"] for x in a["advice"]] == ["light", "caffeine", "screens"]
     assert a["advice"] == out["plan"]["advice"]
     assert a["day"] == day_plan.make_day(a, rx.make_facts(), r, rx.blocks(), rx.TZ, df)
-    # advice-fixes G6 (plans/advice-fixes.md): remade with prompt-7, and its worst-line fields are make_plan's.
+    # advice-fixes G6 (plans/advice-fixes.md): remade with prompt-7, then prompt-8 (plans/advice-numbers.md), then prompt-9 (plans/advice-time-fixes.md), and its worst-line fields are make_plan's.
     e = out["plan"]["engine"]
-    assert a["engine"]["prompt_version"] == "prompt-7"
+    assert a["engine"]["prompt_version"] == "prompt-9"
     assert a["engine"].get("advice_worst", "missing") == e.get("advice_worst")
     assert e.get("advice_worst") == ["sleep", "rested", "efficiency", "fall_asleep", "hrv", "resting_hr"]
     assert a["engine"].get("advice_answered_worst", "missing") is False

@@ -48,6 +48,11 @@ Work not yet started. Roughly in build-plan order.
 - When Claude misses the worst recap line (`engine.advice_answered_worst` false), nothing is retried: a retry is a second paid call. Decide after a few real runs. Out of `plans/advice-fixes.md`.
 - Code makes no nap item, even after a short night. Out of `plans/advice-fixes.md`.
 - `PlanSetup.legend` and `prompt.load_legend` are unused since prompt-6 dropped the column legend (`plans/recap-advice.md` A8). Remove them in their own change.
+- Print the difference from usual in a recap line ("70 min less"), so advice can cite it. prompt-8 forbids worked-out numbers. Out of `plans/advice-numbers.md`.
+- A clockless "have your last coffee now" before the caffeine cutoff still passes; `advice_caffeine_time` reads clocks only. The same rule for exercise is not made. Out of `plans/advice-numbers.md` (A5).
+- A dropped advice item's category is not stored (never its text), so a real run cannot show which item a check dropped. Out of `plans/advice-numbers.md`.
+- `rule_plan.warnings_for` compares a cutoff with the plan time to the second, but the prompt shows the plan time to the minute. A cutoff at the plan's own minute needs a warning the model cannot see; a miss fails the whole LLM plan. Not seen in a real run. Out of `plans/advice-time-fixes.md`.
+- A clockless deadline item at a cutoff inside a busy block ("Have your last coffee now." at 14:35) still fails `advice_free`. Out of `plans/advice-time-fixes.md` (A2).
 
 - The worker tests W17 (`test_runner.py`) and P10 (`test_plan_runner.py`) failed once in `make test-full` on 2026-12-16 03:06 UTC (more "plan attempt" lines than expected), then passed in 4 runs in a row. `runner.run_due` plans for every user in the database, so any other user present in `sleep_planner_test` at that moment adds lines. Cause not proven. Found while building `plans/day-plan.md` phase 1.
 - A generic `POST`/`PUT /v1/users/{userID}/connections` with no `status` sets a real connected row to `pending` (the default), tokens kept. Sync then answers `oura_not_connected`. Decide whether the generic route should keep `status` on a row that has tokens (`plans/fe-ready.md`, Decision 4).

@@ -10,7 +10,7 @@ import json
 
 from . import advice, checks, rule_plan
 
-PROMPT_VERSION = "prompt-7"  # the recap's worst lines and the deadline rule (plans/advice-fixes.md)
+PROMPT_VERSION = "prompt-9"  # a named cutoff may sit in a busy time; plan time to the minute (plans/advice-time-fixes.md)
 # What each reason source cites: a name, never text (engine.reason_checks).
 CITE = {"rule": "rule", "your_nights": "fact", "research": "finding_id"}
 

@@ -123,7 +123,7 @@
   "engine": {
     "kind": "llm",
     "rules_version": "rules-2",
-    "prompt_version": "prompt-7",
+    "prompt_version": "prompt-9",
     "fallback_reason": null,
     "checks": [
       {
