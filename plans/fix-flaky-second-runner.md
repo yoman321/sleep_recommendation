@@ -1,6 +1,6 @@
 # Plan: one Oura import when two runners meet
 
-_Status: draft 2026-12-20. Risk: normal. Asked by the user: "there is a new issue for flaky test, fix it" (BACKLOG "Found while working", "Double Oura import")._
+_Status: frozen 2026-12-20. Risk: normal. Asked by the user: "there is a new issue for flaky test, fix it" (BACKLOG "Found while working", "Double Oura import")._
 
 ## Goal
 
@@ -102,3 +102,13 @@ Before the fix it fails on both: `sync_runs` holds 2 rows, `ok` (committed with 
 4. **Applied.** Design 1 adds the `SyncWith` comment clause (sync.go, comment only) and a `runOne` doc line, and logs the departure from `plans/oura-scheduled-sync.md` lines 113 and 140. A3 now lists 7 files.
 5. **Applied.** `schedScratchDB` sets `pool_max_conns=8` in the scratch URL; checked that `pgxpool.ParseConfig` (v5.13.0) reads and strips it, and defaults to `max(4, NumCPU)` otherwise. Design 2 and A3 list `oura_sched_helpers_test.go`.
 6. **Rejected.** Already met: G23 needs the person's-lock wait itself (step 3), and in the shared function it is one SQL line plus a 3-line `imported_at` check. Design 2 now says so.
+
+## Review round 2
+
+Scope: the parts changed by Decisions round 1 (Build order, G23, G24, A3 to A5, Design 1 comment lines, Design 2 pool setting). Each applied fix landed in the plan body: Build order and "Done when" (1), G24 and A5 (2), G23 naming (3), the `sync.go` and `runOne` comment lines and the departure note (4), `pool_max_conns=8` (5). Checked against HEAD and the working tree: `ImportFinished` in the transaction reaches the row only after the last fetch; `execOne` returns `ErrNotFound` without aborting the transaction, so G24's failed row path is as described; no table references `connections`; `LockPerson` is also taken by `gcal.go`, but that run never writes the Oura row, so no lock cycle; `pgxpool` v5.13.0 reads `pool_max_conns` through `ParseConfig`, which `db.Open` calls; the `pg_locks` key (`classid` 7402217, `objid` `hashtext(uid)::oid`, `objsubid` 2) matches `syncLockClass` and `LockPerson`.
+
+No findings. 0 high, 0 medium, 0 low.
+
+## Decisions round 2
+
+No findings. The plan is frozen.
