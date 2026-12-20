@@ -19,6 +19,7 @@ Read the part you are about to touch. Not loaded every session: `docs/project.md
 
 ## Web app
 
-- `web/` (`plans/web-app.md`). Exact versions in `web/package.json`: `react` and `react-dom` 19.3.1, `recharts` 3.11.3 (with its own dependencies and the `react-is` peer), and dev only `vite` 8.4.4, `typescript` 7.0.2, `@types/react` 19.3.4, `@types/react-dom` 19.3.0. Vite 8 builds JSX itself through its `oxc` setting in `web/vite.config.ts`; `web/src/node-shims.d.ts` declares the few Node names the tests and lint use.
+- `web/` (`plans/web-app.md`). Exact versions in `web/package.json`: `react` and `react-dom` 19.3.1, and dev only `vite` 8.4.4, `typescript` 7.0.2, `@types/react` 19.3.4, `@types/react-dom` 19.3.0. Vite 8 builds JSX itself through its `oxc` setting in `web/vite.config.ts`; `web/src/node-shims.d.ts` declares the few Node names the tests and lint use.
 - What to show right now (`plans/day-plan.md` phase 3) is `src/lib/now.ts`: `pickCurrent` (last night's plan until its bedtime, then tonight's), `dayStrip` (the code day items always, plus advice; `joins` puts an advice item on a code row of its topic at the same minute), `nowCard`, `whyLines` (a busy block shows its start and end only).
 - The tonight card's warning list is `warningLines` in `src/lib/plan.ts`: the four "already passed" codes, then the late-busy and early-start lines, in the plan's own zone.
+- The Today and last-night cards are `todayView` and `lastNightView` in `src/lib/focus.ts` (`plans/sleep-focus-page.md`): today's workouts and naps, bed and wake against the schedule, last night's numbers far from usual (worst first), and sleep debt (shortfalls summed; extra sleep on its own line).

@@ -2,7 +2,6 @@
 // "Authorization: Bearer", never in a URL, and kept only in the storage the
 // page passes in (sessionStorage: gone when the tab closes).
 
-import type { Document, SeriesPoint } from "./activity.ts";
 import { pickCurrent } from "./now.ts";
 import { newestFirst } from "./plan.ts";
 import type { Recommendation } from "./plan.ts";
@@ -84,7 +83,7 @@ export interface SleepSession {
 }
 
 export interface NightDetail {
-  night: { day: string };
+  night: { day: string; labels: Record<string, unknown> | null };
   main_sleep: SleepSession | null;
   naps: SleepSession[];
   scores: {
@@ -93,13 +92,28 @@ export interface NightDetail {
   };
 }
 
+// A row of the nights list: only what the page judges (plans/sleep-focus-page.md).
+export interface NightRow {
+  day: string;
+  labels: Record<string, unknown> | null;
+  flags: Record<string, unknown> | null;
+}
+
+// A manual log, without its note: the page never shows one.
+export interface ManualLog {
+  kind: string;
+  occurred_at: string;
+  tz: string;
+  value: number | null;
+}
+
 export interface ReadUrls {
   tonight: string;
   latest: string;
-  steps: string;
   workouts: string;
-  heartRate: string;
   lastNight: string;
+  nights: string;
+  logs: string;
   connections: string;
 }
 
@@ -125,7 +139,10 @@ export function apiBase(v: string | undefined): string {
 // readUrls are the dashboard's reads (plans/web-app.md, Design 1). D is
 // today in the person's zone. The plan reads nights D and D+1: after
 // midnight, last night's plan is current until its bedtime (plans/day-plan.md,
-// phase 3); 50 rows hold every re-plan of both (at most 6 a night).
+// phase 3); 50 rows hold every re-plan of both (at most 6 a night). Nights
+// D−28..D feed the sleep debt and readiness's usual; the manual logs D−1..D+2
+// (UTC dates) hold every instant whose local date is D in any zone, for this
+// morning's rested rating (plans/sleep-focus-page.md, Design 2).
 export function readUrls(base: string, userId: string, tz: string, now: Date): ReadUrls {
   const d = zonedToday(tz, now);
   const day = dayRange(tz, d);
@@ -134,10 +151,10 @@ export function readUrls(base: string, userId: string, tz: string, now: Date): R
   return {
     tonight: `${u}/recommendations?` + q({ from: d, to: addDays(d, 2), limit: "50" }),
     latest: `${u}/recommendations?limit=1`,
-    steps: `${u}/provider-documents?` + q({ type: "daily_activity", from: addDays(d, -6), to: addDays(d, 1), limit: "7" }),
     workouts: `${u}/workouts?` + q({ from: day.from, to: day.to, limit: "50" }),
-    heartRate: `${u}/time-series?` + q({ metric: "heart_rate", source: "oura", from: day.from, to: day.to }),
     lastNight: `${u}/nights/${d}/detail`,
+    nights: `${u}/nights?` + q({ from: addDays(d, -28), to: addDays(d, 1), limit: "29" }),
+    logs: `${u}/manual-logs?` + q({ from: addDays(d, -1), to: addDays(d, 2), limit: "100" }),
     connections: `${u}/connections`,
   };
 }
@@ -167,10 +184,10 @@ export interface Api {
   gcalAuthorize(): Promise<string>;
   ouraRefresh(me: User): Promise<boolean>;
   tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
-  stepsWeek(me: User, now: Date): Promise<Document[]>;
   workouts(me: User, now: Date): Promise<Workout[]>;
-  heartRate(me: User, now: Date): Promise<SeriesPoint[]>;
   lastNight(me: User, now: Date): Promise<NightDetail | null>;
+  recentNights(me: User, now: Date): Promise<NightRow[]>;
+  restedLogs(me: User, now: Date): Promise<ManualLog[]>;
 }
 
 const NETWORK = "Can't reach the sleep planner right now. Check that it is running, then try again.";
@@ -294,9 +311,7 @@ export function createApi(o: ApiOptions): Api {
       if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0] };
       return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null };
     },
-    stepsWeek: (me, now) => items<Document>(urls(me, now).steps),
     workouts: (me, now) => items<Workout>(urls(me, now).workouts),
-    heartRate: (me, now) => items<SeriesPoint>(urls(me, now).heartRate),
     lastNight: async (me, now) => {
       try {
         return await get<NightDetail>(urls(me, now).lastNight);
@@ -305,6 +320,12 @@ export function createApi(o: ApiOptions): Api {
         throw e;
       }
     },
+    // Each row and log keeps only the keys the page judges: a log's note is
+    // dropped here and never shown.
+    recentNights: async (me, now) =>
+      (await items<NightRow>(urls(me, now).nights)).map((n) => ({ day: n.day, labels: n.labels, flags: n.flags })),
+    restedLogs: async (me, now) =>
+      (await items<ManualLog>(urls(me, now).logs)).map((l) => ({ kind: l.kind, occurred_at: l.occurred_at, tz: l.tz, value: l.value })),
   };
 }
 

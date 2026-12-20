@@ -201,7 +201,8 @@ const FACTS: Record<string, (v: number) => string> = {
   target_wake_minutes_after_6pm: (v) => `Alarm ${after6pm(v)}`,
 };
 
-function after6pm(minutes: number): string {
+// after6pm floors to the minute, as the worker's clocks do (recap._clock).
+export function after6pm(minutes: number): string {
   const m = (18 * 60 + Math.floor(minutes + 1e-6)) % (24 * 60);
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }

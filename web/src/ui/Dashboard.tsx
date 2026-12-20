@@ -1,14 +1,13 @@
 // The main screen: what to do now and why (plans/day-plan.md, phase 3), then
-// tonight's plan and today's activity, then last night (plans/web-app.md,
-// Design 1). Model and plan text shows as plain text only.
+// tonight's plan, then today and last night: only what can change sleep
+// (plans/sleep-focus-page.md). Model and plan text shows as plain text only.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { oneRefresh } from "../lib/api.ts";
-import type { Api, NightDetail, User, Workout } from "../lib/api.ts";
-import { activitySummary, hrPoints, stepsWeek } from "../lib/activity.ts";
-import type { Document, SeriesPoint } from "../lib/activity.ts";
-import { DASH, duration, kcal, num } from "../lib/format.ts";
+import type { Api, ManualLog, NightDetail, NightRow, User, Workout } from "../lib/api.ts";
+import { DASH, duration, num } from "../lib/format.ts";
+import { lastNightView, todayView } from "../lib/focus.ts";
+import type { Section } from "../lib/focus.ts";
 import { adviceAt, dayStrip, nowCard, whyLines } from "../lib/now.ts";
 import { readDeps } from "../lib/reads.ts";
 import type { StripItem } from "../lib/now.ts";
@@ -17,7 +16,7 @@ import type { Plan, Recommendation, TimelineItem } from "../lib/plan.ts";
 import { adviceShown } from "../lib/settings.ts";
 import { clock, until, zonedToday } from "../lib/time.ts";
 import { Notice, message } from "./common.tsx";
-import { Alarm, Bed, Bolt, Bowl, Coffee, Flame, Glass, Heart, Leaf, Moon, Screen, Steps, Sun } from "./Icons.tsx";
+import { Alarm, Bed, Bolt, Bowl, Coffee, Glass, Heart, Leaf, Moon, Screen, Sun } from "./Icons.tsx";
 
 interface Loaded<T> {
   data: T | null;
@@ -69,10 +68,13 @@ export function Dashboard({ api, me }: { api: Api; me: User }) {
     refresh(me, () => setFresh((n) => n + 1));
   }, [me.id]);
   const tonight = useLoad(() => api.tonight(me, new Date()), readDeps("tonight", me.id, day, fresh));
-  const steps = useLoad(() => api.stepsWeek(me, new Date()), readDeps("steps", me.id, day, fresh));
   const workouts = useLoad(() => api.workouts(me, new Date()), readDeps("workouts", me.id, day, fresh));
-  const hr = useLoad(() => api.heartRate(me, new Date()), readDeps("hr", me.id, day, fresh));
   const last = useLoad(() => api.lastNight(me, new Date()), readDeps("last", me.id, day, fresh));
+  const nights = useLoad(() => api.recentNights(me, new Date()), readDeps("nights", me.id, day, fresh));
+  const logs = useLoad(() => api.restedLogs(me, new Date()), readDeps("logs", me.id, day, fresh));
+  // The need is the one the Tonight card shows, so the two cards agree.
+  const shown = tonight.data?.plan ?? tonight.data?.latest ?? null;
+  const needHours = shown?.plan.sleep_need_hours ?? null;
 
   return (
     <div className="dash">
@@ -88,9 +90,9 @@ export function Dashboard({ api, me }: { api: Api; me: User }) {
       <NowCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
       <div className="dash-main">
         <TonightCard state={tonight} now={now} tz={me.timezone} settings={me.settings} />
-        <TodayCard steps={steps} workouts={workouts} hr={hr} today={day} tz={me.timezone} />
+        <TodayCard tonight={tonight} workouts={workouts} last={last} today={day} />
       </div>
-      <LastNightCard state={last} />
+      <LastNightCard state={last} nights={nights} logs={logs} needHours={needHours} today={day} />
     </div>
   );
 }
@@ -280,99 +282,52 @@ function Stat({ icon, label, value, tone }: { icon: ReactNode; label: string; va
 
 type L<T> = Loaded<T> & { loading: boolean };
 
-function TodayCard({ steps, workouts, hr, today, tz }: { steps: L<Document[]>; workouts: L<Workout[]>; hr: L<SeriesPoint[]>; today: string; tz: string }) {
-  const docs = steps.data ?? [];
-  const sum = activitySummary(docs.find((d) => d.day === today));
-  const week = stepsWeek(docs, today).map((w) => ({ ...w, label: new Date(w.day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) }));
-  const points = hrPoints(hr.data ?? []).map((p) => ({ ...p, t: clock(p.ts, tz) }));
-  const anyError = steps.error ?? workouts.error ?? hr.error;
-  // The API lists newest first; a day reads in time order.
-  const dayWorkouts = [...(workouts.data ?? [])].sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+// Sections shows a card's code-made lines as plain text.
+function Sections({ sections }: { sections: Section[] }) {
+  return (
+    <>
+      {sections.map((sec, i) => (
+        <div className="focus-section" key={i}>
+          {sec.heading && <h3>{sec.heading}</h3>}
+          <ul className="focus-lines">
+            {sec.lines.map((l, j) => (
+              <li key={j} className={l.warn ? "warn" : ""}>
+                {l.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// TodayCard is what today did that can change tonight: workouts and naps, each
+// against tonight's plan (plans/sleep-focus-page.md, Design 1).
+function TodayCard({ tonight, workouts, last, today }: { tonight: L<{ plan: Recommendation | null; latest: Recommendation | null }>; workouts: L<Workout[]>; last: L<NightDetail | null>; today: string }) {
+  const anyError = tonight.error ?? workouts.error ?? last.error;
+  const loading = tonight.loading || workouts.loading || last.loading;
+  // A read that failed is not "none recorded": its section is left out, and the error shows.
+  const sections = todayView(tonight.data?.plan?.plan ?? null, workouts.data ?? [], last.data?.naps ?? [], today).filter(
+    (sec) => !(sec.heading === "Workouts" && workouts.error != null) && !(sec.heading === "Naps" && last.error != null),
+  );
   return (
     <section className="card today" aria-labelledby="today-title">
       <p className="eyebrow">
         <Bolt size={16} /> Today
       </p>
-      <h2 id="today-title">Your day so far</h2>
+      <h2 id="today-title">Today, before bed</h2>
       {anyError != null && <Notice kind="error">{message(anyError)}</Notice>}
-      <div className="stats">
-        <Stat icon={<Steps />} label="steps" value={num(sum.steps)} tone="teal" />
-        <Stat icon={<Flame />} label="active" value={kcal(sum.active_calories)} tone="coral" />
-        <Stat icon={<Flame />} label="total" value={kcal(sum.total_calories)} tone="sand" />
-        <Stat icon={<Bolt />} label="activity score" value={num(sum.score)} tone="indigo" />
-      </div>
-
-      <div className="chart-block">
-        <h3>Steps, last 7 days</h3>
-        {week.every((w) => w.steps === null) ? (
-          <p className="muted">No activity yet. Steps show here once your ring syncs.</p>
-        ) : (
-          <div className="chart" role="img" aria-label={"Steps per day: " + week.map((w) => `${w.label} ${w.steps ?? "no data"}`).join(", ")}>
-            <ResponsiveContainer width="100%" height={150}>
-              <BarChart data={week} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
-                <XAxis dataKey="label" tickLine={false} axisLine={false} tick={{ fill: "var(--ink-soft)", fontSize: 12 }} />
-                <YAxis hide />
-                <Tooltip cursor={{ fill: "rgba(34,184,165,0.08)" }} formatter={(v) => [num(v as number), "steps"]} />
-                <Bar dataKey="steps" radius={[6, 6, 0, 0]} isAnimationActive={false}>
-                  {week.map((w) => (
-                    <Cell key={w.day} fill={w.day === today ? "var(--coral)" : "var(--teal)"} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-
-      <div className="chart-block">
-        <h3>
-          <Heart size={16} /> Heart rate today
-        </h3>
-        {points.length === 0 ? (
-          <p className="muted">No heart-rate samples for today yet.</p>
-        ) : (
-          <div className="chart" role="img" aria-label={`Heart rate today, ${points.length} five-minute averages, from ${Math.min(...points.map((p) => p.bpm))} to ${Math.max(...points.map((p) => p.bpm))} bpm`}>
-            <ResponsiveContainer width="100%" height={150}>
-              <LineChart data={points} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                <XAxis dataKey="t" tickLine={false} axisLine={false} minTickGap={40} tick={{ fill: "var(--ink-soft)", fontSize: 12 }} />
-                <YAxis width={32} tickLine={false} axisLine={false} domain={["dataMin - 5", "dataMax + 5"]} tick={{ fill: "var(--ink-soft)", fontSize: 12 }} />
-                <Tooltip formatter={(v) => [`${v} bpm`, "heart rate"]} />
-                <Line type="monotone" dataKey="bpm" stroke="var(--coral)" strokeWidth={2} dot={false} isAnimationActive={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-
-      <div className="workouts">
-        <h3>Workouts</h3>
-        {dayWorkouts.length === 0 ? (
-          <p className="muted">No workouts today.</p>
-        ) : (
-          <ul>
-            {dayWorkouts.map((w) => (
-              <li key={w.id}>
-                <span className="wo-sport">{w.sport.replaceAll("_", " ")}</span>
-                <span className="wo-time">
-                  {clock(w.start_at, tz)}–{clock(w.end_at, tz)}
-                </span>
-                <span className="wo-meta">
-                  {duration((Date.parse(w.end_at) - Date.parse(w.start_at)) / 1000)}
-                  {w.energy_kcal != null ? ` · ${kcal(w.energy_kcal)}` : ""}
-                  {w.intensity ? ` · ${w.intensity}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {loading ? <div className="skeleton" /> : <Sections sections={sections} />}
     </section>
   );
 }
 
-function LastNightCard({ state }: { state: L<NightDetail | null> }) {
+function LastNightCard({ state, nights, logs, needHours, today }: { state: L<NightDetail | null>; nights: L<NightRow[]>; logs: L<ManualLog[]>; needHours: number | null; today: string }) {
   const n = state.data;
   const s = n?.main_sleep ?? null;
+  const view = lastNightView(n, nights.data, logs.data, needHours, today);
+  const readError = nights.error ?? logs.error;
   return (
     <section className="card last-night" aria-labelledby="last-title">
       <p className="eyebrow">
@@ -392,6 +347,33 @@ function LastNightCard({ state }: { state: L<NightDetail | null> }) {
           <Stat icon={<Bolt />} label="readiness" value={num(n?.scores.oura_readiness_score?.score)} tone="sand" />
         </div>
       )}
+      {view.schedule && (
+        <div className="focus-section">
+          <h3>Bed and wake</h3>
+          <table className="schedule">
+            <thead>
+              <tr>
+                <th scope="col"></th>
+                <th scope="col">Last night</th>
+                <th scope="col">Usual</th>
+                <th scope="col">Difference</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.schedule.map((r) => (
+                <tr key={r.label}>
+                  <th scope="row">{r.label}</th>
+                  <td>{r.last}</td>
+                  <td>{r.usual}</td>
+                  <td>{r.diff}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {readError != null && <Notice kind="error">{message(readError)}</Notice>}
+      <Sections sections={view.sections} />
     </section>
   );
 }

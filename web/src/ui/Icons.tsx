@@ -46,16 +46,6 @@ export const Alarm = (p: { size?: number }) => (
     <path d="M12 10v3l2 2M5 4 3 6M19 4l2 2" />
   </Icon>
 );
-export const Steps = (p: { size?: number }) => (
-  <Icon {...p}>
-    <path d="M7 14c-1.5 0-2.5-1.6-2.5-4S5.5 5 7 5s2.5 2 2.5 4.5S8.5 14 7 14ZM5 17.5h4M17 19c-1.5 0-2.5-1.6-2.5-4s1-4.5 2.5-4.5 2.5 2 2.5 4.5-1 4-2.5 4ZM15 8h4" />
-  </Icon>
-);
-export const Flame = (p: { size?: number }) => (
-  <Icon {...p}>
-    <path d="M12 22a7 7 0 0 0 7-7c0-4-3-6-4-10-2 2-3 4-3 6-1-1-2-2-2-4-3 3-5 5-5 8a7 7 0 0 0 7 7Z" />
-  </Icon>
-);
 export const Heart = (p: { size?: number }) => (
   <Icon {...p}>
     <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10Z" />

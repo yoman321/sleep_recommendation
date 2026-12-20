@@ -150,17 +150,55 @@ const U = BASE + "/v1/users/" + UID;
 const DAY_F = "2026-12-15T05%3A00%3A00Z";
 const DAY_T = "2026-12-16T05%3A00%3A00Z";
 
-test("the dashboard reads exactly these URLs", () => {
-  assert.deepEqual(readUrls(BASE, UID, "America/Toronto", NOW), {
+// G1 (plans/sleep-focus-page.md): no steps, calories or heart rate; 29 nights
+// and the manual logs instead.
+test("G1 the dashboard reads exactly these URLs", () => {
+  const urls = readUrls(BASE, UID, "America/Toronto", NOW);
+  assert.deepEqual(urls, {
     // N4 (plans/day-plan.md): nights D and D+1, so after midnight last night's plan is still found.
     tonight: U + "/recommendations?from=2026-12-15&to=2026-12-17&limit=50",
     latest: U + "/recommendations?limit=1",
-    steps: U + "/provider-documents?type=daily_activity&from=2026-12-09&to=2026-12-16&limit=7",
     workouts: U + "/workouts?from=" + DAY_F + "&to=" + DAY_T + "&limit=50",
-    heartRate: U + "/time-series?metric=heart_rate&source=oura&from=" + DAY_F + "&to=" + DAY_T,
     lastNight: U + "/nights/2026-12-15/detail",
+    nights: U + "/nights?from=2026-11-17&to=2026-12-16&limit=29",
+    logs: U + "/manual-logs?from=2026-12-14&to=2026-12-17&limit=100",
     connections: U + "/connections",
   });
+  for (const v of Object.values(urls)) {
+    for (const w of ["daily_activity", "time-series", "heart_rate"]) assert.equal(v.includes(w), false, v);
+  }
+  const { api } = setup([]);
+  assert.equal("stepsWeek" in api, false);
+  assert.equal("heartRate" in api, false);
+  assert.equal(typeof api.recentNights, "function");
+  assert.equal(typeof api.restedLogs, "function");
+});
+
+// G13: both reads send the token as Bearer and keep only the keys the page uses.
+test("G13 restedLogs and recentNights: one Bearer GET each; the note never comes back", async () => {
+  const log = {
+    id: "l1", user_id: UID, source: "manual", source_id: "s1", kind: "rested_rating", occurred_at: "2026-12-15T12:00:00Z",
+    tz: "America/Toronto", value: 2, note: "private", created_at: "2026-12-15T12:00:00Z", updated_at: "2026-12-15T12:00:00Z",
+  };
+  const a = setup([{ status: 200, body: { items: [log] } }]);
+  const logs = typeof a.api.restedLogs === "function" ? await a.api.restedLogs(me, NOW) : null;
+  assert.equal(a.calls.length, 1);
+  assert.equal(a.calls[0].url, U + "/manual-logs?from=2026-12-14&to=2026-12-17&limit=100");
+  assert.equal(a.calls[0].headers["authorization"], "Bearer " + TOKEN);
+  assert.deepEqual(logs, [{ kind: "rested_rating", occurred_at: "2026-12-15T12:00:00Z", tz: "America/Toronto", value: 2 }]);
+  assert.equal(JSON.stringify(logs).includes("private"), false);
+
+  const row = {
+    id: "n1", user_id: UID, day: "2026-12-15", main_sleep_id: null, label_version: "v1", labels: { total_sleep_minutes: 420 },
+    flags: { usable_for_baseline: true }, computed_at: "2026-12-15T12:00:00Z", created_at: "2026-12-15T12:00:00Z", updated_at: "2026-12-15T12:00:00Z",
+  };
+  const b = setup([{ status: 200, body: { items: [row] } }]);
+  const rows = typeof b.api.recentNights === "function" ? await b.api.recentNights(me, NOW) : null;
+  assert.equal(b.calls.length, 1);
+  assert.equal(b.calls[0].url, U + "/nights?from=2026-11-17&to=2026-12-16&limit=29");
+  assert.equal(b.calls[0].headers["authorization"], "Bearer " + TOKEN);
+  assert.deepEqual(rows, [{ day: "2026-12-15", labels: { total_sleep_minutes: 420 }, flags: { usable_for_baseline: true } }]);
+  assert.equal(Object.keys(rows?.[0] ?? {}).length, 3);
 });
 
 test("tonight falls back to the latest plan when tonight has none", async () => {
