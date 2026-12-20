@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-20 (oura-fetch-times built, PR next; sleep-focus-page PR #38 open; shared-skills PR #37 merged as 92406c9). Older detail: `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (oura-fetch-times PR #40 open; sleep-focus-page PR #38 open; trim-rules PR #39 merged as 08d2934, shared-skills PR #37 as 92406c9). Older detail: `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: oura-fetch-times (branch `oura-fetch-times`, worktree `.claude/worktrees/oura-fetch-times`, from `origin/main` 92406c9; plan `plans/oura-fetch-times.md`, frozen)
 
@@ -10,11 +10,26 @@ _Last updated: 2026-12-20 (oura-fetch-times built, PR next; sleep-focus-page PR 
 - Graded: 0 high, 6 medium, 5 low; all decided (`## Decisions`). No invariant changed.
 - Gates and replaced tests in 8fea9b9, each seen failing on its value. Built in af989a1, 70f4370, b6808fa (a replaced test counts first pages, as the file's others do), bb22a1a; docs 02f5849. Gates and build written by a subagent on the main session's model; checked here.
 - Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go all ok, worker 280 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- **Next:** build review, PR. After merge: restart the gateway and the worker (no migration); check one real morning in `sync_runs` (probes as `hourly`, then a `daily`).
+- Build review: 2 low, decided (`plans/oura-fetch-times.impl-review.md`). Merged `origin/main` (trim-rules) in; the scheduler and worker lines moved to `docs/architecture.md`, where main put them. PR #40.
+- **Next:** the user reviews and merges PR #40. After merge: restart the gateway and the worker (no migration); check one real morning in `sync_runs` (probes as `hourly`, then a `daily`).
 
 ## Open: sleep-focus-page (PR #38)
 
 - The page shows only what can change sleep. Detail: the PR and `plans/sleep-focus-page.md`. After merge: `make web-setup` in the main folder (`recharts` removed), restart `make web-dev`.
+
+## Done: trim-rules (PR #39, merged as 08d2934)
+
+- `AGENTS.md` is the kit's trimmed copy; `docs/project.md` trimmed, part detail in `docs/architecture.md`. Detail: `git show 08d2934:handoff.md`.
+
+## Done: shared-skills (PR #37, merged as 92406c9)
+
+- Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
+- `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
+- The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
+- `test` stays here: it is this repo's own. `AGENTS.md` is unchanged.
+- Second ask, same day: "remove them from this repo, and move them to the base ~/.claude/agents". `planner`, `plan-grader`, `build-reviewer` now come from the kit, linked into `~/.claude/agents/`; `.claude/agents/` is removed here. The `feature` skill calls them by name. This repo's `build-reviewer` had a project security list; every item is already under Invariants, which the kit's reads. Its paid-call fact moved to a new Stack → "Paid calls" line, which the kit's reads.
+- No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
+- Merged. Nothing to restart.
 
 ## Done: short-night-warning (PR #36, merged as e510ce2)
 
