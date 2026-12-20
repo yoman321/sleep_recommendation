@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-20 (sleep-focus-page PR #38 open; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (sleep-focus-page PR #38 open; double Oura import found, not fixed; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: sleep-focus-page (branch `sleep-focus-page`, worktree `.claude/worktrees/sleep-focus-page`, from `origin/main` e510ce2; plan `plans/sleep-focus-page.md`, frozen)
 
@@ -14,6 +14,11 @@ _Last updated: 2026-12-20 (sleep-focus-page PR #38 open; oura-fetch-times PR #40
 - PR #38. `origin/main` merged in twice: shared-skills (only `handoff.md` conflicted), then 2026-12-20 trim-rules and oura-fetch-times (`BACKLOG.md`, `README.md`, `docs/project.md`, `handoff.md`). The web-app detail now sits in `docs/architecture.md`, where trim-rules moved it; `docs/project.md` keeps the `focus.ts`/`recap.py` mirror rule. The BACKLOG `end_date` line was dropped: oura-fetch-times fixed `sleep` and left the `workout`/`daily_activity` check in BACKLOG. Checks rerun after the merge.
 - **Next:** the user reviews and merges the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
 - Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
+
+## Open: double Oura import (found 2026-12-20, not started)
+
+- Cause found 2026-12-20: `connections.imported_at` is written after the import's transaction commits (`gateway/internal/providers/oura/schedule.go`, `runOne`, the `ImportFinished` call after the switch), not inside it. A runner waiting on the person's lock can get it in that gap: it sees the import's `sync_runs` row but `imported_at` null, so `NextRun` says an import is still owed and runs all 180 days again. Shown with log lines in a scratch copy: 40 runs beside the other packages, 38 saw `imported_at` set (not due), 2 saw it null with `last_sweep` set (import again). Not new: since the first scheduler (2e199dc). Real cost: a second full import to Oura; no data harm (upserts). Needs two blocking runners on one person, e.g. two gateways on one database; the page run never imports. Fix: call `tx.SyncState.ImportFinished` inside `BeforeCommit`, so the data, the row and `imported_at` commit together. Then drop the `docs/gotchas.md` line.
+- **Next:** the user decides whether to fix it (one change, `feature` skill, its own branch from `origin/main`). Detail: BACKLOG "Double Oura import".
 
 ## Done: oura-fetch-times (PR #40, merged as 61b9df6)
 
