@@ -1,16 +1,19 @@
 # Handoff
 
-_Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #31, #30 merged). Older detail: `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: short-night-warning (branch `short-night-warning`, main folder, from `origin/main` fbf26a3; plan `plans/short-night-warning.md`, frozen)
+## Current work: shared-skills (branch `shared-skills`, main folder, from `origin/main` e510ce2; no plan: tooling only)
 
-- Asked by the user, 2026-12-19: "it sees how late your last meeting/last thing to do is, and see how early your next day is, and warns you about it".
-- Code adds `plan->'late_busy'` (last block tonight ends after the plan's wind-down or bedtime) and `plan->'early_start'` (the wake leaves less than `prep_minutes` before tomorrow's first block, from the 120-min clamp) in `worker/sleepworker/busy_warnings.py`, called in `runner._make`. Plan times do not move. The page shows them through `warningLines` in `web/src/lib/plan.ts`.
-- Plan graded: 0 high, 1 medium, 5 low, plus one from the main session (the clamp); all applied (`## Decisions`).
-- Gates G1–G12 committed with stubs in 0b7f986, each seen failing on a missing value. Built in f180e4d (worker), 63eb122 (web), docs in 7db300e. Gates and build written by a subagent on the main session's model; checked here.
-- Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
-- Build review: no findings (`plans/short-night-warning.impl-review.md`).
-- **Next:** the user reviews and merges the PR. After it: restart the worker (no migration). Open question Q1 in the PR: with `PLANNER=claude`, a block added after the night's model plan gets no warning that night (BACKLOG).
+- Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
+- `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
+- The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
+- `test` stays here: it is this repo's own. The agents in `.claude/agents/` and `AGENTS.md` are unchanged.
+- No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
+- **Next:** the user reviews and merges the PR. Nothing to restart.
+
+## Done: short-night-warning (PR #36, merged as e510ce2)
+
+- `plan->'late_busy'` and `plan->'early_start'` warnings, shown on the page. Detail: `git show e510ce2:handoff.md`. After it: restart the worker (no migration). Open: with `PLANNER=claude`, a block added after the night's model plan gets no warning that night (BACKLOG).
 
 ## Done: fix-loadmail-env (PR #34, merged) and test-skill (PR #35, merged as fbf26a3)
 
@@ -20,15 +23,9 @@ _Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #
 
 - One model answer a night. Detail: `git show f3fe6f1:handoff.md`. After it: restart the worker.
 
-## Done: oura-fewer-calls (PR #33, merged) (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
+## Done: oura-fewer-calls (PR #33, merged as 0ac2f47)
 
-- Asked by the user, 2026-12-18: "add also this feature to lower the oura api calls", after: one fetch in the morning before the plan, one on page open, no hourly timer.
-- Plan graded (1 high, 3 medium, 4 low), all applied (`## Decisions` in the plan). The high one: StrictMode would drop the page's first refresh result; fixed with `oneRefresh`.
-- Gates G1–G12 and the replaced hourly gates with compile-only stubs, committed in b68e05c, each seen failing on a number (G5: 460 requests a day, want 23). Built in c7d6c98 (store), 874f30f (oura), 3fb3e00 (route `POST .../connections/oura/refresh`, `main.go` reads `PLAN_AT_LOCAL`), 22dd027 (web), docs in 0d78ba8. Gates and build written by a subagent on the main session's model; checked here (test files unchanged since b68e05c, no stubs left).
-- Verified 2026-12-18 on `sleep_planner_test_oura`: `make test-full` (Go all ok, worker 246, web 57 pass); `vet`, `lint`, `build` exit 0.
-- `web/node_modules` here is a symlink to the main folder's (not committed). On a brand-new test database the first `make test-full` once failed `TestCLIProcess` ("relation users does not exist"), then passed every run.
-- Build review: no findings (`plans/oura-fewer-calls.impl-review.md`).
-- Merged as PR #33 (0ac2f47). After it: restart the gateway (it now reads `PLAN_AT_LOCAL`).
+- One Oura run each morning before the plan, one on page open, no hourly timer. Detail: `git show e510ce2:handoff.md`. After it: restart the gateway (it now reads `PLAN_AT_LOCAL`).
 
 ## Done: MIT license (PR #31, merged)
 
@@ -46,10 +43,11 @@ _Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #
 - `PLANNER_BATCH` on by default: the night's first plan goes in a batch (stored by ~90 min after `PLAN_AT_LOCAL` at worst).
 - `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
 - In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`). `git worktree add` and git writes in a worktree run outside the sandbox.
+- Shared skills live in the agent kit, not this repo (shared-skills). A change to them is made in `~/Desktop/agent-kit` and committed there, never by PR here.
 
 ## Needs the user
 
-1. After PR #30, #32 and #33 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
+1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
@@ -57,9 +55,12 @@ _Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #
 6. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days).
 7. On or after 2026-12-22: claim the Max plan's API credits.
 8. Old merged branches on GitHub may be deleted.
+9. `AGENTS.md` line 14 still says the skills are in `.claude/skills/`. Agents may not edit `AGENTS.md`; change it to the agent kit if you want it exact.
+10. For the kit's `AGENTS.md` to load from `~/.claude/CLAUDE.md` too (not done): `echo '@~/Desktop/agent-kit/AGENTS.md' >> ~/.claude/CLAUDE.md`. Not needed while this repo keeps its own `AGENTS.md`.
 
 ## Open work
 
 - `BACKLOG.md` "Found while working": wait for last night before the morning plan; AI off after 2 plans; calendar fetch cadence; print the difference from usual in a recap line; a clockless "last coffee" still passes; `warnings_for` compares to the second; store a dropped item's category; cut the research list in the prompt; "Daylight" label on an evening dim-lights item; no retry when the worst line is missed; no code nap item; `PlanSetup.legend` and `load_legend` unused.
 - The worker checks once a minute (`TICK_SECONDS = 60`); a direct call takes ~80 s.
 - Phase 4 of `plans/day-plan.md`: the real run against the real calendar.
+- Cloud sessions and other clones do not see the shared skills (they live in `~/.claude`). Copy them in if that is ever needed (`KIT.md` in the kit).

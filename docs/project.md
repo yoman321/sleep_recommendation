@@ -42,6 +42,30 @@ make web-dev                                     # the web app on http://localho
 
 The main folder (the first line of `git worktree list`) is the copy that `make run` and `make worker-run` run. A pull request merged on GitHub does not change it: it stays on its old branch until `git switch main && git merge --ff-only origin/main`, and a running gateway or worker keeps the old code until restarted. The `triage` skill does this switch at the start of a session when it is safe (step 0). New branches never need it: they start from `origin/main`.
 
+### Verify
+
+Before a pull request (`feature` skill, step 7). Each must exit 0:
+
+```bash
+make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"
+```
+
+```bash
+for t in vet lint build; do make $t >/dev/null 2>&1; echo "$t: $?"; done
+```
+
+Check that the database tests ran, not skipped: from `gateway/`, `go test -count=1 -v ./internal/... -run '<gates>'` with the same `TEST_DATABASE_URL`. `make: stat: .env: Operation not permitted` is the sandbox and is harmless.
+
+### Databases
+
+- `sleep_planner_test`: the test database. Use it freely. One Go test against it: `make test-one RUN=TestName PKG=./internal/api TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
+- `sleep_planner_try`: scratch database for a paid test run.
+- `sleep_planner`: the user's real Oura data. Ask before reading it.
+
+### Routes
+
+List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/api/*.go`.
+
 ## Stack
 
 - Go 1.25+ (`go.mod` says `go 1.25.0`). Module `sleepplanner/gateway`, in `gateway/`. Run Go commands from there, or through `make`.
@@ -127,7 +151,7 @@ The worker's planner model is a product setting, not an agent's: `PLANNER_MODEL`
 
 ## Skills
 
-Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
+The shared workflows (`triage`, `feature`, `investigate`, `project-status`, `research`) live in the user's agent kit, linked into `~/.claude/skills/`; they are not in this repo, and read this project's facts from this file (Commands → Verify, Databases, Routes). A skill for this repo only goes in `.claude/skills/<name>/SKILL.md`, with a name no shared skill uses: a shared skill wins a name clash. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
 
 | Skill | Use for | Changes code |
 |---|---|---|
@@ -135,4 +159,5 @@ Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its 
 | `feature` | Build or change behavior, plan to pull request. | Yes |
 | `investigate` | "Why does X happen?", a failing test, an error. | No |
 | `project-status` | "What is left?", "What blocks the front end?", "What next?" | No |
-| `test` | "Run the tests", a full regression. Brings worker and web packages up to date (`make worker-setup`; `make web-setup` only when the lock file changed), then `make build`, `vet`, `lint`, `test-full`, and reports each. | No |
+| `research` | "Find ideas for X": searches the web and connected tools, answers with sources. | No |
+| `test` (this repo only) | "Run the tests", a full regression. Brings worker and web packages up to date (`make worker-setup`; `make web-setup` only when the lock file changed), then `make build`, `vet`, `lint`, `test-full`, and reports each. | No |
