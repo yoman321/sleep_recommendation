@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, clock, dayRange, hhmm, tonight, until, zonedToday } from "../src/lib/time.ts";
-import { DASH, duration, kcal, num } from "../src/lib/format.ts";
+import { DASH, duration, num } from "../src/lib/format.ts";
 
 const TO = "America/Toronto";
 const hours = (r: { from: string; to: string }) => (Date.parse(r.to) - Date.parse(r.from)) / 3600_000;
@@ -45,8 +45,6 @@ test("numbers, never 0 for a missing value", () => {
   assert.equal(num(null), DASH);
   assert.equal(num(undefined), DASH);
   assert.equal(num(0), "0");
-  assert.equal(kcal(412), "412 kcal");
-  assert.equal(kcal(null), DASH);
   assert.equal(duration(27000), "7 h 30 min");
   assert.equal(duration(8100), "2 h 15 min");
   assert.equal(duration(3600), "1 h");

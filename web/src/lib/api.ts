@@ -84,13 +84,28 @@ export interface SleepSession {
 }
 
 export interface NightDetail {
-  night: { day: string };
+  night: { day: string; labels: Record<string, unknown> | null };
   main_sleep: SleepSession | null;
   naps: SleepSession[];
   scores: {
     oura_sleep_score: { score: number | null } | null;
     oura_readiness_score: { score: number | null } | null;
   };
+}
+
+// A row of the nights list: only what the page judges (plans/sleep-focus-page.md).
+export interface NightRow {
+  day: string;
+  labels: Record<string, unknown> | null;
+  flags: Record<string, unknown> | null;
+}
+
+// A manual log, without its note: the page never shows one.
+export interface ManualLog {
+  kind: string;
+  occurred_at: string;
+  tz: string;
+  value: number | null;
 }
 
 export interface ReadUrls {
