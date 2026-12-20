@@ -407,8 +407,23 @@ func TestOuraSchedulerHandRouteSetsNothing(t *testing.T) {
 
 // G18: two Schedulers on one database run RunDue together for one due
 // person: one run, one row, one set of Oura requests. The first data request
-// is held until the other runner waits on a lock (or has returned).
+// is held until the other runner waits on this person's lock (or has
+// returned).
 func TestOuraSchedulerSecondRunner(t *testing.T) {
+	scenarioSecondRunner(t, false)
+}
+
+// G23 (plans/fix-flaky-second-runner.md): G18, with the gap after the
+// import's commit held open. A test transaction locks the person's
+// connections row before the held request goes on, so a write of
+// imported_at after the commit waits until both runners are stuck. The
+// runner that waited on the lock must still see the import as done.
+func TestOuraSchedulerSecondRunnerImportCommit(t *testing.T) {
+	scenarioSecondRunner(t, true)
+}
+
+// scenarioSecondRunner runs G18, or with holdRow G23.
+func scenarioSecondRunner(t *testing.T, holdRow bool) {
 	s := newSchedEnv(t)
 	uid := s.newSchedUser(t, schedTZ)
 	setAllDocs(s.syncEnv, allFixtures())
@@ -440,19 +455,54 @@ func TestOuraSchedulerSecondRunner(t *testing.T) {
 	}
 	go func() { wg.Wait(); close(allDone) }()
 
+	// waitFor polls cond every 20 ms until it holds, a runner has returned,
+	// or 10 s pass. It reports whether cond held.
+	waitFor := func(cond func() bool) bool {
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && len(done) == 0; time.Sleep(20 * time.Millisecond) {
+			if cond() {
+				return true
+			}
+		}
+		return false
+	}
+
 	select {
 	case <-allDone:
 		// Both returned with no request held: the checks below say what is missing.
 	case <-held:
 		// One runner is fetching and holds the lock. Wait until the other one
-		// waits on a lock, or has returned, for at most 10 s.
-		deadline := time.Now().Add(10 * time.Second)
-		for time.Now().Before(deadline) && len(done) == 0 {
-			if s.count(t, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-				AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`) > 0 {
-				break
+		// waits on this person's sync lock (store.syncLockClass, then
+		// hashtext of the user id), or has returned.
+		waiting := waitFor(func() bool {
+			return s.count(t, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+				AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+				AND classid = 7402217 AND objid = hashtext($1)::oid AND objsubid = 2`, uid) > 0
+		})
+		if holdRow {
+			if !waiting {
+				t.Errorf("the second runner never waited on the person's lock")
 			}
-			time.Sleep(20 * time.Millisecond)
+			rowLock, err := s.st.Pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rowLock.Rollback(context.Background())
+			if _, err := rowLock.Exec(ctx, `SELECT 1 FROM connections WHERE user_id = $1 AND provider = 'oura' FOR NO KEY UPDATE`, uid); err != nil {
+				t.Fatal(err)
+			}
+			letGo()
+			// Both runners stuck: before the fix, each waits on the row after
+			// its commit; after it, one waits on the row in its transaction
+			// and the other on the person's lock behind it.
+			if !waitFor(func() bool {
+				return s.count(t, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`) == 2
+			}) {
+				t.Errorf("the two runners were never both waiting while the connections row was held")
+			}
+			if err := rowLock.Rollback(ctx); err != nil {
+				t.Fatal(err)
+			}
 		}
 	case <-time.After(10 * time.Second):
 		t.Errorf("no data request within 10 s")
@@ -480,7 +530,37 @@ func TestOuraSchedulerSecondRunner(t *testing.T) {
 	if n := s.fake.tokenCount(); n != 0 {
 		t.Errorf("token URL hit %d times, want 0", n)
 	}
+	if at := s.importedAt(t, uid); at == nil || !at.Equal(schedT0) {
+		t.Errorf("imported_at = %v, want %s", at, schedT0)
+	}
 	checkAllCounts(t, s.syncEnv, uid, allFirstCounts)
+}
+
+// G24 (plans/fix-flaky-second-runner.md): when imported_at cannot be set
+// because the connection was deleted during the import, the import is
+// undone with it: one failed row, no data.
+func TestOuraSchedulerImportLostConnection(t *testing.T) {
+	s := newSchedEnv(t)
+	uid := s.newSchedUser(t, schedTZ)
+	setAllDocs(s.syncEnv, allFixtures())
+
+	var once sync.Once
+	s.h.setHook(func(w http.ResponseWriter, r *http.Request, dataType string) bool {
+		once.Do(func() {
+			if _, err := s.st.Pool.Exec(context.Background(),
+				`DELETE FROM connections WHERE user_id = $1 AND provider = 'oura'`, uid); err != nil {
+				t.Errorf("delete the connection: %v", err)
+			}
+		})
+		return false
+	})
+
+	s.runDueAt(t, schedT0)
+	s.checkRuns(t, uid, runWant{"import", importFrom, t0To, "failed", nil, schedT0})
+	checkNoDataRows(t, s.syncEnv, uid)
+	if n := s.count(t, `SELECT count(*) FROM connections WHERE user_id = $1`, uid); n != 0 {
+		t.Errorf("connections rows: %d, want 0 (the hook deletes it)", n)
+	}
 }
 
 // G19: across G12 to G16, the log holds no user id, token, client secret,
