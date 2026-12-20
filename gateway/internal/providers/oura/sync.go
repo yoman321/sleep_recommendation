@@ -109,7 +109,9 @@ var errUndo = errors.New("oura sync: undo")
 // Token and status writes, missing_scopes and last_synced_at go to the
 // connections row through the pool, never the run's transaction: a refresh
 // later in the run locks that row from another connection, and would wait
-// on its own run for ever.
+// on its own run for ever. The one exception is imported_at, which the
+// scheduler's BeforeCommit writes after the last fetch, when no refresh can
+// follow (plans/fix-flaky-second-runner.md).
 //
 // If Start fails with a plain error, there is no transaction and no hook
 // runs: every type is reported failed, with nothing written.
