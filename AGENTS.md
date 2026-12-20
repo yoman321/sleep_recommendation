@@ -19,7 +19,7 @@ Start every request with the `triage` skill. Build with the `feature` skill: it 
 
 - Read `handoff.md` first. Write all output to disk as you go: a session can stop at a usage limit. Rewrite `handoff.md` whole before ending, so the next session can pick up. Never append to it.
 - Graders are fresh subagents. Give them file paths, not your reasoning. Never grade in the context that wrote the work.
-- Every finding is applied or rejected with a reason, under `## Decisions`. A finding that hits "Stop and ask" goes to the user. The plan freezes once its findings are decided. Never edit it while building against it.
+- Every finding is applied or rejected with a reason, under `## Decisions`. A finding that hits "Stop and ask" goes to the user. The plan freezes only when every finding is decided, from every grading round. After that, it changes only to fix a defect found while building; the fix is graded again and logged.
 - Tasks that edit different files run at the same time, each in its own session and worktree. Tasks that edit the same files run one after another. A plan that touches a file another running task owns → stop and ask.
 - Before ending any session, update what your work invalidated:
   - a decision, a plan change, or a change of direction, scope or rules → `handoff.md`
