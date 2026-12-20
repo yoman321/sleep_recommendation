@@ -44,7 +44,8 @@ type DataType struct {
 	Shape Shape
 	// Single: the endpoint answers with one bare document, not a
 	// {"data": [...]} list (personal_info).
-	Single bool
+	Single     bool
+	EndNextDay bool // stub for the oura-fetch-times gates
 	// typed writes one document of a ShapeTyped type to its typed table.
 	typed func(ctx context.Context, st *store.Store, userID string, doc []byte) (typedResult, error)
 }

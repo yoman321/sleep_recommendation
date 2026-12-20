@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -95,7 +96,8 @@ func refreshDates() (from, to string) {
 }
 
 // checkPageRun wants 6 first-page requests, one per page type, the date
-// types asking today-2..today.
+// types asking today-2..today, and sleep today-2..today+1
+// (plans/oura-fetch-times.md, Design 1).
 func checkPageRun(t *testing.T, r refreshRun) {
 	t.Helper()
 	if len(r.first) != 6 {
@@ -108,14 +110,27 @@ func checkPageRun(t *testing.T, r refreshRun) {
 		if !slices.Contains(dateTypes, q.dataType) {
 			continue
 		}
-		if s, e := q.query.Get("start_date"), q.query.Get("end_date"); s != from || e != to {
-			t.Errorf("%s asked %s..%s, want %s..%s", q.dataType, s, e, from, to)
+		end := to
+		if q.dataType == "sleep" {
+			end = nextDay(to)
+		}
+		if s, e := q.query.Get("start_date"), q.query.Get("end_date"); s != from || e != end {
+			t.Errorf("%s asked %s..%s, want %s..%s", q.dataType, s, e, from, end)
 		}
 	}
 	slices.Sort(types)
 	if !slices.Equal(types, pageTypes) {
 		t.Errorf("types fetched %v, want %v", types, pageTypes)
 	}
+}
+
+// nextDay is the day after day (YYYY-MM-DD).
+func nextDay(day string) string {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		panic(err)
+	}
+	return d.AddDate(0, 0, 1).Format(time.DateOnly)
 }
 
 // newestRun reads the user's newest sync_runs row.
@@ -314,5 +329,60 @@ func TestOuraRefreshLogs(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("%d request lines with pattern %q, want 2", n, refreshPattern)
+	}
+}
+
+// fixtureSleepOn is a long_sleep whose day is day: the night that ended on
+// the morning of day, in UTC-5.
+func fixtureSleepOn(id, day string) string {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		panic(err)
+	}
+	prev := d.AddDate(0, 0, -1).Format(time.DateOnly)
+	return fmt.Sprintf(`{"id":%q,"day":%q,"type":"long_sleep",`+
+		`"bedtime_start":"%sT23:15:00-05:00","bedtime_end":"%sT07:03:30-05:00",`+
+		`"total_sleep_duration":25740,"deep_sleep_duration":5130,"rem_sleep_duration":6270,"light_sleep_duration":14340,`+
+		`"awake_time":2370,"latency":540,"efficiency":90,"average_hrv":47,"lowest_heart_rate":49,"average_heart_rate":53.625,`+
+		`"time_in_bed":28110,"average_breath":14.875}`, id, day, prev, day)
+}
+
+// serveSleepBefore makes the fake answer sleep as Oura does, by the evidence
+// in plans/oura-fetch-times.md (Goal 1): only documents whose day is before
+// end_date. docs are every document it holds.
+func serveSleepBefore(h *hookFake, docs []string) {
+	h.setHook(func(w http.ResponseWriter, r *http.Request, dataType string) bool {
+		if dataType != "sleep" {
+			return false
+		}
+		end := r.URL.Query().Get("end_date")
+		var out []string
+		for _, doc := range docs {
+			var d struct {
+				Day string `json:"day"`
+			}
+			if json.Unmarshal([]byte(doc), &d) == nil && d.Day < end {
+				out = append(out, doc)
+			}
+		}
+		writeJSONBody(w, http.StatusOK, `{"data":[`+strings.Join(out, ",")+`],"next_token":null}`)
+		return true
+	})
+}
+
+// G2 of plans/oura-fetch-times.md: a page run brings last night's sleep, whose
+// day is today, the same day.
+func TestOuraRefreshBringsLastNight(t *testing.T) {
+	env, h := newHookSyncEnv(t)
+	uid := refreshUser(t, env, time.Now().Add(24*time.Hour), true)
+	_, today := refreshDates()
+	serveSleepBefore(h, append(allFixtures()["sleep"], fixtureSleepOn("sleep-today", today)))
+
+	r := postRefresh(t, env, h, uid)
+	if r.status != http.StatusOK || r.body != `{"refreshed":true}` {
+		t.Fatalf("POST refresh: status %d body %s, want 200 {\"refreshed\":true}", r.status, r.body)
+	}
+	if n := env.count(t, `SELECT count(*) FROM sleep_sessions WHERE user_id = $1 AND day = $2::date`, uid, today); n != 1 {
+		t.Errorf("%d sleep_sessions rows for today (%s), want 1 (last night)", n, today)
 	}
 }

@@ -74,6 +74,9 @@ type SyncPerson struct {
 	// nil and "" when there is none.
 	SweepStarted *time.Time `db:"sweep_started"`
 	SweepOutcome string     `db:"sweep_outcome"`
+	SleepDay     *string    `db:"sleep_day"`  // stub for the oura-fetch-times gates
+	LastKept     *time.Time `db:"last_kept"`  // stub for the oura-fetch-times gates
+	LastFetch    *time.Time `db:"last_fetch"` // stub for the oura-fetch-times gates
 }
 
 // SyncRuns writes and reads sync_runs. Rows are written once, never updated.

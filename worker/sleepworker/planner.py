@@ -33,6 +33,11 @@ class NoModel(Planner):
         raise NoModelConfigured
 
 
+class ModelAnswered(Planner):
+    def propose(self, prompt_text: str) -> str:  # stub for the oura-fetch-times gates
+        raise NoModelConfigured
+
+
 class PersonAiOff(Exception):
     pass
 

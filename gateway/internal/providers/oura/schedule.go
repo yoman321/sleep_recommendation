@@ -64,6 +64,9 @@ type PersonState struct {
 	FailStreak   int        // newest sweeps in a row that are failed
 	SweepStarted *time.Time // newest sweep, any outcome; nil: none
 	SweepOutcome string     // that sweep's outcome; "" when there is none
+	SleepDay     *string    // stub for the oura-fetch-times gates
+	LastKept     *time.Time // stub for the oura-fetch-times gates
+	LastFetch    *time.Time // stub for the oura-fetch-times gates
 }
 
 // Run is one scheduled run: its kind, its range (YYYY-MM-DD, both ends
@@ -73,6 +76,7 @@ type Run struct {
 	From        string
 	To          string
 	KeepPartial bool
+	SleepOnly   bool // stub for the oura-fetch-times gates
 }
 
 // MorningAt turns PLAN_AT_LOCAL (H:MM or HH:MM, as the worker reads it; empty

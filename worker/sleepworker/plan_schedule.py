@@ -30,7 +30,8 @@ def parse_plan_at(value: str | None) -> dt.time:
 
 
 def due_night(tz: str, now: dt.datetime, plan_at: dt.time, runs, current_hash: str | None = None,
-              bedtime: dt.datetime | None = None, replans: bool = True) -> dt.date | None:
+              bedtime: dt.datetime | None = None, replans: bool = True,
+              ready: bool = True) -> dt.date | None:  # ready: stub for the oura-fetch-times gates
     """runs: this person's plan_runs for the candidate night, as (outcome, started_at, replan_hash).
     current_hash: the replan hash of the inputs now. bedtime: the newest plan's bedtime_target_utc, if any.
     replans: False when no re-plan may be made, only a first plan."""
@@ -59,6 +60,10 @@ def due_night(tz: str, now: dt.datetime, plan_at: dt.time, runs, current_hash: s
     if bedtime is not None and now >= bedtime:
         return None
     return night
+
+
+def evening_open(tz: str, now: dt.datetime) -> bool:
+    return False  # stub for the oura-fetch-times gates
 
 
 def candidate_night(tz: str, now: dt.datetime) -> dt.date:

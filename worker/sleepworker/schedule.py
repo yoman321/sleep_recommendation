@@ -21,6 +21,8 @@ class State:
     last_full_ok_started: dt.datetime | None
     last_full_ok_from_day: dt.date | None
     last_import_started: dt.datetime | None  # newest kept Oura import
+    last_fetch_finished: dt.datetime | None = None  # stub for the oura-fetch-times gates
+    last_ok_started: dt.datetime | None = None  # stub for the oura-fetch-times gates
 
 
 class Run(NamedTuple):

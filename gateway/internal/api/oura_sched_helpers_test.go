@@ -35,17 +35,22 @@ import (
 // The clock is a fakeClock shared by the Scheduler and its Client. The
 // Client's Sleep returns at once, so retries never really wait.
 
-// schedT0 is the plan's fixed example: 10:00 in America/Toronto, To = 2026-12-13.
-var schedT0 = time.Date(2026, 12, 13, 15, 0, 0, 0, time.UTC)
+// schedT0 is the plan's fixed example, To = 2026-12-13: 12:30 in
+// America/Toronto, after that day's 12:00 slot, so the import counts as that
+// day's sweep and the next daily is at schedSlot (plans/oura-fetch-times.md
+// moved the slot from 03:30 to 12:00, and t0 from 10:00 to 12:30 with it).
+var schedT0 = time.Date(2026, 12, 13, 17, 30, 0, 0, time.UTC)
 
 const schedTZ = "America/Toronto"
 
-// schedMorning is oura.MorningAt("05:00"), written out: the morning run is
-// at 03:30 in America/Toronto, 08:30Z in December (plans/oura-fewer-calls.md).
-const schedMorning = 3*time.Hour + 30*time.Minute
+// schedMorning is oura.MorningAt("12:00"), written out: the morning run is
+// at 12:00 in America/Toronto, 17:00Z in December. 12:00 is the latest
+// morning time, so the morning run is a daily, never a probe
+// (plans/oura-fetch-times.md).
+const schedMorning = 12 * time.Hour
 
-// schedSlot is the first morning run after t0: 2026-12-14T08:30:00Z.
-var schedSlot = time.Date(2026, 12, 14, 8, 30, 0, 0, time.UTC)
+// schedSlot is the first morning run after t0: 2026-12-14T17:00:00Z.
+var schedSlot = time.Date(2026, 12, 14, 17, 0, 0, 0, time.UTC)
 
 // The ranges of the fixed example (plan, "Gates").
 const (
@@ -311,7 +316,8 @@ func (s *schedEnv) importedAt(t *testing.T, uid string) *time.Time {
 }
 
 // checkFetched wants one pass's data requests to cover all 19 types, and
-// every date-based request to ask exactly from..to.
+// every date-based request to ask exactly from..to, but sleep from..to+1
+// (plans/oura-fetch-times.md, Design 1).
 func checkFetched(t *testing.T, reqs []fullReq, from, to string) {
 	t.Helper()
 	seen := map[string]bool{}
@@ -320,8 +326,12 @@ func checkFetched(t *testing.T, reqs []fullReq, from, to string) {
 		if !slices.Contains(dateTypes, r.dataType) {
 			continue
 		}
-		if s, e := r.query.Get("start_date"), r.query.Get("end_date"); s != from || e != to {
-			t.Errorf("%s asked with start_date=%q end_date=%q, want %s..%s", r.dataType, s, e, from, to)
+		end := to
+		if r.dataType == "sleep" {
+			end = nextDay(to)
+		}
+		if s, e := r.query.Get("start_date"), r.query.Get("end_date"); s != from || e != end {
+			t.Errorf("%s asked with start_date=%q end_date=%q, want %s..%s", r.dataType, s, e, from, end)
 		}
 	}
 	if got := sortedKeys(seen); !slices.Equal(got, sortedCopy(allTypes)) {
