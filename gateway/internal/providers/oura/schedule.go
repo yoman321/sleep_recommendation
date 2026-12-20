@@ -348,12 +348,12 @@ func (s *Scheduler) RunOpen(ctx context.Context, userID string) (kept bool, err 
 // runOne runs one person's sync under RunTimeout and writes its sync_runs
 // row: a kept run's inside the run's transaction, so data and log land
 // together, and for an import imported_at with them, after the last fetch, so
-// no refresh can follow; an undone run's on the pool, after the rollback. A run cut by
-// shutdown (ctx ended) leaves no row, so the person is still due next time.
-// decide is asked again under the lock. tryLock: when another run holds the
-// lock, stop at once with no row instead of waiting. A probe fetches sleep
-// only; any other hourly run, PageTypes only. It returns whether the run was
-// kept.
+// no refresh can follow; an undone run's on the pool, after the rollback. A
+// run cut by shutdown (ctx ended) leaves no row, so the person is still due
+// next time. decide is asked again under the lock. tryLock: when another run
+// holds the lock, stop at once with no row instead of waiting. A probe fetches
+// sleep only; any other hourly run, PageTypes only. It returns whether the
+// run was kept.
 func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide func(PersonState, time.Time) (Run, bool), tryLock bool) bool {
 	timeout := s.RunTimeout
 	if timeout <= 0 {
