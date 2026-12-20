@@ -140,13 +140,16 @@ Unit unless marked db. 05:00 local = 10:00Z, 12:00 = 17:00Z, 18:00 = 23:00Z. D =
 - **A5** Every kept run triggers one build: at most 14 more a morning, all local.
 - **A6** Today's workouts label tomorrow's night (`_workout_labels`). They change no plan today.
 
-## Open questions
+## Answers
 
-- **Q1** The latest morning time. Recommend constants 12:00 (fetch) and 12:30 (plan), not settings.
-- **Q2** Should 18:00 be a setting? Recommend a constant: fetch at 18:00, re-plan from 18:30.
-- **Q3** With claude, the evening rule re-plan takes the model's advice off the page for the evening. The approved sequence asks for it; `plans/one-plan-a-day.md` chose not to do it. Recommend: keep it, from 18:30, only after a change.
-- **Q4** Money. A batch (same price, up to 90 min slower) or a direct call (fast, about twice the price of that call) for the waited plan? Recommend the batch for now.
-- **Q5** Should today's workouts re-plan tonight (A6)? Recommend not now; add it to BACKLOG.
+Asked 2026-12-20; the user picked each recommendation.
+
+- **Q1** The latest morning time: "Fixed times": 12:00 (fetch) and 12:30 (plan), in each person's zone.
+- **Q2** 18:00 as a setting: "Fixed times": fetch at 18:00, re-plan from 18:30.
+- **Q3** The evening rule re-plan with claude: "Allow it": from 18:30, only after a change; the morning advice leaves the page for the evening; no extra model call.
+- **Q4** Money: "Batch, same cost": the waited plan goes in a batch; no price change.
+- **Q5** Today's workouts re-planning tonight: not asked; the planner's recommendation stands (not now; BACKLOG). A small call, logged.
+- Also asked: Oura calls per person on a normal day, about 23 → 39 (a sleep-only probe every 30 min from 05:00 until the night is in, plus 18:00): "Yes, that's fine".
 
 ## Out of scope (to `BACKLOG.md`)
 
