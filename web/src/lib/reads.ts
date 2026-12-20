@@ -1,10 +1,11 @@
 // Which dashboard reads run again after a kept Oura refresh
-// (plans/oura-fewer-calls.md, Design 4): the activity reads and last night.
-// Tonight's plan comes from the worker, not from Oura, so it does not.
+// (plans/oura-fewer-calls.md, Design 4; plans/sleep-focus-page.md, Design 2):
+// workouts, last night and the nights list. Tonight's plan comes from the
+// worker and the manual logs from the person, not from Oura, so they do not.
 
-export type Read = "tonight" | "steps" | "workouts" | "hr" | "last";
+export type Read = "tonight" | "workouts" | "last" | "nights" | "logs";
 
-const AFTER_REFRESH: ReadonlySet<Read> = new Set<Read>(["steps", "workouts", "hr", "last"]);
+const AFTER_REFRESH: ReadonlySet<Read> = new Set<Read>(["workouts", "last", "nights"]);
 
 // readDeps is a read's effect dependencies: the person and the day, and for
 // the reads that repeat, the count of kept refreshes.

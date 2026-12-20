@@ -6,8 +6,7 @@
   "description": "The sleep planner's web app (plans/web-app.md). Run it through make: web-setup, web-dev.",
   "dependencies": {
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "recharts": "3.11.3"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/react": "19.3.4",

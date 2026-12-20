@@ -210,13 +210,15 @@ a:hover { text-decoration: underline; }
 .stat-sand { background: var(--sand); } .stat-sand .stat-icon { background: var(--sand-3); color: var(--ink); }
 .stat-indigo { background: #e9eafb; } .stat-indigo .stat-icon { background: var(--dusk); color: #fff; }
 
-.chart-block { margin-bottom: 1.2em; }
-.chart { width: 100%; }
-.workouts ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.workouts li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--sand); }
-.wo-sport { font-weight: 700; text-transform: capitalize; }
-.wo-time { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--coral); }
-.wo-meta { grid-column: 1 / -1; font-size: 0.85rem; color: var(--ink-soft); }
+/* Today, before bed and How you slept (plans/sleep-focus-page.md): one line per
+   fact; a line that can cost sleep gets the coral edge. */
+.focus-section { margin-bottom: 1.2em; }
+.focus-lines { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.focus-lines li { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--sand); border-left: 3px solid transparent; }
+.focus-lines li.warn { background: var(--coral-soft); border-left-color: var(--coral); }
+.schedule { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.schedule th, .schedule td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.schedule th { font-size: 0.8rem; font-weight: 600; color: var(--ink-soft); }
 
 .skeleton { height: 220px; border-radius: var(--radius-sm); background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(255,255,255,0.14), rgba(255,255,255,0.06)); background-size: 200% 100%; animation: shimmer 1.4s infinite linear; }
 @keyframes shimmer { to { background-position: -200% 0; } }

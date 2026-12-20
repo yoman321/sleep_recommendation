@@ -11,10 +11,6 @@ export function num(n: number | null | undefined): string {
   return missing(n) ? DASH : Math.round(n).toLocaleString("en-US");
 }
 
-export function kcal(n: number | null | undefined): string {
-  return missing(n) ? DASH : num(n) + " kcal";
-}
-
 // duration is "7 h 30 min", "1 h" or "45 min".
 export function duration(seconds: number | null | undefined): string {
   if (missing(seconds)) return DASH;
