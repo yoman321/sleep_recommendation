@@ -43,6 +43,12 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- The page refresh (`oura.PageTypes`) still fetches `daily_activity` and `heartrate`, which the page no longer shows: drop them to save Oura calls (gateway change). Out of `plans/sleep-focus-page.md`.
+- The worker ignores `users.default_sleep_need_minutes` set in setup; the plan's need (and so the page's sleep debt) uses 8 h or the rested-night need. Out of `plans/sleep-focus-page.md`.
+- A rules knob for the 7-hour nap cutoff (`NAP_CUTOFF_HOURS` in `web/src/lib/focus.ts` is the only copy). Out of `plans/sleep-focus-page.md`.
+- A `kind` filter on the manual-logs list, so the page reads rested ratings only (gateway change). Out of `plans/sleep-focus-page.md`.
+- Today's Oura `daily_activity` (and maybe today's workouts) never arrive on the same day: the gateway sends `end_date` = today, which Oura seems to leave out. Seen in real data on 2026-12-19, not yet checked against Oura's docs. Found while working on `plans/sleep-focus-page.md`.
+
 - Calendar warnings go stale with a model planner: a busy block added after the night's model plan makes no re-plan (one model answer a night), so `late_busy`/`early_start` stay as they were. Refreshing code-made keys without a model call touches the "never overwritten" and "one model answer" invariants. Out of `plans/short-night-warning.md`.
 - Tell the model about a late block or a short get-ready time, so its advice can answer them. Out of `plans/short-night-warning.md`.
 - A busy block that crosses 04:00 overnight, and shift work, get no late-busy warning. Out of `plans/short-night-warning.md`.

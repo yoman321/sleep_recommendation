@@ -1,16 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-19 (short-night-warning PR open; PR #34, #35, #32, #33, #31, #30 merged). Older detail: `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 merged as e510ce2). Older detail: `git show c82b7c4:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: short-night-warning (branch `short-night-warning`, main folder, from `origin/main` fbf26a3; plan `plans/short-night-warning.md`, frozen)
+## Current work: sleep-focus-page (branch `sleep-focus-page`, worktree `.claude/worktrees/sleep-focus-page`, from `origin/main` e510ce2; plan `plans/sleep-focus-page.md`, frozen)
 
-- Asked by the user, 2026-12-19: "it sees how late your last meeting/last thing to do is, and see how early your next day is, and warns you about it".
-- Code adds `plan->'late_busy'` (last block tonight ends after the plan's wind-down or bedtime) and `plan->'early_start'` (the wake leaves less than `prep_minutes` before tomorrow's first block, from the 120-min clamp) in `worker/sleepworker/busy_warnings.py`, called in `runner._make`. Plan times do not move. The page shows them through `warningLines` in `web/src/lib/plan.ts`.
-- Plan graded: 0 high, 1 medium, 5 low, plus one from the main session (the clamp); all applied (`## Decisions`).
-- Gates G1–G12 committed with stubs in 0b7f986, each seen failing on a missing value. Built in f180e4d (worker), 63eb122 (web), docs in 7db300e. Gates and build written by a subagent on the main session's model; checked here.
-- Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
-- Build review: no findings (`plans/short-night-warning.impl-review.md`).
-- **Next:** the user reviews and merges the PR. After it: restart the worker (no migration). Open question Q1 in the PR: with `PLANNER=claude`, a block added after the night's model plan gets no warning that night (BACKLOG).
+- Asked by the user, 2026-12-19: the page should show only details that can affect sleep, not generic data such as steps.
+- Web only. Removed: steps, calories, activity score, the steps chart, the heart-rate chart, `activity.ts`, `kcal`, and the `recharts` package (with `react-is`; removal approved, Q4). "Today, before bed" judges today's workouts (only hard ones past the cutoff warn, Q1) and naps (7 h, F053) against tonight's plan. "How you slept" adds bed and wake vs usual, "Far from your usual" (mirrors `recap.py`, readiness and the rested rating included, Q3), and sleep debt with extra sleep on its own line, never netted (Q2). All logic in `web/src/lib/focus.ts`.
+- Graded twice: Review 1 (0 high, 3 medium, 3 low) and Review 2 (0 high, 2 medium, 3 low), all applied (`## Decisions`, `## Decisions 2`).
+- Gates G1–G13 committed alone in 2f22650, all 20 gate tests seen failing on a value. Built in a6ad7c4.
+- Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 74 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
+- `web/node_modules` in this worktree is now a real install (from the npm cache), not the link to the main folder's. The main folder's `web/node_modules` still has `recharts` until `make web-setup` runs there after the merge.
+- **Next:** build review, then the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
+- Proposed separately (a card, not started): fetch today's Oura daily docs. Today's `daily_activity` never arrives the same day (gateway sends `end_date` = today). BACKLOG has it too.
+- Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
+
+## Done: short-night-warning (PR #36, merged as e510ce2)
+
+- `plan->'late_busy'` and `plan->'early_start'` from `busy_warnings.py`, shown by `warningLines`. Detail: `git show c82b7c4:handoff.md`. After it: restart the worker.
 
 ## Done: fix-loadmail-env (PR #34, merged) and test-skill (PR #35, merged as fbf26a3)
 

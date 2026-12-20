@@ -4,7 +4,7 @@ Tells busy people when to wind down, stop training and cut caffeine tonight, bas
 
 The full design is in the project's architecture doc ("Sleep planner: system architecture"). Two services share one Postgres database: a **Go gateway** that talks to the outside world, and a **Python worker** that labels nights, decides plans and explains them.
 
-**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand, by itself once each morning before the plan, and in a short run when the page opens (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). A web app in `web/` (see "The web app" below) signs people in, walks a new person through setup, and shows what to do right now and why, tonight's plan and today's activity. Settings connects Oura and Google Calendar. Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
+**What exists today:** the Postgres schema, the Go gateway's basic CRUD API over every core table, connecting an Oura account through OAuth (tokens stored sealed), and an Oura sync of all 19 Oura data types, by hand, by itself once each morning before the plan, and in a short run when the page opens (see "Oura sync runs by itself" below). Sleep, workouts and the three daily scores also land in typed tables; every Oura document lands in `raw_payloads`; heart rate and ring battery land in `time_series`. The by-hand sync has run against a real ring; the scheduler only against a fake Oura so far. The Python worker builds one `nights` row per night (see "The worker builds nights" below). It also makes one rule plan for tonight per person (see "The worker makes tonight's plan"). A web app in `web/` (see "The web app" below) signs people in, walks a new person through setup, and shows what to do right now and why, tonight's plan, today's workouts and naps against tonight's bedtime, and how last night went. Settings connects Oura and Google Calendar. Not yet: webhooks and a real LLM. See [handoff.md](handoff.md) for what comes next.
 
 ## Layout
 
@@ -28,7 +28,7 @@ gateway/                  Go service
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
 scripts/smoke.sh          curl walkthrough of every endpoint
-web/                      the web app (plans/web-app.md): Vite, React, TypeScript, Recharts
+web/                      the web app (plans/web-app.md): Vite, React, TypeScript
   src/lib/                API client, time and plan logic (tested under node --test)
   src/ui/                 the screens: sign-in, setup, dashboard, settings
   scripts/lint.ts         the web part of make lint
@@ -84,7 +84,11 @@ make smoke
 1. In `.env`, set `CORS_ORIGINS=http://localhost:5173` and `WEB_APP_URL=http://localhost:5173`, and restart the gateway.
 2. `make web-dev` serves the page on `http://localhost:5173`. `VITE_API_URL` picks the gateway (default `http://127.0.0.1:8080`); it must be on `localhost`, `127.0.0.1` or `[::1]`.
 
-The top card, "Right now", shows one thing to do, the reasons behind it under "Why now", and the day in order: wake, coffee, lunch, last caffeine, workouts, wind-down, bed (`plans/day-plan.md` phase 3). After midnight it keeps last night's plan until that plan's bedtime. Settings has a Google Calendar card; after Google's allow page the gateway sends the browser back with `?gcal=<word>` and the page shows a banner.
+The top card, "Right now", shows one thing to do, the reasons behind it under "Why now", and the day in order: wake, coffee, lunch, last caffeine, workouts, wind-down, bed (`plans/day-plan.md` phase 3). After midnight it keeps last night's plan until that plan's bedtime.
+
+The page shows only what can change sleep (`plans/sleep-focus-page.md`): no steps, calories, activity score or heart-rate chart. "Today, before bed" judges today's workouts and naps against tonight's plan: a hard workout that ended past the workout cutoff, and a nap that ended less than 7 hours before bed, get a warning; the rest get a calm line. Before last night's bedtime it judges nothing yet. "How you slept" keeps the 7 sleep stats and adds bed and wake against usual, what was far from usual (the worker's own recap rules, including readiness and this morning's rested rating), and sleep debt over the last 7 nights: shortfalls added up, with extra sleep on its own line, never subtracted. It reads the nights list (29 nights) and the manual logs (rested ratings only; notes are dropped and never shown).
+
+Settings has a Google Calendar card; after Google's allow page the gateway sends the browser back with `?gcal=<word>` and the page shows a banner.
 
 The page keeps its token in the tab's `sessionStorage` only: closing the tab signs out. `make build` also builds `web/dist`; nothing serves it yet. The dev server does not reload by itself inside a Claude session (`docs/gotchas.md`).
 
@@ -217,7 +221,7 @@ While the gateway runs, a loop inside it syncs every connected Oura account. Not
 - A person's **first** run after they connect is an **import**: the last 180 days.
 - After that, **one run each morning**, 90 minutes before **`PLAN_AT_LOCAL`** (default 05:00, so 03:30) in the person's own zone, fetches the **last 14 days** of all 19 types. That leaves the worker time to build last night before it makes the plan. If runs were missed (the laptop slept), the run comes at the next start and reaches back to the last run that was kept. A night Oura gets after the morning run comes with the next page open, or the next morning.
 - **Any failure undoes the whole run** (an Oura error, a dropped network, a database error, lost access, the 10-minute run limit): nothing it wrote stays, and the same range is tried again 30 minutes later (an hour later from the 4th try). The 3rd failed try in a row keeps the types that worked and drops only the failed ones. The by-hand sync route follows the same undo rule, without the 3rd-try rule.
-- **Opening the page** asks for a short run (`POST .../connections/oura/refresh`, above): the last 3 days of the 6 types the page shows, at most once per 30 minutes, all or nothing. When one is kept, the page reads steps, workouts, heart rate and last night again.
+- **Opening the page** asks for a short run (`POST .../connections/oura/refresh`, above): the last 3 days of the 6 types the page shows, at most once per 30 minutes, all or nothing. When one is kept, the page reads workouts, last night and the nights list again.
 - Lost access (`status` `error` or `revoked`) stops the runs until the person connects again. Every connect starts a fresh import.
 - A run cut by stopping the gateway leaves nothing, and runs again at the next start.
 
