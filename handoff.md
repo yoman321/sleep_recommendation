@@ -7,7 +7,8 @@ _Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #3
 - Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
 - `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
 - The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
-- `test` stays here: it is this repo's own. The agents in `.claude/agents/` and `AGENTS.md` are unchanged.
+- `test` stays here: it is this repo's own. `AGENTS.md` is unchanged.
+- Second ask, same day: "remove them from this repo, and move them to the base ~/.claude/agents". `planner`, `plan-grader`, `build-reviewer` now come from the kit, linked into `~/.claude/agents/`; `.claude/agents/` is removed here. The `feature` skill calls them by name. This repo's `build-reviewer` had a project security list; every item is already under Invariants, which the kit's reads. Its paid-call fact moved to a new Stack → "Paid calls" line, which the kit's reads.
 - No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
 - **Next:** the user reviews and merges the PR. Nothing to restart.
 
@@ -43,7 +44,7 @@ _Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #3
 - `PLANNER_BATCH` on by default: the night's first plan goes in a batch (stored by ~90 min after `PLAN_AT_LOCAL` at worst).
 - `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
 - In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`). `git worktree add` and git writes in a worktree run outside the sandbox.
-- Shared skills live in the agent kit, not this repo (shared-skills). A change to them is made in `~/Desktop/agent-kit` and committed there, never by PR here.
+- Shared skills and agents live in the agent kit, not this repo (shared-skills). A change to them is made in `~/Desktop/agent-kit` and committed there, never by PR here.
 
 ## Needs the user
 
@@ -63,4 +64,4 @@ _Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #3
 - `BACKLOG.md` "Found while working": wait for last night before the morning plan; AI off after 2 plans; calendar fetch cadence; print the difference from usual in a recap line; a clockless "last coffee" still passes; `warnings_for` compares to the second; store a dropped item's category; cut the research list in the prompt; "Daylight" label on an evening dim-lights item; no retry when the worst line is missed; no code nap item; `PlanSetup.legend` and `load_legend` unused.
 - The worker checks once a minute (`TICK_SECONDS = 60`); a direct call takes ~80 s.
 - Phase 4 of `plans/day-plan.md`: the real run against the real calendar.
-- Cloud sessions and other clones do not see the shared skills (they live in `~/.claude`). Copy them in if that is ever needed (`KIT.md` in the kit).
+- Cloud sessions and other clones do not see the shared skills or agents (they live in `~/.claude`). Copy them in if that is ever needed (`KIT.md` in the kit).

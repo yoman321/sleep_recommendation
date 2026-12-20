@@ -84,6 +84,7 @@ List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/a
 - Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone; default 05:00; the gateway reads it too, for the Oura morning run), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-2.toml`; a file without the day knobs turns the plan step off), `PLANNER` (`none` or `claude`; default `none`), `PLANNER_MODEL` (default `claude-haiku-5-5`; `plans/llm-prompt-3.md` D1), `PLANNER_BATCH` (`on` or `off`; default `on`: with `PLANNER=claude` the night's first plan, made in the hour after `PLAN_AT_LOCAL`, goes in one Message Batch per pass and is read on later passes; `plans/worker-scale.md`).
 - Web app in `web/` (`plans/web-app.md`), run by Node 25+ (`.ts` runs as is; tests use `node --test`, no test library). Packages, exact versions in `web/package.json`, locked in `web/package-lock.json`: `react` and `react-dom` 19.3.1, `recharts` 3.11.3 (with its own dependencies and the `react-is` peer), and dev only `vite` 8.4.4, `typescript` 7.0.2, `@types/react` 19.3.4, `@types/react-dom` 19.3.0. Nothing else: no `@vitejs/plugin-react` (Vite 8 builds JSX itself through its `oxc` setting in `web/vite.config.ts`) and no `@types/node` (`web/src/node-shims.d.ts` declares the few Node names the tests and lint use).
 - Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
+- Paid calls: the worker with `PLANNER=claude` bills `ANTHROPIC_API_KEY`, not the Claude plan (one Messages call or Message Batch request per model plan). A default run (`PLANNER` unset or `none`) and every test reach none. Nothing else costs money.
 
 ## Style
 
@@ -138,7 +139,7 @@ func (in *ConnectionInput) Normalize() error {
 
 ## Models
 
-Which model runs each step of a session (`AGENTS.md` → Sessions). Each agent's model is set in its own file under `.claude/agents/`; change both together.
+Which model runs each step of a session (`AGENTS.md` → Sessions). The three agents live in the user's agent kit, linked into `~/.claude/agents/`, not in this repo; each one's model is set in its own file there. Change both together.
 
 | Step | Who | Model |
 |---|---|---|
