@@ -10,7 +10,8 @@ _Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 
 - Gates G1–G13 committed alone in 2f22650, all 20 gate tests seen failing on a value. Built in a6ad7c4.
 - Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 74 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
 - `web/node_modules` in this worktree is now a real install (from the npm cache), not the link to the main folder's. The main folder's `web/node_modules` still has `recharts` until `make web-setup` runs there after the merge.
-- **Next:** build review, then the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
+- Build review: 0 high, 1 medium, 2 low, all fixed on the screen (`plans/sleep-focus-page.impl-review.md`); checks rerun, all exit 0.
+- **Next:** the user reviews and merges the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
 - Proposed separately (a card, not started): fetch today's Oura daily docs. Today's `daily_activity` never arrives the same day (gateway sends `end_date` = today). BACKLOG has it too.
 - Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
 

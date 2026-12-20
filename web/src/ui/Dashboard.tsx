@@ -287,11 +287,11 @@ function Sections({ sections }: { sections: Section[] }) {
   return (
     <>
       {sections.map((sec, i) => (
-        <div className="focus-section" key={sec.heading ?? i}>
+        <div className="focus-section" key={i}>
           {sec.heading && <h3>{sec.heading}</h3>}
           <ul className="focus-lines">
-            {sec.lines.map((l) => (
-              <li key={l.text} className={l.warn ? "warn" : ""}>
+            {sec.lines.map((l, j) => (
+              <li key={j} className={l.warn ? "warn" : ""}>
                 {l.text}
               </li>
             ))}
@@ -305,8 +305,12 @@ function Sections({ sections }: { sections: Section[] }) {
 // TodayCard is what today did that can change tonight: workouts and naps, each
 // against tonight's plan (plans/sleep-focus-page.md, Design 1).
 function TodayCard({ tonight, workouts, last, today }: { tonight: L<{ plan: Recommendation | null; latest: Recommendation | null }>; workouts: L<Workout[]>; last: L<NightDetail | null>; today: string }) {
-  const anyError = workouts.error ?? last.error;
-  const sections = todayView(tonight.data?.plan?.plan ?? null, workouts.data ?? [], last.data?.naps ?? [], today);
+  const anyError = tonight.error ?? workouts.error ?? last.error;
+  const loading = tonight.loading || workouts.loading || last.loading;
+  // A read that failed is not "none recorded": its section is left out, and the error shows.
+  const sections = todayView(tonight.data?.plan?.plan ?? null, workouts.data ?? [], last.data?.naps ?? [], today).filter(
+    (sec) => !(sec.heading === "Workouts" && workouts.error != null) && !(sec.heading === "Naps" && last.error != null),
+  );
   return (
     <section className="card today" aria-labelledby="today-title">
       <p className="eyebrow">
@@ -314,7 +318,7 @@ function TodayCard({ tonight, workouts, last, today }: { tonight: L<{ plan: Reco
       </p>
       <h2 id="today-title">Today, before bed</h2>
       {anyError != null && <Notice kind="error">{message(anyError)}</Notice>}
-      {tonight.loading ? <div className="skeleton" /> : <Sections sections={sections} />}
+      {loading ? <div className="skeleton" /> : <Sections sections={sections} />}
     </section>
   );
 }
