@@ -2,8 +2,9 @@
 
 NoModel stands in when PLANNER=none, so every plan is a rule plan and nothing
 leaves the machine. PersonOff stands in for a person who turned AI advice off
-(plans/recap-advice.md, Design 4). ClaudePlanner (claude_planner.py) is the
-real one (plans/llm-planner.md).
+(plans/recap-advice.md, Design 4), and ModelAnswered for a re-plan of a night
+a model already answered (plans/oura-fetch-times.md, Design 5). ClaudePlanner
+(claude_planner.py) is the real one (plans/llm-planner.md).
 """
 
 import json
@@ -33,9 +34,17 @@ class NoModel(Planner):
         raise NoModelConfigured
 
 
+class ModelAnsweredAlready(Exception):
+    pass
+
+
 class ModelAnswered(Planner):
-    def propose(self, prompt_text: str) -> str:  # stub for the oura-fetch-times gates
-        raise NoModelConfigured
+    """A model already answered for the night: a re-plan asks none (plans/oura-fetch-times.md, Design 5)."""
+
+    kind = "model_answered"
+
+    def propose(self, prompt_text: str) -> str:
+        raise ModelAnsweredAlready
 
 
 class PersonAiOff(Exception):
@@ -76,6 +85,8 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
         fallback = "no_model_configured"
     except PersonAiOff:
         fallback = "ai_off_for_person"
+    except ModelAnsweredAlready:
+        fallback = "model_answered"
     except Exception as e:  # noqa: BLE001 - any model failure means the rule plan
         fallback = "model_error"
         error_class = type(e).__name__  # the class only: a message can quote the request
@@ -83,7 +94,7 @@ def make_plan(pl: Planner, *, prompt_text: str, night, tz, plan_time, facts, rul
     last = getattr(pl, "last_call", None)
     model_call = dict(last) if last is not None else None
     logged = {}
-    if fallback not in ("no_model_configured", "ai_off_for_person"):  # a model was asked
+    if fallback not in ("no_model_configured", "ai_off_for_person", "model_answered"):  # a model was asked
         logged["model_stop_reason"] = model_call["stop_reason"] if model_call else None
     if error_class is not None:
         logged["model_error_class"] = error_class
