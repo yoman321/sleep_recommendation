@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (sleep-focus-page PR #38 open; shared-skills PR #37 merged as 92406c9; PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (sleep-focus-page PR #38 open; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: sleep-focus-page (branch `sleep-focus-page`, worktree `.claude/worktrees/sleep-focus-page`, from `origin/main` e510ce2; plan `plans/sleep-focus-page.md`, frozen)
 
@@ -11,14 +11,27 @@ _Last updated: 2026-12-19 (sleep-focus-page PR #38 open; shared-skills PR #37 me
 - Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 74 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
 - `web/node_modules` in this worktree is now a real install (from the npm cache), not the link to the main folder's. The main folder's `web/node_modules` still has `recharts` until `make web-setup` runs there after the merge.
 - Build review: 0 high, 1 medium, 2 low, all fixed on the screen (`plans/sleep-focus-page.impl-review.md`); checks rerun, all exit 0.
-- PR #38. `origin/main` (shared-skills) merged into the branch; only `handoff.md` conflicted.
+- PR #38. `origin/main` merged in twice: shared-skills (only `handoff.md` conflicted), then 2026-12-20 trim-rules and oura-fetch-times (`BACKLOG.md`, `README.md`, `docs/project.md`, `handoff.md`). The web-app detail now sits in `docs/architecture.md`, where trim-rules moved it; `docs/project.md` keeps the `focus.ts`/`recap.py` mirror rule. The BACKLOG `end_date` line was dropped: oura-fetch-times fixed `sleep` and left the `workout`/`daily_activity` check in BACKLOG. Checks rerun after the merge.
 - **Next:** the user reviews and merges the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
-- Proposed separately (a card, not started): fetch today's Oura daily docs. Today's `daily_activity` never arrives the same day (gateway sends `end_date` = today). BACKLOG has it too.
 - Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
+
+## Done: oura-fetch-times (PR #40, merged as 61b9df6)
+
+- `sleep` asks Oura one day more, so last night arrives the same morning; a sleep-only probe from `PLAN_AT_LOCAL` until last night is in, the 14-date daily then (12:00 latest), the first plan after it (12:30 latest), an 18:00 fetch and a rule re-plan from 18:30 after a change. Detail: `git show 61b9df6:handoff.md`, `plans/oura-fetch-times.md`. **After merge:** restart the gateway and the worker (no migration); check one real morning in `sync_runs`.
+
+## Done: trim-rules (PR #39, merged as 08d2934)
+
+- `AGENTS.md` is the kit's trimmed copy; `docs/project.md` trimmed, part detail in `docs/architecture.md`. Detail: `git show 08d2934:handoff.md`.
 
 ## Done: shared-skills (PR #37, merged as 92406c9)
 
-- `triage`, `feature`, `investigate`, `project-status` and the three agents now come from the user's agent kit, linked into `~/.claude/`; this repo keeps only `test`. Detail: `git show 92406c9:handoff.md`. Nothing to restart.
+- Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
+- `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
+- The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
+- `test` stays here: it is this repo's own. `AGENTS.md` is unchanged.
+- Second ask, same day: "remove them from this repo, and move them to the base ~/.claude/agents". `planner`, `plan-grader`, `build-reviewer` now come from the kit, linked into `~/.claude/agents/`; `.claude/agents/` is removed here. The `feature` skill calls them by name. This repo's `build-reviewer` had a project security list; every item is already under Invariants, which the kit's reads. Its paid-call fact moved to a new Stack → "Paid calls" line, which the kit's reads.
+- No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
+- Merged. Nothing to restart.
 
 ## Done: short-night-warning (PR #36, merged as e510ce2)
 

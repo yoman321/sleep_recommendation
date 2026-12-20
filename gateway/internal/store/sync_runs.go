@@ -74,6 +74,12 @@ type SyncPerson struct {
 	// nil and "" when there is none.
 	SweepStarted *time.Time `db:"sweep_started"`
 	SweepOutcome string     `db:"sweep_outcome"`
+	// SleepDay is the newest day of an Oura long_sleep: last night is in when
+	// it is today. LastKept is the newest kept run, any kind. LastFetch is the
+	// newest run that is not a probe, any outcome (plans/oura-fetch-times.md).
+	SleepDay  *string    `db:"sleep_day"`
+	LastKept  *time.Time `db:"last_kept"`
+	LastFetch *time.Time `db:"last_fetch"`
 }
 
 // SyncRuns writes and reads sync_runs. Rows are written once, never updated.
@@ -128,11 +134,21 @@ const inactiveAfter = "14 days"
 // inactiveAfter, each with its SyncPerson summary. Runs are ordered by
 // (started_at, id) so two runs with the same start still have one newest.
 // FailStreak counts the newest sweeps before the first one that is not
-// failed. last_started and last_outcome read every kind; the rest read
-// sweeps (import, daily) only.
+// failed. last_started, last_outcome, last_kept and last_fetch read every
+// kind, but last_fetch skips probes: hourly runs over 2 dates (page and
+// evening runs span 3; plans/oura-fetch-times.md, A3). The sweep fields read
+// sweeps (import, daily) only. sleep_day reads the main sleeps (long_sleep),
+// as the worker's nights do.
 const syncPersonSQL = `
 	SELECT c.user_id, u.timezone AS tz, c.imported_at,
 		last.started_at AS last_started, coalesce(last.outcome, '') AS last_outcome,
+		(SELECT max(s.day)::text FROM sleep_sessions s
+		 WHERE s.user_id = c.user_id AND s.source = c.provider AND s.sleep_type = 'long_sleep') AS sleep_day,
+		(SELECT max(r.started_at) FROM sync_runs r
+		 WHERE r.user_id = c.user_id AND r.provider = c.provider AND r.outcome IN ('ok', 'partial')) AS last_kept,
+		(SELECT max(r.started_at) FROM sync_runs r
+		 WHERE r.user_id = c.user_id AND r.provider = c.provider
+		   AND NOT (r.kind = 'hourly' AND r.to_day - r.from_day = 1)) AS last_fetch,
 		(SELECT max(r.started_at) FROM sync_runs r
 		 WHERE r.user_id = c.user_id AND r.provider = c.provider
 		   AND r.kind IN ('import', 'daily') AND r.outcome IN ('ok', 'partial')) AS last_sweep,

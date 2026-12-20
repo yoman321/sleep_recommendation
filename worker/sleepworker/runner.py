@@ -64,7 +64,11 @@ def read_state(conn: psycopg.Connection, uid) -> schedule.State | None:
                -- A kept import, or a run as wide as a recent build or wider (a catch-up after
                -- an inactive spell, plans/worker-scale.md): either makes one full build.
                (SELECT max(started_at) FROM sync_runs WHERE user_id = u.id AND provider = 'oura'
-                  AND outcome IN ('ok', 'partial') AND (kind = 'import' OR to_day - from_day >= %(recent)s))
+                  AND outcome IN ('ok', 'partial') AND (kind = 'import' OR to_day - from_day >= %(recent)s)),
+               -- A build follows each kept fetch (plans/oura-fetch-times.md, Design 4).
+               (SELECT max(finished_at) FROM sync_runs WHERE user_id = u.id AND provider = 'oura'
+                  AND outcome IN ('ok', 'partial')),
+               (SELECT max(started_at) FROM label_runs WHERE user_id = u.id AND outcome = 'ok')
         FROM users u
         LEFT JOIN LATERAL (
             SELECT started_at, from_day FROM label_runs
@@ -314,12 +318,33 @@ def _due(conn, uid, tz, night, now, setup: PlanSetup, claude: bool):
     inp = read_day_inputs(conn, uid, night, setup.rules)
     runs = _plan_runs(conn, uid, night)
     # One model answer a night (plans/one-plan-a-day.md): a re-plan that would call a model is made
-    # only while no plan of the night came from one. Re-plans that call no model keep today's rules.
-    replans = not (claude and inp.ai_on) or not _model_planned(conn, uid, night)
+    # only while no plan of the night came from one. Re-plans that call no model keep today's rules,
+    # and from EVENING_REPLAN a night a model answered gets them too, with no call (_plan_person;
+    # plans/oura-fetch-times.md, Design 5).
+    model = claude and inp.ai_on and _model_planned(conn, uid, night)
+    replans = not model or plan_schedule.evening_open(tz, now)
+    # The first plan waits for last night (plans/oura-fetch-times.md, Design 4).
+    ready = any(outcome in ("ok", "skipped") for outcome, _, _ in runs) or \
+        _morning_ready(conn, uid, tz, now, setup.plan_at)
     if plan_schedule.due_night(tz, now, setup.plan_at, runs, inp.replan_hash, _bedtime(conn, uid, night),
-                               replans=replans) != night:
+                               replans=replans, ready=ready) != night:
         return None
     return inp, runs
+
+
+def _morning_ready(conn, uid, tz, now, plan_at) -> bool:
+    """Last night is in, for the night's first plan. True with no active Oura connection holding a
+    token: nothing will come. Else a kept Oura daily or import that started at or after today's
+    plan_at, local, and an ok night build that started after it finished. Not the nights row: a
+    probe or page run brings sleep without its scores, and a model plan is not made again."""
+    since = dt.datetime.combine(zones.today(tz, now), plan_at, zones.zone(tz))
+    return conn.execute(
+        "SELECT NOT EXISTS (SELECT 1 FROM connections WHERE user_id = %(uid)s AND provider = 'oura' "
+        "AND status = 'active' AND access_token_enc IS NOT NULL) "
+        "OR EXISTS (SELECT 1 FROM sync_runs s WHERE s.user_id = %(uid)s AND s.provider = 'oura' "
+        "AND s.kind IN ('daily', 'import') AND s.outcome IN ('ok', 'partial') AND s.started_at >= %(since)s "
+        "AND EXISTS (SELECT 1 FROM label_runs l WHERE l.user_id = s.user_id AND l.outcome = 'ok' "
+        "AND l.started_at > s.finished_at))", {"uid": uid, "since": since}).fetchone()[0]
 
 
 def _model_planned(conn, uid, night) -> bool:
@@ -358,9 +383,11 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
             if due is None:
                 raise _NotDue
             inp, runs = due
+            replan = any(outcome in ("ok", "skipped") for outcome, _, _ in runs)
             if not inp.ai_on:
                 pl = planner.PersonOff()  # never asked, never sent
-            replan = any(outcome in ("ok", "skipped") for outcome, _, _ in runs)
+            elif replan and _model_planned(conn, uid, night):
+                pl = planner.ModelAnswered()  # one model answer a night: this re-plan asks none
             if after_due_check is not None:
                 after_due_check()
             out = _make(conn, uid, night, now, pl, setup, inp)

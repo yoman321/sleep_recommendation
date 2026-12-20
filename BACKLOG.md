@@ -47,21 +47,22 @@ Work not yet started. Roughly in build-plan order.
 - The worker ignores `users.default_sleep_need_minutes` set in setup; the plan's need (and so the page's sleep debt) uses 8 h or the rested-night need. Out of `plans/sleep-focus-page.md`.
 - A rules knob for the 7-hour nap cutoff (`NAP_CUTOFF_HOURS` in `web/src/lib/focus.ts` is the only copy). Out of `plans/sleep-focus-page.md`.
 - A `kind` filter on the manual-logs list, so the page reads rested ratings only (gateway change). Out of `plans/sleep-focus-page.md`.
-- Today's Oura `daily_activity` (and maybe today's workouts) never arrive on the same day: the gateway sends `end_date` = today, which Oura seems to leave out. Seen in real data on 2026-12-19, not yet checked against Oura's docs. Found while working on `plans/sleep-focus-page.md`.
+- A person who connects after today's morning slot gets no probe: the worker plans right after the import, maybe without last night, and with a model planner that is the night's one model answer. Fix: probe when today's only kept sweep is an import and `SleepDay` is not today. Out of `plans/oura-fetch-times.impl-review.md` (finding 1).
 
 - Calendar warnings go stale with a model planner: a busy block added after the night's model plan makes no re-plan (one model answer a night), so `late_busy`/`early_start` stay as they were. Refreshing code-made keys without a model call touches the "never overwritten" and "one model answer" invariants. Out of `plans/short-night-warning.md`.
 - Tell the model about a late block or a short get-ready time, so its advice can answer them. Out of `plans/short-night-warning.md`.
 - A busy block that crosses 04:00 overnight, and shift work, get no late-busy warning. Out of `plans/short-night-warning.md`.
 - The 120-minute limit on moving the wake earlier (`calendar_max_wake_earlier_minutes`) itself: `early_start` only warns about it. Out of `plans/short-night-warning.md`.
 
-- Wait for last night before the morning plan: with one model answer a night, sleep that syncs after `PLAN_AT_LOCAL` does not reach that day's plan. Plan when last night's `nights` row exists, with a latest time. Out of `plans/one-plan-a-day.md` (A2).
 - Turning AI off after a night's second plan leaves the model's text on the page until the next night: the AI-off re-plan obeys `MAX_PLANS` and the 30-minute gap. Let an AI-off re-plan (no call) pass those limits. Out of `plans/one-plan-a-day.md` (A6).
 - Google Calendar is still fetched every 15 minutes per person (`gateway/internal/providers/gcal/schedule.go`, `runEvery`), and after a person's model answer it feeds no plan. Fetch less. Out of `plans/oura-fewer-calls.md` and `plans/one-plan-a-day.md`.
-- The worker builds `nights` at most an hour after an Oura fetch, so the Oura morning run starts 90 minutes before `PLAN_AT_LOCAL`. A night build right after a fetch would allow a shorter lead. Worker timing belongs to `one-plan-a-day`. Out of `plans/oura-fewer-calls.md`.
-- Oura webhooks instead of fetching. Out of `plans/oura-fewer-calls.md`.
+- Oura webhooks instead of fetching. Out of `plans/oura-fewer-calls.md` and `plans/oura-fetch-times.md`.
 - `TestCLIProcess`, "token create for an unknown user", checks only exit 1 and one stderr line, not the reason: a config error or a missing `users` table passes it. Assert the message. Out of `plans/fix-loadmail-env.md`.
 - Worker (`worker/tests`) and web tests were not checked for the same `.env` leak as the gateway config tests (`PLANNER`, `PLAN_AT_LOCAL`, `RULES_FILE`, `PLANNER_BATCH` are all exported by `make test-full`). Out of `plans/fix-loadmail-env.md`.
-- Page runs are stored as `sync_runs.kind` `hourly`, the old 3-date kind, so no migration was needed. Rename it (a migration on the CHECK). Out of `plans/oura-fewer-calls.md` (A3).
+- Page runs are stored as `sync_runs.kind` `hourly`, the old 3-date kind, so no migration was needed. Rename it (a migration on the CHECK). Out of `plans/oura-fewer-calls.md` (A3). The 18:00 run and the morning probe are `hourly` too; a `probe` kind would let `syncPersonSQL` stop telling probes apart by their 2-date span. Out of `plans/oura-fetch-times.md` (A3).
+- Check with real data whether `workout` and `daily_activity` also need `end_date` one day after `to`, as `sleep` does. Out of `plans/oura-fetch-times.md` (A1).
+- Start the morning probes from the person's usual wake time, not `PLAN_AT_LOCAL`: up to 14 sleep-only requests a morning when the ring syncs late. Out of `plans/oura-fetch-times.md`.
+- Today's workouts (fetched at 18:00) label tomorrow's night, not tonight's plan. Let them re-plan tonight. Out of `plans/oura-fetch-times.md` (Answers Q5, A6).
 - The prompt sends the whole research list: about 121,000 characters in the first real prompt-6 run, and the call took 76 s. Send only the findings a plan or advice item can cite, or a shorter form of each. Out of `plans/advice-fixes.md`.
 - `CATEGORY_LABELS.light` says "Daylight", but Claude also uses `light` for an evening "dim the lights" item, so the strip can say "Daylight 20:30". Out of `plans/advice-fixes.md`.
 - When Claude misses the worst recap line (`engine.advice_answered_worst` false), nothing is retried: a retry is a second paid call. Decide after a few real runs. Out of `plans/advice-fixes.md`.

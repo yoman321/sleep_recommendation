@@ -153,8 +153,13 @@ func TestOuraSyncAll(t *testing.T) {
 		}
 		delete(rest, "start_date")
 		delete(rest, "end_date")
-		if len(rest) != 0 || r.query.Get("start_date") != "2026-11-01" || r.query.Get("end_date") < "2026-12-01" {
-			t.Errorf("%s asked with %v, want start_date 2026-11-01, end_date at least 2026-12-01, nothing else", r.dataType, r.query)
+		// G1 of plans/oura-fetch-times.md: only sleep asks one day more.
+		wantEnd := "2026-12-01"
+		if r.dataType == "sleep" {
+			wantEnd = "2026-12-02"
+		}
+		if len(rest) != 0 || r.query.Get("start_date") != "2026-11-01" || r.query.Get("end_date") != wantEnd {
+			t.Errorf("%s asked with %v, want start_date 2026-11-01, end_date %s, nothing else", r.dataType, r.query, wantEnd)
 		}
 	}
 	if got, want := sortedKeys(seen), sortedCopy(allTypes); !slices.Equal(got, want) {

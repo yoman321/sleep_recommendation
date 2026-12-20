@@ -16,10 +16,12 @@ import (
 
 // Gates for phase 4 of plans/oura-scheduled-sync.md ("The scheduler"): G12
 // to G19. Invariants 1-4, 6, 7, 11, 12, 14, 16. Every gate uses the plan's
-// fixed example: zone America/Toronto, t0 = 2026-12-13T15:00:00Z.
+// fixed example: zone America/Toronto, t0 = schedT0.
 // plans/oura-fewer-calls.md replaced the hourly steps of G12, G14, G15, G16
-// and G19 with the morning daily at 2026-12-14T08:30:00Z (schedSlot), and a
-// failed run's retry with one 30 minutes later; it adds G5 and G6.
+// and G19 with the morning daily (schedSlot), and a failed run's retry with
+// one 30 minutes later; it adds G5 and G6. plans/oura-fetch-times.md moved
+// the slot to 12:00 local (2026-12-14T17:00:00Z) and t0 to 12:30, and adds
+// the evening run to G5 and the probe to G6.
 //
 // G12 to G16 are written as scenarios, so G19 can run them again with the
 // log captured. Each scenario returns the runs it expects, oldest first.
@@ -64,13 +66,13 @@ func scenarioImportThenMorning(t *testing.T, s *schedEnv) []kindOutcome {
 	return []kindOutcome{{"import", "ok"}, {"daily", "ok"}}
 }
 
-// schedPassEvery5 runs a pass every 5 minutes from t0+5 min to t0+24 h (288
-// passes), and returns the data requests with no next_token (first pages)
-// and the token calls of all of them.
-func schedPassEvery5(t *testing.T, s *schedEnv) (first []fullReq, tokenCalls int) {
+// schedPasses runs a pass every 5 minutes from start to end, both included,
+// and returns the data requests with no next_token (first pages) and the
+// token calls of all of them. It wants exactly n passes.
+func schedPasses(t *testing.T, s *schedEnv, start, end time.Time, n int) (first []fullReq, tokenCalls int) {
 	t.Helper()
 	passes := 0
-	for at := schedT0.Add(5 * time.Minute); !at.After(schedT0.Add(24 * time.Hour)); at = at.Add(5 * time.Minute) {
+	for at := start; !at.After(end); at = at.Add(5 * time.Minute) {
 		passes++
 		reqs, tokens := s.runDueAt(t, at)
 		tokenCalls += tokens
@@ -80,14 +82,22 @@ func schedPassEvery5(t *testing.T, s *schedEnv) (first []fullReq, tokenCalls int
 			}
 		}
 	}
-	if passes != 288 {
-		t.Fatalf("%d passes, want 288", passes)
+	if passes != n {
+		t.Fatalf("%d passes, want %d", passes, n)
 	}
 	return first, tokenCalls
 }
 
-// G5 (plans/oura-fewer-calls.md): a day of passes after the import costs
-// exactly one daily run: 23 first-page requests, no token call.
+// schedPassEvery5 runs a pass every 5 minutes from t0+5 min to t0+24 h (288
+// passes).
+func schedPassEvery5(t *testing.T, s *schedEnv) (first []fullReq, tokenCalls int) {
+	t.Helper()
+	return schedPasses(t, s, schedT0.Add(5*time.Minute), schedT0.Add(24*time.Hour), 288)
+}
+
+// G5 (plans/oura-fewer-calls.md, moved by plans/oura-fetch-times.md): a day
+// of passes after the import costs the 18:00 evening run and one daily run:
+// 6 + 23 = 29 first-page requests, no token call.
 func TestOuraSchedulerOneRunADay(t *testing.T) {
 	s := newSchedEnv(t)
 	uid := s.newSchedUser(t, schedTZ)
@@ -98,17 +108,23 @@ func TestOuraSchedulerOneRunADay(t *testing.T) {
 	counts := allCounts(t, s.syncEnv, uid)
 
 	first, tokens := schedPassEvery5(t, s)
-	if len(first) != 23 {
-		t.Errorf("%d first-page data requests in a day, want 23 (one daily run)", len(first))
+	if len(first) != 29 {
+		t.Errorf("%d first-page data requests in a day, want 29 (the evening run and one daily run)", len(first))
 	}
 	asked := map[string]int{}
 	for _, r := range first {
 		asked[r.dataType]++
 	}
+	twice := []string{"sleep", "workout", "daily_sleep", "daily_readiness", "daily_activity"}
 	for _, typ := range allTypes {
 		want := 1
-		if slices.Contains(sampleTypes, typ) {
+		switch {
+		case typ == "heartrate":
+			want = 4 // the evening run's one window, and the daily's three 7-day windows
+		case typ == "ring_battery_level":
 			want = 3 // 14 dates: three 7-day windows
+		case slices.Contains(twice, typ):
+			want = 2
 		}
 		if asked[typ] != want {
 			t.Errorf("%s asked %d times, want %d", typ, asked[typ], want)
@@ -117,11 +133,16 @@ func TestOuraSchedulerOneRunADay(t *testing.T) {
 	if tokens != 0 {
 		t.Errorf("token URL hit %d times, want 0", tokens)
 	}
-	s.checkRuns(t, uid, imp, runWant{"daily", dailyFrom, dayTo, "ok", nil, schedSlot})
+	s.checkRuns(t, uid, imp,
+		runWant{"hourly", "2026-12-11", t0To, "ok", nil, time.Date(2026, 12, 13, 23, 0, 0, 0, time.UTC)},
+		runWant{"daily", dailyFrom, dayTo, "ok", nil, schedSlot})
 	checkAllCounts(t, s.syncEnv, uid, counts)
 }
 
-// G6 (plans/oura-fewer-calls.md): the morning run follows PLAN_AT_LOCAL.
+// G6 (plans/oura-fewer-calls.md, moved by plans/oura-fetch-times.md): the
+// morning run follows PLAN_AT_LOCAL. At 07:00 last night's sleep is not in,
+// so it is a probe: sleep only, for last night's two dates. The passes start
+// at local midnight, after the 12-13 evening run stopped being due.
 func TestOuraSchedulerMorningFollowsPlanAt(t *testing.T) {
 	s := newSchedEnv(t)
 	uid := s.newSchedUser(t, schedTZ)
@@ -135,15 +156,23 @@ func TestOuraSchedulerMorningFollowsPlanAt(t *testing.T) {
 		t.Fatalf("MorningAt(07:00): %v", err)
 	}
 	s.morning = &morning
-	slot := time.Date(2026, 12, 14, 10, 30, 0, 0, time.UTC)
-	for at := schedT0.Add(5 * time.Minute); at.Before(slot); at = at.Add(5 * time.Minute) {
+	slot := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	for at := time.Date(2026, 12, 14, 5, 0, 0, 0, time.UTC); at.Before(slot); at = at.Add(5 * time.Minute) {
 		if reqs, _ := s.runDueAt(t, at); len(reqs) != 0 {
-			t.Fatalf("a run at %s, before 10:30Z: %d data requests, want 0", at.Format(time.RFC3339), len(reqs))
+			t.Fatalf("a run at %s, before 12:00Z: %d data requests, want 0", at.Format(time.RFC3339), len(reqs))
 		}
 	}
 	reqs, _ := s.runDueAt(t, slot)
-	s.checkRuns(t, uid, imp, runWant{"daily", dailyFrom, dayTo, "ok", nil, slot})
-	checkFetched(t, reqs, dailyFrom, dayTo)
+	s.checkRuns(t, uid, imp, runWant{"hourly", t0To, dayTo, "ok", nil, slot})
+	var first []fullReq // the fake pages sleep; count first pages, as G5 does
+	for _, r := range reqs {
+		if r.query.Get("next_token") == "" {
+			first = append(first, r)
+		}
+	}
+	if len(first) != 1 || first[0].dataType != "sleep" || first[0].query.Get("end_date") != "2026-12-15" {
+		t.Errorf("first-page requests at 12:00Z %v, want 1: sleep with end_date 2026-12-15", first)
+	}
 }
 
 // G13: connections that are error, revoked, pending or hold no token get no
@@ -329,7 +358,7 @@ func scenario409ThenReconnect(t *testing.T, s *schedEnv) []kindOutcome {
 	}
 	s.h.setHook(nil)
 
-	// The slot+2 h: revoked, so skipped.
+	// The slot+2 h (19:00Z, 14:00 local, before the evening run): revoked, so skipped.
 	t2 := schedSlot.Add(2 * time.Hour)
 	reqs, tokens := s.runDueAt(t, t2)
 	if len(reqs) != 0 || tokens != 0 {

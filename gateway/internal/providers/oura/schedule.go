@@ -19,10 +19,12 @@ const ImportDays = 180
 // Kinds of scheduled run, as stored in sync_runs.kind. Import and daily runs
 // are sweeps; the scheduler makes them. Page runs are stored as hourly, the
 // old 3-date kind, so no migration touches the CHECK (plans/oura-fewer-calls.md, A3).
+// So are the evening run (3 dates) and the morning probe (sleep only, 2
+// dates: plans/oura-fetch-times.md, A3).
 const (
 	KindImport = "import" // first run after a connect: ImportDays of history
-	KindDaily  = "daily"  // once a day, before the plan: the last 14 dates
-	KindHourly = "hourly" // a short run of PageTypes, on page open: the last 3 dates
+	KindDaily  = "daily"  // once a day, once last night is in: the last 14 dates
+	KindHourly = "hourly" // a short run: page open, 18:00, or the morning probe
 )
 
 // Outcomes of a scheduled run, as stored in sync_runs.outcome. Kept runs are
@@ -35,12 +37,16 @@ const (
 )
 
 const (
-	// morningLead is how long before PLAN_AT_LOCAL the morning run starts: the
-	// worker builds nights at most an hour after a fetch, plus the run, plus a
-	// minute's tick on each side (plans/oura-fewer-calls.md, Design 1).
-	morningLead = 90 * time.Minute
-	retryAfter  = 30 * time.Minute // a failed sweep's next try, until keepAfter
-	openEvery   = 30 * time.Minute // at most one page run per person this often
+	// morningLatest is the latest the daily waits for last night, local; the
+	// worker plans at 12:30 at the latest. eveningAt is the evening run's time
+	// (plans/oura-fetch-times.md, Answers Q1, Q2). Both are wall-clock.
+	morningLatest = 12 * time.Hour
+	eveningAt     = 18 * time.Hour
+	retryAfter    = 30 * time.Minute // a failed sweep's next try, until keepAfter
+	// latestRetry is a failed daily's next try on its own day, so a daily that
+	// fails at 12:00 keeps what works at 12:20, before the 12:30 plan.
+	latestRetry = 10 * time.Minute
+	openEvery   = 30 * time.Minute // at most one page run per person this often; also probes and evening tries
 	dailyDays   = 13               // From = To - 13: 14 dates
 	hourlyDays  = 2                // From = To - 2: 3 dates
 	keepAfter   = 2                // failed sweeps in a row before a sweep keeps what worked
@@ -51,9 +57,10 @@ const (
 var PageTypes = []string{"sleep", "workout", "daily_sleep", "daily_readiness", "daily_activity", "heartrate"}
 
 // PersonState is what NextRun and OpenRun need about one person: their zone,
-// their connection's imported_at, and a summary of their sync_runs rows.
-// Sweeps are import and daily runs; page runs move only LastStarted and
-// LastOutcome.
+// their connection's imported_at, the day of their newest main sleep, and a
+// summary of their sync_runs rows. Sweeps are import and daily runs; hourly
+// runs (page, evening, probe) move only LastStarted, LastOutcome, LastKept,
+// and, but for a probe, LastFetch.
 type PersonState struct {
 	TZ           string     // users.timezone
 	ImportedAt   *time.Time // connections.imported_at; nil: the next run is an import
@@ -64,20 +71,26 @@ type PersonState struct {
 	FailStreak   int        // newest sweeps in a row that are failed
 	SweepStarted *time.Time // newest sweep, any outcome; nil: none
 	SweepOutcome string     // that sweep's outcome; "" when there is none
+	SleepDay     *string    // day (YYYY-MM-DD) of the newest Oura long_sleep; nil: none
+	LastKept     *time.Time // newest kept run, any kind
+	LastFetch    *time.Time // newest run that is not a probe, any outcome
 }
 
 // Run is one scheduled run: its kind, its range (YYYY-MM-DD, both ends
-// included), and whether it keeps the types that finished when some fail.
+// included), whether it keeps the types that finished when some fail, and
+// whether it fetches sleep only (the morning probe).
 type Run struct {
 	Kind        string
 	From        string
 	To          string
 	KeepPartial bool
+	SleepOnly   bool
 }
 
 // MorningAt turns PLAN_AT_LOCAL (H:MM or HH:MM, as the worker reads it; empty
-// is 05:00) into the morning run's time after local midnight: morningLead
-// earlier, wrapped into one day.
+// is 05:00) into the morning run's time after local midnight: from then the
+// scheduler waits for last night, and the worker's plan with it
+// (plans/oura-fetch-times.md, Design 2).
 func MorningAt(planAt string) (time.Duration, error) {
 	planAt = strings.TrimSpace(planAt)
 	if planAt == "" {
@@ -94,33 +107,41 @@ func MorningAt(planAt string) (time.Duration, error) {
 	if h > 23 || m > 59 {
 		return 0, bad
 	}
-	day := 24 * time.Hour
-	at := time.Duration(h)*time.Hour + time.Duration(m)*time.Minute
-	return ((at-morningLead)%day + day) % day, nil
+	return time.Duration(h)*time.Hour + time.Duration(m)*time.Minute, nil
+}
+
+// localAt is the wall-clock time at (after local midnight) on now's date in
+// tz, back days days. time.Date works in the zone, so DST is handled.
+func localAt(tz string, now time.Time, at time.Duration, back int) time.Time {
+	loc := Zone(tz)
+	y, m, d := now.In(loc).Date()
+	return time.Date(y, m, d-back, int(at/time.Hour), int(at%time.Hour/time.Minute), 0, 0, loc)
 }
 
 // morningSlot is the newest time at or before now that is morning after a
-// local midnight in tz. time.Date works in the zone, so DST is handled.
+// local midnight in tz.
 func morningSlot(tz string, now time.Time, morning time.Duration) time.Time {
-	loc := Zone(tz)
-	y, m, d := now.In(loc).Date()
-	h, mi := int(morning/time.Hour), int(morning%time.Hour/time.Minute)
-	slot := time.Date(y, m, d, h, mi, 0, 0, loc)
-	if slot.After(now) {
-		slot = time.Date(y, m, d-1, h, mi, 0, 0, loc)
+	if slot := localAt(tz, now, morning, 0); !slot.After(now) {
+		return slot
 	}
-	return slot
+	return localAt(tz, now, morning, 1)
 }
 
-// NextRun decides whether the scheduler owes p a sweep at now and, if so,
-// what to fetch (plans/oura-fewer-calls.md, Design 1). morning is MorningAt's
+// NextRun decides whether the scheduler owes p a run at now and, if so, what
+// to fetch: a sweep (plans/oura-fewer-calls.md, Design 1), the morning probe
+// that stands in for today's daily until last night is in, or the evening
+// run (plans/oura-fetch-times.md, Designs 2 and 3). morning is MorningAt's
 // answer. It does no I/O.
 func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 	slot := morningSlot(p.TZ, now, morning)
+	to := Today(p.TZ, now)
+	todaySlot := slot.Equal(localAt(p.TZ, now, morning, 0)) // not a past day's slot
+	imported := p.ImportedAt != nil
 
-	// Rule 1: an import until one is kept, then one daily per slot.
-	if p.ImportedAt != nil && p.LastSweep != nil && !p.LastSweep.Before(slot) {
-		return Run{}, false
+	// Rule 1: an import until one is kept, then one daily per slot. With no
+	// sweep owed, the evening run may be.
+	if imported && p.LastSweep != nil && !p.LastSweep.Before(slot) {
+		return eveningRun(p, now, to)
 	}
 
 	// Rule 2. A sweep that failed since the slot waits; page runs do not
@@ -128,6 +149,9 @@ func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 	// only after a reconnect, so go now.
 	if p.SweepOutcome == OutcomeFailed && p.SweepStarted != nil && !p.SweepStarted.Before(slot) {
 		wait := retryAfter
+		if imported && todaySlot {
+			wait = latestRetry
+		}
 		if p.FailStreak > keepAfter {
 			wait = time.Hour
 		}
@@ -136,8 +160,18 @@ func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 		}
 	}
 
+	// Today's daily waits for last night until the latest time; meanwhile a
+	// probe asks for sleep only, at most every openEvery.
+	latest := localAt(p.TZ, now, max(morning, morningLatest), 0)
+	if imported && todaySlot && now.Before(latest) && !nightIn(p, to) {
+		if p.LastStarted != nil && now.Sub(*p.LastStarted) < openEvery {
+			return Run{}, false
+		}
+		return Run{Kind: KindHourly, From: to.AddDate(0, 0, -1).Format(time.DateOnly),
+			To: to.Format(time.DateOnly), SleepOnly: true}, true
+	}
+
 	// Rules 2 and 3 of plans/oura-scheduled-sync.md.
-	to := Today(p.TZ, now)
 	oldest := to.AddDate(0, 0, -ImportDays)
 	run := Run{Kind: KindImport}
 	from := oldest
@@ -164,12 +198,36 @@ func NextRun(p PersonState, now time.Time, morning time.Duration) (Run, bool) {
 	return run, true
 }
 
+// nightIn reports whether last night's main sleep is stored: its day is today.
+func nightIn(p PersonState, today time.Time) bool {
+	return p.SleepDay != nil && *p.SleepDay >= today.Format(time.DateOnly)
+}
+
+// eveningRun decides whether p owes the evening run at now: from eveningAt
+// local, until midnight, while no run was kept since eveningAt and none
+// started in the last openEvery. A try that starts at eveningAt + openEvery
+// or later is the last one, so there are at most 2 (plans/oura-fetch-times.md,
+// Design 3). It is a page run of today's last 3 dates.
+func eveningRun(p PersonState, now, today time.Time) (Run, bool) {
+	at := localAt(p.TZ, now, eveningAt, 0)
+	switch {
+	case now.Before(at),
+		p.LastKept != nil && !p.LastKept.Before(at),
+		p.LastStarted != nil && now.Sub(*p.LastStarted) < openEvery,
+		p.LastStarted != nil && !p.LastStarted.Before(at.Add(openEvery)):
+		return Run{}, false
+	}
+	return Run{Kind: KindHourly, From: today.AddDate(0, 0, -hourlyDays).Format(time.DateOnly),
+		To: today.Format(time.DateOnly)}, true
+}
+
 // OpenRun decides whether a page open may fetch for p at now: only after the
-// import, and when no run of any kind or outcome started in the last
-// openEvery. A page run fetches the last 3 dates of PageTypes, with no
-// catch-up, and is all or nothing (plans/oura-fewer-calls.md, Design 3).
+// import, and when no run but a probe started in the last openEvery
+// (plans/oura-fetch-times.md, Design 2). A page run fetches the last 3 dates
+// of PageTypes, with no catch-up, and is all or nothing
+// (plans/oura-fewer-calls.md, Design 3).
 func OpenRun(p PersonState, now time.Time) (Run, bool) {
-	if p.ImportedAt == nil || (p.LastStarted != nil && now.Sub(*p.LastStarted) < openEvery) {
+	if p.ImportedAt == nil || (p.LastFetch != nil && now.Sub(*p.LastFetch) < openEvery) {
 		return Run{}, false
 	}
 	to := Today(p.TZ, now)
@@ -212,7 +270,7 @@ type Scheduler struct {
 	Now        func() time.Time // nil: time.Now
 	Tick       time.Duration    // time between passes; 0: one minute
 	RunTimeout time.Duration    // most one run may take; 0: ten minutes
-	Morning    time.Duration    // the morning run's time after local midnight (MorningAt)
+	Morning    time.Duration    // the morning fetch's time after local midnight (MorningAt)
 }
 
 func (s *Scheduler) now() time.Time {
@@ -292,8 +350,9 @@ func (s *Scheduler) RunOpen(ctx context.Context, userID string) (kept bool, err 
 // together; an undone run's on the pool, after the rollback. A run cut by
 // shutdown (ctx ended) leaves no row, so the person is still due next time.
 // decide is asked again under the lock. tryLock: when another run holds the
-// lock, stop at once with no row instead of waiting. A page run (KindHourly)
-// fetches PageTypes only. It returns whether the run was kept.
+// lock, stop at once with no row instead of waiting. A probe fetches sleep
+// only; any other hourly run, PageTypes only. It returns whether the run was
+// kept.
 func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide func(PersonState, time.Time) (Run, bool), tryLock bool) bool {
 	timeout := s.RunTimeout
 	if timeout <= 0 {
@@ -306,7 +365,10 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide f
 	row := store.SyncRun{UserID: userID, Provider: "oura", Kind: run.Kind,
 		FromDay: run.From, ToDay: run.To, StartedAt: s.now()}
 	var names []string
-	if run.Kind == KindHourly {
+	switch {
+	case run.SleepOnly:
+		names = []string{"sleep"}
+	case run.Kind == KindHourly:
 		names = PageTypes
 	}
 	locked, kept := false, false
@@ -426,5 +488,8 @@ func personState(p store.SyncPerson) PersonState {
 		FailStreak:   p.FailStreak,
 		SweepStarted: p.SweepStarted,
 		SweepOutcome: p.SweepOutcome,
+		SleepDay:     p.SleepDay,
+		LastKept:     p.LastKept,
+		LastFetch:    p.LastFetch,
 	}
 }

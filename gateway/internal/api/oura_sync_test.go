@@ -114,14 +114,20 @@ func TestOuraSyncTyped(t *testing.T) {
 	}
 
 	// Every type was asked for the given range, by start_date and end_date.
+	// G1 of plans/oura-fetch-times.md: sleep asks one day more, so last
+	// night's sleep (its day is today) comes the same day; the others ask to.
 	seen := map[string]bool{}
 	for _, r := range env.fake.requests() {
 		seen[r.dataType] = true
 		if r.nextToken != "" {
 			continue
 		}
-		if r.startDate != "2026-11-01" || r.endDate == "" || r.endDate < "2026-12-01" {
-			t.Errorf("%s asked for start_date %q end_date %q, want 2026-11-01 and at least 2026-12-01", r.dataType, r.startDate, r.endDate)
+		wantEnd := "2026-12-01"
+		if r.dataType == "sleep" {
+			wantEnd = "2026-12-02"
+		}
+		if r.startDate != "2026-11-01" || r.endDate != wantEnd {
+			t.Errorf("%s asked for start_date %q end_date %q, want 2026-11-01 and %s", r.dataType, r.startDate, r.endDate, wantEnd)
 		}
 	}
 	if got := sortedKeys(seen); !slices.Equal(got, sortedCopy(shape1Types)) {
@@ -543,4 +549,43 @@ func TestOuraSyncNotice(t *testing.T) {
 		env.reconnect(t, actionURL, ouraScopes)
 		checkCleanSync(t, env, uid, "sleep", "daily_sleep")
 	})
+}
+
+// G1b of plans/oura-fetch-times.md: when Oura refuses sleep's end_date one
+// day after to (400 or 422), sleep is asked once more with end_date = to, and
+// the run goes on as before.
+func TestOuraSyncSleepEndDateRefused(t *testing.T) {
+	for _, status := range []int{http.StatusBadRequest, http.StatusUnprocessableEntity} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			env, h := newHookSyncEnv(t)
+			uid := env.newUser(t)
+			env.connect(t, uid, time.Now().Add(24*time.Hour))
+			fx := shape1Fixtures()
+			env.fake.setDocs("sleep", fx["sleep"]...)
+			h.setHook(func(w http.ResponseWriter, r *http.Request, dataType string) bool {
+				if dataType == "sleep" && r.URL.Query().Get("end_date") == "2026-12-02" {
+					writeJSONBody(w, status, `{"detail":"end_date is in the future"}`)
+					return true
+				}
+				return false
+			})
+
+			code, body := env.sync(t, uid, syncQuery("sleep"))
+			if code != http.StatusOK {
+				t.Fatalf("sync: status %d, want 200; body %s", code, body)
+			}
+			var ends []string
+			for _, r := range h.arrivals() {
+				if r.dataType == "sleep" && r.query.Get("next_token") == "" {
+					ends = append(ends, r.query.Get("end_date"))
+				}
+			}
+			if want := []string{"2026-12-02", "2026-12-01"}; !slices.Equal(ends, want) {
+				t.Errorf("%d sleep requests with end_date %v, want %d with %v", len(ends), ends, len(want), want)
+			}
+			checkReports(t, parseSync(t, body, false), map[string]typeReport{
+				"sleep": {Status: "ok", Fetched: 3, Inserted: 3, RawAppended: 3},
+			})
+		})
+	}
 }
