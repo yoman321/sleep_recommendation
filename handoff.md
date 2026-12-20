@@ -4,6 +4,8 @@ _Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #3
 
 ## Current work: shared-skills (branch `shared-skills`, main folder, from `origin/main` e510ce2; no plan: tooling only)
 
+- oura-fetch-times (branch `oura-fetch-times`, its own worktree): built from the frozen plan (`plans/oura-fetch-times.md`), gates first; `make test-full`, `vet`, `lint`, `build` pass. No PR yet. Next: build review, then the PR. After merge: restart the gateway and the worker (no migration).
+
 - Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
 - `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
 - The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
