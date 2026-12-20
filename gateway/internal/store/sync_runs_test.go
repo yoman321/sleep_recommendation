@@ -96,3 +96,66 @@ func TestSyncRunsStateSweepOnly(t *testing.T) {
 		t.Errorf("LastStarted = %s, want 2026-12-14T08:50:00Z (any kind)", got)
 	}
 }
+
+// addSleep adds an Oura sleep_sessions row of sleepType for day.
+func addSleep(t *testing.T, st *store.Store, uid, day, sleepType string) {
+	t.Helper()
+	if _, err := st.Pool.Exec(context.Background(), `INSERT INTO sleep_sessions
+		(user_id, source, source_id, day, start_at, end_at, tz, sleep_type)
+		VALUES ($1, 'oura', $2, $3::date, $3::date - interval '2 hours', $3::date + interval '6 hours', '-05:00', $4)`,
+		uid, "g7-"+day+"-"+sleepType, day, sleepType); err != nil {
+		t.Fatalf("add sleep %s %s: %v", day, sleepType, err)
+	}
+}
+
+// G7 of plans/oura-fetch-times.md: SleepDay is the newest Oura long_sleep's
+// day; LastKept the newest kept run of any kind; LastFetch the newest run that
+// is not a probe (an hourly run over 2 dates), any outcome.
+func TestSyncRunsStateFetchTimes(t *testing.T) {
+	st := openStore(t)
+	ctx := context.Background()
+	at := func(s string) time.Time {
+		v, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	state := func(uid string) store.SyncPerson {
+		t.Helper()
+		p, err := st.SyncRuns.State(ctx, uid, "oura")
+		if err != nil {
+			t.Fatalf("State: %v", err)
+		}
+		return p
+	}
+
+	a := syncUser(t, st, "g7-sleep-day")
+	addSleep(t, st, a, "2026-12-13", "long_sleep")
+	addSleep(t, st, a, "2026-12-14", "sleep")
+	if p := state(a); p.SleepDay == nil || *p.SleepDay != "2026-12-13" {
+		got := "null"
+		if p.SleepDay != nil {
+			got = *p.SleepDay
+		}
+		t.Errorf("SleepDay = %s, want 2026-12-13 (the newest long_sleep; a short sleep never counts)", got)
+	}
+
+	b := syncUser(t, st, "g7-last-kept")
+	addRun(t, st, b, "hourly", "2026-12-12", "2026-12-14", "ok", at("2026-12-14T09:00:00Z"))
+	addRun(t, st, b, "daily", "2026-12-01", "2026-12-14", "failed", at("2026-12-14T10:00:00Z"))
+	if got := fmtTime(state(b).LastKept); got != "2026-12-14T09:00:00Z" {
+		t.Errorf("LastKept = %s, want 2026-12-14T09:00:00Z (a failed run is not kept)", got)
+	}
+
+	c := syncUser(t, st, "g7-last-fetch")
+	addRun(t, st, c, "hourly", "2026-12-12", "2026-12-14", "ok", at("2026-12-14T09:00:00Z"))
+	addRun(t, st, c, "hourly", "2026-12-13", "2026-12-14", "ok", at("2026-12-14T10:00:00Z"))
+	pc := state(c)
+	if got := fmtTime(pc.LastFetch); got != "2026-12-14T09:00:00Z" {
+		t.Errorf("LastFetch = %s, want 2026-12-14T09:00:00Z (the page run; a probe never counts)", got)
+	}
+	if got := fmtTime(pc.LastStarted); got != "2026-12-14T10:00:00Z" {
+		t.Errorf("LastStarted = %s, want 2026-12-14T10:00:00Z (any kind)", got)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"slices"
 	"time"
@@ -241,9 +242,16 @@ func (c *Client) syncType(ctx context.Context, data *store.Store, s *Session, us
 		q := url.Values{}
 		if t.Query == QueryDates {
 			q.Set("start_date", from)
-			q.Set("end_date", to)
+			q.Set("end_date", endDate(t, to))
 		}
 		docs, err = s.List(ctx, t.Path, q)
+		if q.Get("end_date") != to && endRefused(err) {
+			// The day after to was refused: ask once more with end_date = to,
+			// as before. Last night then comes only after midnight.
+			slog.Info("oura sync: end_date after to refused; asking to", "type", t.Name)
+			q.Set("end_date", to)
+			docs, err = s.List(ctx, t.Path, q)
+		}
 	}
 	if err != nil {
 		status, err := c.refused(ctx, userID, t, err)
@@ -259,6 +267,27 @@ func (c *Client) syncType(ctx context.Context, data *store.Store, s *Session, us
 		}
 	}
 	return r, nil
+}
+
+// endDate is the end_date a QueryDates type asks for a range ending on to:
+// to itself, or the day after for an EndNextDay type. A to that does not
+// parse is sent as it is; the route checks the dates, so it cannot happen.
+func endDate(t DataType, to string) string {
+	if !t.EndNextDay {
+		return to
+	}
+	d, err := time.Parse(time.DateOnly, to)
+	if err != nil {
+		return to
+	}
+	return d.AddDate(0, 0, 1).Format(time.DateOnly)
+}
+
+// endRefused reports whether err is Oura refusing the request itself (400 or
+// 422), as it might an end_date in the future.
+func endRefused(err error) bool {
+	var se *StatusError
+	return errors.As(err, &se) && (se.Status == http.StatusBadRequest || se.Status == http.StatusUnprocessableEntity)
 }
 
 // refused turns a fetch error into the type's status: skipped_scope for a

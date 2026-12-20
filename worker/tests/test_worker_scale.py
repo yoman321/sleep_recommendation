@@ -257,9 +257,10 @@ def test_g9_stale_night(db_url, admin, make_user):
 
 
 def test_g9_first_plan_outside_window_is_sync(db_url, admin, make_user):
+    # The window ends an hour after the latest first plan, 12:30 (plans/oura-fetch-times.md, Design 6).
     uid = person(admin, make_user)
     fake = bf.FakeBatchClient(sync_reply())
-    run(db_url, "06:00", claude(fake))
+    run(db_url, "13:30", claude(fake))
     assert fake.created == [] and len(fake.calls) == 1 and len(recs(admin, uid)) == 1
 
 

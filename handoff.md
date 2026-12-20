@@ -1,16 +1,25 @@
 # Handoff
 
-_Last updated: 2026-12-20 (trim-rules PR #39 open; PR #37, PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (oura-fetch-times PR #40 open; sleep-focus-page PR #38 open; trim-rules PR #39 merged as 08d2934, shared-skills PR #37 as 92406c9). Older detail: `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: trim-rules (branch `trim-rules`, main folder, from `shared-skills` a07f59e, which is in `origin/main` (PR #37 merged); PR #39 targets `main`; no plan: docs only)
+## Current work: oura-fetch-times (branch `oura-fetch-times`, worktree `.claude/worktrees/oura-fetch-times`, from `origin/main` 92406c9; plan `plans/oura-fetch-times.md`, frozen)
 
-- Asked by the user, 2026-12-20: trim `AGENTS.md` and `docs/project.md` "as recommended", but "keep the files tree".
-- `docs/project.md`: 2810 → 1991 words. Detail any session does not need every time (Google Calendar, Oura scheduler, mail, the worker's plan and advice rules and settings, web screens, exact package versions) moved word for word to the new `docs/architecture.md`, linked from Stack. Models and Skills tables became one "Agents and skills" section. Invariants unchanged byte for byte.
-- `AGENTS.md`: the kit's copy is trimmed (kit 2968631): Replies moved to the kit's `personal.md`, loaded for every session from `~/.claude/CLAUDE.md` (created 2026-12-20, one `@` line); Sessions keeps its rules, not the step list; Boundaries is a Stop-and-ask item; "Before ending a session" is a Sessions bullet. Files list kept, as asked. This repo's `AGENTS.md` should become the kit's copy word for word; `.claude/settings.json` denies agents `Edit(./AGENTS.md)`, so the user copies it.
-- A fresh agent compared old and new line by line: 7 lost items, 5 changed meanings, 3 contradictions; all fixed before commit.
-- Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go 9 ok, worker 262 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- The user copied the kit's `AGENTS.md` (fe72494); it matches the kit byte for byte.
-- **Next:** the user reviews and merges PR #39.
+- Asked by the user, 2026-12-20: "every user should then have a data fetch 2 times a day, once at 6pm to help plan next day, and once at 5 am to plan the current day". Agreed sequence: fix the date bug; fetch and plan after the person wakes (latest 12:00 fetch, 12:30 plan); fetch at 18:00 and rule re-plan from 18:30 only after a change.
+- Found first: last night's `sleep` arrived a day late (the gateway sent `end_date` = today). `sleep` now asks one day more, with a fallback to the old date on a 400/422. Other types unchanged (BACKLOG).
+- User answers (`## Answers`): fixed times; evening rule re-plan allowed with claude (morning advice leaves the page for the evening, no extra call); batch kept (same cost); about 39 Oura requests a day (was 23) is fine.
+- Graded: 0 high, 6 medium, 5 low; all decided (`## Decisions`). No invariant changed.
+- Gates and replaced tests in 8fea9b9, each seen failing on its value. Built in af989a1, 70f4370, b6808fa (a replaced test counts first pages, as the file's others do), bb22a1a; docs 02f5849. Gates and build written by a subagent on the main session's model; checked here.
+- Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go all ok, worker 280 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
+- Build review: 2 low, decided (`plans/oura-fetch-times.impl-review.md`). Merged `origin/main` (trim-rules) in; the scheduler and worker lines moved to `docs/architecture.md`, where main put them. PR #40.
+- **Next:** the user reviews and merges PR #40. After merge: restart the gateway and the worker (no migration); check one real morning in `sync_runs` (probes as `hourly`, then a `daily`).
+
+## Open: sleep-focus-page (PR #38)
+
+- The page shows only what can change sleep. Detail: the PR and `plans/sleep-focus-page.md`. After merge: `make web-setup` in the main folder (`recharts` removed), restart `make web-dev`.
+
+## Done: trim-rules (PR #39, merged as 08d2934)
+
+- `AGENTS.md` is the kit's trimmed copy; `docs/project.md` trimmed, part detail in `docs/architecture.md`. Detail: `git show 08d2934:handoff.md`.
 
 ## Done: shared-skills (PR #37, merged as 92406c9)
 

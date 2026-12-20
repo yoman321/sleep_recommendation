@@ -45,6 +45,10 @@ type DataType struct {
 	// Single: the endpoint answers with one bare document, not a
 	// {"data": [...]} list (personal_info).
 	Single bool
+	// EndNextDay: end_date is asked one day after the range's last day. Oura
+	// gives a sleep only to a request whose end_date is after the sleep's
+	// day, and last night's day is today (plans/oura-fetch-times.md, Design 1).
+	EndNextDay bool
 	// typed writes one document of a ShapeTyped type to its typed table.
 	typed func(ctx context.Context, st *store.Store, userID string, doc []byte) (typedResult, error)
 }
@@ -57,7 +61,7 @@ type DataType struct {
 var DataTypes = []DataType{
 	{Name: "personal_info", Path: "personal_info", Query: QueryNone, Shape: ShapeRaw, Single: true},
 	{Name: "ring_configuration", Path: "ring_configuration", Query: QueryNone, Shape: ShapeRaw},
-	{Name: "sleep", Path: "sleep", Query: QueryDates, Shape: ShapeTyped, typed: writeSleep},
+	{Name: "sleep", Path: "sleep", Query: QueryDates, Shape: ShapeTyped, EndNextDay: true, typed: writeSleep},
 	{Name: "workout", Path: "workout", Query: QueryDates, Shape: ShapeTyped, typed: writeWorkout},
 	{Name: "daily_sleep", Path: "daily_sleep", Query: QueryDates, Shape: ShapeTyped, typed: writeDailyScore("daily_sleep")},
 	{Name: "daily_readiness", Path: "daily_readiness", Query: QueryDates, Shape: ShapeTyped, typed: writeDailyScore("daily_readiness")},

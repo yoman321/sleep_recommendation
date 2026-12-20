@@ -295,9 +295,10 @@ func run() error {
 		close(schedDone)
 		slog.Info("oura scheduler off (OURA_SCHEDULER=off)")
 	default:
-		// The morning run comes before the worker's plan, so both read
-		// PLAN_AT_LOCAL (plans/oura-fewer-calls.md). Read here only, so the CLI
-		// never fails on it.
+		// The morning fetch starts at PLAN_AT_LOCAL, and the worker's first
+		// plan waits for it from then, so both read it
+		// (plans/oura-fetch-times.md). Read here only, so the CLI never fails
+		// on it.
 		morning, err := oura.MorningAt(os.Getenv("PLAN_AT_LOCAL"))
 		if err != nil {
 			return err
