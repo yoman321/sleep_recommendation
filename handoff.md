@@ -1,18 +1,20 @@
 # Handoff
 
-_Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (oura-fetch-times built, PR next; sleep-focus-page PR #38 open; shared-skills PR #37 merged as 92406c9). Older detail: `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: shared-skills (branch `shared-skills`, main folder, from `origin/main` e510ce2; no plan: tooling only)
+## Current work: oura-fetch-times (branch `oura-fetch-times`, worktree `.claude/worktrees/oura-fetch-times`, from `origin/main` 92406c9; plan `plans/oura-fetch-times.md`, frozen)
 
-- oura-fetch-times (branch `oura-fetch-times`, its own worktree): built from the frozen plan (`plans/oura-fetch-times.md`), gates first; `make test-full`, `vet`, `lint`, `build` pass. No PR yet. Next: build review, then the PR. After merge: restart the gateway and the worker (no migration).
+- Asked by the user, 2026-12-20: "every user should then have a data fetch 2 times a day, once at 6pm to help plan next day, and once at 5 am to plan the current day". Agreed sequence: fix the date bug; fetch and plan after the person wakes (latest 12:00 fetch, 12:30 plan); fetch at 18:00 and rule re-plan from 18:30 only after a change.
+- Found first: last night's `sleep` arrived a day late (the gateway sent `end_date` = today). `sleep` now asks one day more, with a fallback to the old date on a 400/422. Other types unchanged (BACKLOG).
+- User answers (`## Answers`): fixed times; evening rule re-plan allowed with claude (morning advice leaves the page for the evening, no extra call); batch kept (same cost); about 39 Oura requests a day (was 23) is fine.
+- Graded: 0 high, 6 medium, 5 low; all decided (`## Decisions`). No invariant changed.
+- Gates and replaced tests in 8fea9b9, each seen failing on its value. Built in af989a1, 70f4370, b6808fa (a replaced test counts first pages, as the file's others do), bb22a1a; docs 02f5849. Gates and build written by a subagent on the main session's model; checked here.
+- Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go all ok, worker 280 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
+- **Next:** build review, PR. After merge: restart the gateway and the worker (no migration); check one real morning in `sync_runs` (probes as `hourly`, then a `daily`).
 
-- Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
-- `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
-- The kit skills read this repo's facts from `docs/project.md`, so it gains Commands → Verify, Databases, Routes (taken from the removed copies). The Skills section says where the shared skills live.
-- `test` stays here: it is this repo's own. `AGENTS.md` is unchanged.
-- Second ask, same day: "remove them from this repo, and move them to the base ~/.claude/agents". `planner`, `plan-grader`, `build-reviewer` now come from the kit, linked into `~/.claude/agents/`; `.claude/agents/` is removed here. The `feature` skill calls them by name. This repo's `build-reviewer` had a project security list; every item is already under Invariants, which the kit's reads. Its paid-call fact moved to a new Stack → "Paid calls" line, which the kit's reads.
-- No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
-- **Next:** the user reviews and merges the PR. Nothing to restart.
+## Open: sleep-focus-page (PR #38)
+
+- The page shows only what can change sleep. Detail: the PR and `plans/sleep-focus-page.md`. After merge: `make web-setup` in the main folder (`recharts` removed), restart `make web-dev`.
 
 ## Done: short-night-warning (PR #36, merged as e510ce2)
 
