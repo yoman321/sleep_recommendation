@@ -56,7 +56,7 @@ _Last updated: 2026-12-19 (shared-skills PR open; PR #36, #34, #35, #32, #33, #3
 6. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days).
 7. On or after 2026-12-22: claim the Max plan's API credits.
 8. Old merged branches on GitHub may be deleted.
-9. `AGENTS.md` line 14 still says the skills are in `.claude/skills/`. The kit's copy is fixed (kit 0048542); this repo's needs the same line, and `.claude/settings.json` denies agents `Edit(./AGENTS.md)`, so the user makes it. Checked 2026-12-19: a fresh headless Claude in this repo (no `.claude/agents/` here) lists `planner`, `plan-grader`, `build-reviewer` and the five shared skills plus `test`.
+9. Done: `AGENTS.md` line 14 now names `~/.claude/skills/` and `~/.claude/agents/`, the same line as the kit (kit 0048542). The user made the edit (`.claude/settings.json` denies agents `Edit(./AGENTS.md)`). Checked 2026-12-19: a fresh headless Claude in this repo (no `.claude/agents/` here) lists `planner`, `plan-grader`, `build-reviewer` and the five shared skills plus `test`.
 10. For the kit's `AGENTS.md` to load from `~/.claude/CLAUDE.md` too (not done): `echo '@~/Desktop/agent-kit/AGENTS.md' >> ~/.claude/CLAUDE.md`. Not needed while this repo keeps its own `AGENTS.md`.
 
 ## Open work

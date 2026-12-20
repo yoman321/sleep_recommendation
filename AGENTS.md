@@ -11,7 +11,7 @@ Read fully before writing code.
 - `BACKLOG.md` — work not yet started.
 - `README.md` — human setup.
 - `docs/gotchas.md` — known issues, symptom → fix. Read it if it exists. Delete entries whose cause is fixed.
-- `.claude/skills/` — the step-by-step workflows. `triage` starts every request. `feature` takes one feature from plan to pull request. This file wins if they disagree.
+- `~/.claude/skills/` and `~/.claude/agents/` — the shared step-by-step workflows and agents, linked from the agent kit. `triage` starts every request. `feature` takes one feature from plan to pull request. This file wins if they disagree. A skill for one project only goes in its `.claude/skills/`, with a name no shared skill uses.
 
 ## Sessions
 
