@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 merged as e510ce2). Older detail: `git show c82b7c4:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-19 (sleep-focus-page PR #38 open; shared-skills PR #37 merged as 92406c9; PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: sleep-focus-page (branch `sleep-focus-page`, worktree `.claude/worktrees/sleep-focus-page`, from `origin/main` e510ce2; plan `plans/sleep-focus-page.md`, frozen)
 
@@ -11,13 +11,18 @@ _Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 
 - Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 74 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
 - `web/node_modules` in this worktree is now a real install (from the npm cache), not the link to the main folder's. The main folder's `web/node_modules` still has `recharts` until `make web-setup` runs there after the merge.
 - Build review: 0 high, 1 medium, 2 low, all fixed on the screen (`plans/sleep-focus-page.impl-review.md`); checks rerun, all exit 0.
+- PR #38. `origin/main` (shared-skills) merged into the branch; only `handoff.md` conflicted.
 - **Next:** the user reviews and merges the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
 - Proposed separately (a card, not started): fetch today's Oura daily docs. Today's `daily_activity` never arrives the same day (gateway sends `end_date` = today). BACKLOG has it too.
 - Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
 
+## Done: shared-skills (PR #37, merged as 92406c9)
+
+- `triage`, `feature`, `investigate`, `project-status` and the three agents now come from the user's agent kit, linked into `~/.claude/`; this repo keeps only `test`. Detail: `git show 92406c9:handoff.md`. Nothing to restart.
+
 ## Done: short-night-warning (PR #36, merged as e510ce2)
 
-- `plan->'late_busy'` and `plan->'early_start'` from `busy_warnings.py`, shown by `warningLines`. Detail: `git show c82b7c4:handoff.md`. After it: restart the worker.
+- `plan->'late_busy'` and `plan->'early_start'` warnings, shown on the page. Detail: `git show e510ce2:handoff.md`. After it: restart the worker (no migration). Open: with `PLANNER=claude`, a block added after the night's model plan gets no warning that night (BACKLOG).
 
 ## Done: fix-loadmail-env (PR #34, merged) and test-skill (PR #35, merged as fbf26a3)
 
@@ -27,15 +32,9 @@ _Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 
 
 - One model answer a night. Detail: `git show f3fe6f1:handoff.md`. After it: restart the worker.
 
-## Done: oura-fewer-calls (PR #33, merged) (branch `oura-fewer-calls`, worktree `.claude/worktrees/oura-fewer-calls`, from `origin/main` 1adfe2b; plan `plans/oura-fewer-calls.md`, frozen)
+## Done: oura-fewer-calls (PR #33, merged as 0ac2f47)
 
-- Asked by the user, 2026-12-18: "add also this feature to lower the oura api calls", after: one fetch in the morning before the plan, one on page open, no hourly timer.
-- Plan graded (1 high, 3 medium, 4 low), all applied (`## Decisions` in the plan). The high one: StrictMode would drop the page's first refresh result; fixed with `oneRefresh`.
-- Gates G1–G12 and the replaced hourly gates with compile-only stubs, committed in b68e05c, each seen failing on a number (G5: 460 requests a day, want 23). Built in c7d6c98 (store), 874f30f (oura), 3fb3e00 (route `POST .../connections/oura/refresh`, `main.go` reads `PLAN_AT_LOCAL`), 22dd027 (web), docs in 0d78ba8. Gates and build written by a subagent on the main session's model; checked here (test files unchanged since b68e05c, no stubs left).
-- Verified 2026-12-18 on `sleep_planner_test_oura`: `make test-full` (Go all ok, worker 246, web 57 pass); `vet`, `lint`, `build` exit 0.
-- `web/node_modules` here is a symlink to the main folder's (not committed). On a brand-new test database the first `make test-full` once failed `TestCLIProcess` ("relation users does not exist"), then passed every run.
-- Build review: no findings (`plans/oura-fewer-calls.impl-review.md`).
-- Merged as PR #33 (0ac2f47). After it: restart the gateway (it now reads `PLAN_AT_LOCAL`).
+- One Oura run each morning before the plan, one on page open, no hourly timer. Detail: `git show e510ce2:handoff.md`. After it: restart the gateway (it now reads `PLAN_AT_LOCAL`).
 
 ## Done: MIT license (PR #31, merged)
 
@@ -53,10 +52,11 @@ _Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 
 - `PLANNER_BATCH` on by default: the night's first plan goes in a batch (stored by ~90 min after `PLAN_AT_LOCAL` at worst).
 - `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
 - In the sandbox: `make test-full TEST_DATABASE_URL=...`; `gh` runs outside it; `api.anthropic.com` is blocked and `.env` cannot be read (`docs/gotchas.md`). `git worktree add` and git writes in a worktree run outside the sandbox.
+- Shared skills and agents live in the agent kit, not this repo (shared-skills). A change to them is made in `~/Desktop/agent-kit` and committed there, never by PR here.
 
 ## Needs the user
 
-1. After PR #30, #32 and #33 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
+1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
 4. Your own login: `make admin ARGS='user set-email --user <id> --email <you>'`, then Forgot password.
@@ -64,9 +64,12 @@ _Last updated: 2026-12-19 (sleep-focus-page PR open; short-night-warning PR #36 
 6. Google Calendar: reconnect about 2026-12-23 (Testing mode ends it every 7 days).
 7. On or after 2026-12-22: claim the Max plan's API credits.
 8. Old merged branches on GitHub may be deleted.
+9. Done: `AGENTS.md` line 14 now names `~/.claude/skills/` and `~/.claude/agents/`, the same line as the kit (kit 0048542). The user made the edit (`.claude/settings.json` denies agents `Edit(./AGENTS.md)`). Checked 2026-12-19: a fresh headless Claude in this repo (no `.claude/agents/` here) lists `planner`, `plan-grader`, `build-reviewer` and the five shared skills plus `test`.
+10. For the kit's `AGENTS.md` to load from `~/.claude/CLAUDE.md` too (not done): `echo '@~/Desktop/agent-kit/AGENTS.md' >> ~/.claude/CLAUDE.md`. Not needed while this repo keeps its own `AGENTS.md`.
 
 ## Open work
 
 - `BACKLOG.md` "Found while working": wait for last night before the morning plan; AI off after 2 plans; calendar fetch cadence; print the difference from usual in a recap line; a clockless "last coffee" still passes; `warnings_for` compares to the second; store a dropped item's category; cut the research list in the prompt; "Daylight" label on an evening dim-lights item; no retry when the worst line is missed; no code nap item; `PlanSetup.legend` and `load_legend` unused.
 - The worker checks once a minute (`TICK_SECONDS = 60`); a direct call takes ~80 s.
 - Phase 4 of `plans/day-plan.md`: the real run against the real calendar.
+- Cloud sessions and other clones do not see the shared skills or agents (they live in `~/.claude`). Copy them in if that is ever needed (`KIT.md` in the kit).

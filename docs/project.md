@@ -42,6 +42,30 @@ make web-dev                                     # the web app on http://localho
 
 The main folder (the first line of `git worktree list`) is the copy that `make run` and `make worker-run` run. A pull request merged on GitHub does not change it: it stays on its old branch until `git switch main && git merge --ff-only origin/main`, and a running gateway or worker keeps the old code until restarted. The `triage` skill does this switch at the start of a session when it is safe (step 0). New branches never need it: they start from `origin/main`.
 
+### Verify
+
+Before a pull request (`feature` skill, step 7). Each must exit 0:
+
+```bash
+make test-full TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"
+```
+
+```bash
+for t in vet lint build; do make $t >/dev/null 2>&1; echo "$t: $?"; done
+```
+
+Check that the database tests ran, not skipped: from `gateway/`, `go test -count=1 -v ./internal/... -run '<gates>'` with the same `TEST_DATABASE_URL`. `make: stat: .env: Operation not permitted` is the sandbox and is harmless.
+
+### Databases
+
+- `sleep_planner_test`: the test database. Use it freely. One Go test against it: `make test-one RUN=TestName PKG=./internal/api TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
+- `sleep_planner_try`: scratch database for a paid test run.
+- `sleep_planner`: the user's real Oura data. Ask before reading it.
+
+### Routes
+
+List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/api/*.go`.
+
 ## Stack
 
 - Go 1.25+ (`go.mod` says `go 1.25.0`). Module `sleepplanner/gateway`, in `gateway/`. Run Go commands from there, or through `make`.
@@ -60,6 +84,7 @@ The main folder (the first line of `git worktree list`) is the copy that `make r
 - Worker settings from the environment: `DATABASE_URL`, `PLAN_AT_LOCAL` (HH:MM, each person's own zone; default 05:00; the gateway reads it too, for the Oura morning run), `RESEARCH_DIR` (default `data/research`), `RULES_FILE` (default `worker/rules/rules-2.toml`; a file without the day knobs turns the plan step off), `PLANNER` (`none` or `claude`; default `none`), `PLANNER_MODEL` (default `claude-haiku-5-5`; `plans/llm-prompt-3.md` D1), `PLANNER_BATCH` (`on` or `off`; default `on`: with `PLANNER=claude` the night's first plan, made in the hour after `PLAN_AT_LOCAL`, goes in one Message Batch per pass and is read on later passes; `plans/worker-scale.md`).
 - Web app in `web/` (`plans/web-app.md`), run by Node 25+ (`.ts` runs as is; tests use `node --test`, no test library). Packages, exact versions in `web/package.json`, locked in `web/package-lock.json`: `react` and `react-dom` 19.3.1, and dev only `vite` 8.4.4, `typescript` 7.0.2, `@types/react` 19.3.4, `@types/react-dom` 19.3.0. Nothing else: no chart library (`recharts` was removed in `plans/sleep-focus-page.md`), no `@vitejs/plugin-react` (Vite 8 builds JSX itself through its `oxc` setting in `web/vite.config.ts`) and no `@types/node` (`web/src/node-shims.d.ts` declares the few Node names the tests and lint use).
 - Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
+- Paid calls: the worker with `PLANNER=claude` bills `ANTHROPIC_API_KEY`, not the Claude plan (one Messages call or Message Batch request per model plan). A default run (`PLANNER` unset or `none`) and every test reach none. Nothing else costs money.
 
 ## Style
 
@@ -114,7 +139,7 @@ func (in *ConnectionInput) Normalize() error {
 
 ## Models
 
-Which model runs each step of a session (`AGENTS.md` → Sessions). Each agent's model is set in its own file under `.claude/agents/`; change both together.
+Which model runs each step of a session (`AGENTS.md` → Sessions). The three agents live in the user's agent kit, linked into `~/.claude/agents/`, not in this repo; each one's model is set in its own file there. Change both together.
 
 | Step | Who | Model |
 |---|---|---|
@@ -127,7 +152,7 @@ The worker's planner model is a product setting, not an agent's: `PLANNER_MODEL`
 
 ## Skills
 
-Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
+The shared workflows (`triage`, `feature`, `investigate`, `project-status`, `research`) live in the user's agent kit, linked into `~/.claude/skills/`; they are not in this repo, and read this project's facts from this file (Commands → Verify, Databases, Routes). A skill for this repo only goes in `.claude/skills/<name>/SKILL.md`, with a name no shared skill uses: a shared skill wins a name clash. Claude picks one by its `description` line; typing `/<name>` forces it. Each follows `AGENTS.md`, which wins if they disagree.
 
 | Skill | Use for | Changes code |
 |---|---|---|
@@ -135,4 +160,5 @@ Reusable workflows in `.claude/skills/<name>/SKILL.md`. Claude picks one by its 
 | `feature` | Build or change behavior, plan to pull request. | Yes |
 | `investigate` | "Why does X happen?", a failing test, an error. | No |
 | `project-status` | "What is left?", "What blocks the front end?", "What next?" | No |
-| `test` | "Run the tests", a full regression. Brings worker and web packages up to date (`make worker-setup`; `make web-setup` only when the lock file changed), then `make build`, `vet`, `lint`, `test-full`, and reports each. | No |
+| `research` | "Find ideas for X": searches the web and connected tools, answers with sources. | No |
+| `test` (this repo only) | "Run the tests", a full regression. Brings worker and web packages up to date (`make worker-setup`; `make web-setup` only when the lock file changed), then `make build`, `vet`, `lint`, `test-full`, and reports each. | No |
