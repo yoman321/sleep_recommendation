@@ -9,7 +9,8 @@ _Last updated: 2026-12-20 (trim-rules PR #39 open; PR #37, PR #36, #34, #35, #32
 - `AGENTS.md`: the kit's copy is trimmed (kit 2968631): Replies moved to the kit's `personal.md`, loaded for every session from `~/.claude/CLAUDE.md` (created 2026-12-20, one `@` line); Sessions keeps its rules, not the step list; Boundaries is a Stop-and-ask item; "Before ending a session" is a Sessions bullet. Files list kept, as asked. This repo's `AGENTS.md` should become the kit's copy word for word; `.claude/settings.json` denies agents `Edit(./AGENTS.md)`, so the user copies it.
 - A fresh agent compared old and new line by line: 7 lost items, 5 changed meanings, 3 contradictions; all fixed before commit.
 - Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go 9 ok, worker 262 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- **Next:** the user runs `cp ~/Desktop/agent-kit/AGENTS.md AGENTS.md` on this branch; then commit it.
+- The user copied the kit's `AGENTS.md` (fe72494); it matches the kit byte for byte.
+- **Next:** the user reviews and merges PR #39.
 
 ## Done: shared-skills (PR #37, merged as 92406c9)
 
