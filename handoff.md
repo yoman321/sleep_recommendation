@@ -1,17 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-20 (trim-rules PR open, stacked on shared-skills PR #37; PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (trim-rules PR #39 open; PR #37, PR #36, #34, #35, #32, #33, #31, #30 merged). Older detail: `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: trim-rules (branch `trim-rules`, main folder, from `shared-skills` c1f7429+; PR base `shared-skills`; no plan: docs only)
+## Current work: trim-rules (branch `trim-rules`, main folder, from `shared-skills` a07f59e, which is in `origin/main` (PR #37 merged); PR #39 targets `main`; no plan: docs only)
 
 - Asked by the user, 2026-12-20: trim `AGENTS.md` and `docs/project.md` "as recommended", but "keep the files tree".
 - `docs/project.md`: 2810 → 1991 words. Detail any session does not need every time (Google Calendar, Oura scheduler, mail, the worker's plan and advice rules and settings, web screens, exact package versions) moved word for word to the new `docs/architecture.md`, linked from Stack. Models and Skills tables became one "Agents and skills" section. Invariants unchanged byte for byte.
 - `AGENTS.md`: the kit's copy is trimmed (kit 2968631): Replies moved to the kit's `personal.md`, loaded for every session from `~/.claude/CLAUDE.md` (created 2026-12-20, one `@` line); Sessions keeps its rules, not the step list; Boundaries is a Stop-and-ask item; "Before ending a session" is a Sessions bullet. Files list kept, as asked. This repo's `AGENTS.md` should become the kit's copy word for word; `.claude/settings.json` denies agents `Edit(./AGENTS.md)`, so the user copies it.
 - A fresh agent compared old and new line by line: 7 lost items, 5 changed meanings, 3 contradictions; all fixed before commit.
 - Verified 2026-12-20 on `sleep_planner_test`: `make test-full` (Go 9 ok, worker 262 passed, web 60 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- **Next:** the user runs `cp ~/Desktop/agent-kit/AGENTS.md AGENTS.md` on this branch; then commit it. Merge PR #37 first, then this one.
+- **Next:** the user runs `cp ~/Desktop/agent-kit/AGENTS.md AGENTS.md` on this branch; then commit it.
 
-## PR open: shared-skills (PR #37, branch `shared-skills`)
+## Done: shared-skills (PR #37, merged as 92406c9)
 
 - Asked by the user, 2026-12-19: "move my skills to the .claude directory for skills, and then remove the skills from this repo".
 - `triage`, `feature`, `investigate`, `project-status` now come from the user's agent kit (`~/Desktop/agent-kit/.claude/skills/`), linked into `~/.claude/skills/` with `research`. This repo's copies are removed. The repo's project-only fixes to them were first merged back into the kit, made project-neutral (kit commits 974bc60, f7fc87a).
@@ -19,7 +19,7 @@ _Last updated: 2026-12-20 (trim-rules PR open, stacked on shared-skills PR #37; 
 - `test` stays here: it is this repo's own. `AGENTS.md` is unchanged.
 - Second ask, same day: "remove them from this repo, and move them to the base ~/.claude/agents". `planner`, `plan-grader`, `build-reviewer` now come from the kit, linked into `~/.claude/agents/`; `.claude/agents/` is removed here. The `feature` skill calls them by name. This repo's `build-reviewer` had a project security list; every item is already under Invariants, which the kit's reads. Its paid-call fact moved to a new Stack → "Paid calls" line, which the kit's reads.
 - No planner or grader: no behavior changes, only agent tooling and docs. Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 60 pass); `vet`, `lint`, `build` exit 0.
-- **Next:** the user reviews and merges PR #37. Nothing to restart.
+- Merged. Nothing to restart.
 
 ## Done: short-night-warning (PR #36, merged as e510ce2)
 
