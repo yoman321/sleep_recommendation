@@ -164,8 +164,14 @@ func TestOuraSchedulerMorningFollowsPlanAt(t *testing.T) {
 	}
 	reqs, _ := s.runDueAt(t, slot)
 	s.checkRuns(t, uid, imp, runWant{"hourly", t0To, dayTo, "ok", nil, slot})
-	if len(reqs) != 1 || reqs[0].dataType != "sleep" || reqs[0].query.Get("end_date") != "2026-12-15" {
-		t.Errorf("requests at 12:00Z %v, want 1: sleep with end_date 2026-12-15", reqs)
+	var first []fullReq // the fake pages sleep; count first pages, as G5 does
+	for _, r := range reqs {
+		if r.query.Get("next_token") == "" {
+			first = append(first, r)
+		}
+	}
+	if len(first) != 1 || first[0].dataType != "sleep" || first[0].query.Get("end_date") != "2026-12-15" {
+		t.Errorf("first-page requests at 12:00Z %v, want 1: sleep with end_date 2026-12-15", first)
 	}
 }
 
