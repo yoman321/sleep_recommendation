@@ -43,6 +43,7 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- `TestOuraSchedulerSecondRunner` failed once in `make test-full` on 2026-12-20 (two `import` rows for one person, every request sent twice), then passed 20 of 20 alone and on the full rerun. Same gateway code as `main` after oura-fetch-times. Either the test's wait (it counts any ungranted advisory lock in the database, so another package's test can end it early) or a real double import. Find which. Found while merging `main` into sleep-focus-page.
 - The page refresh (`oura.PageTypes`) still fetches `daily_activity` and `heartrate`, which the page no longer shows: drop them to save Oura calls (gateway change). Out of `plans/sleep-focus-page.md`.
 - The worker ignores `users.default_sleep_need_minutes` set in setup; the plan's need (and so the page's sleep debt) uses 8 h or the rested-night need. Out of `plans/sleep-focus-page.md`.
 - A rules knob for the 7-hour nap cutoff (`NAP_CUTOFF_HOURS` in `web/src/lib/focus.ts` is the only copy). Out of `plans/sleep-focus-page.md`.
