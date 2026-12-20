@@ -43,6 +43,8 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- A person who connects after today's morning slot gets no probe: the worker plans right after the import, maybe without last night, and with a model planner that is the night's one model answer. Fix: probe when today's only kept sweep is an import and `SleepDay` is not today. Out of `plans/oura-fetch-times.impl-review.md` (finding 1).
+
 - Calendar warnings go stale with a model planner: a busy block added after the night's model plan makes no re-plan (one model answer a night), so `late_busy`/`early_start` stay as they were. Refreshing code-made keys without a model call touches the "never overwritten" and "one model answer" invariants. Out of `plans/short-night-warning.md`.
 - Tell the model about a late block or a short get-ready time, so its advice can answer them. Out of `plans/short-night-warning.md`.
 - A busy block that crosses 04:00 overnight, and shift work, get no late-busy warning. Out of `plans/short-night-warning.md`.
