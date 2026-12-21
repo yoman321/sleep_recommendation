@@ -128,6 +128,11 @@ func schedScratchDB(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("parse TEST_DATABASE_URL: %v", err)
 	}
 	u.Path = "/" + name
+	// G23 holds 4 connections at once; leave room over pgxpool's floor of 4
+	// (plans/fix-flaky-second-runner.md, Decisions round 1).
+	q := u.Query()
+	q.Set("pool_max_conns", "8")
+	u.RawQuery = q.Encode()
 	pool, err := db.Open(ctx, u.String())
 	if err != nil {
 		t.Fatal(err)

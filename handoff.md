@@ -1,24 +1,21 @@
 # Handoff
 
-_Last updated: 2026-12-20 (sleep-focus-page PR #38 open; double Oura import found, not fixed; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-20 (fix-flaky-second-runner PR open; sleep-focus-page PR #38 merged as b54159a; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: sleep-focus-page (branch `sleep-focus-page`, worktree `.claude/worktrees/sleep-focus-page`, from `origin/main` e510ce2; plan `plans/sleep-focus-page.md`, frozen)
+## Current work: fix-flaky-second-runner (branch `fix-flaky-second-runner`, from `origin/main` b54159a; plan `plans/fix-flaky-second-runner.md`, frozen)
 
-- Asked by the user, 2026-12-19: the page should show only details that can affect sleep, not generic data such as steps.
-- Web only. Removed: steps, calories, activity score, the steps chart, the heart-rate chart, `activity.ts`, `kcal`, and the `recharts` package (with `react-is`; removal approved, Q4). "Today, before bed" judges today's workouts (only hard ones past the cutoff warn, Q1) and naps (7 h, F053) against tonight's plan. "How you slept" adds bed and wake vs usual, "Far from your usual" (mirrors `recap.py`, readiness and the rested rating included, Q3), and sleep debt with extra sleep on its own line, never netted (Q2). All logic in `web/src/lib/focus.ts`.
-- Graded twice: Review 1 (0 high, 3 medium, 3 low) and Review 2 (0 high, 2 medium, 3 low), all applied (`## Decisions`, `## Decisions 2`).
-- Gates G1–G13 committed alone in 2f22650, all 20 gate tests seen failing on a value. Built in a6ad7c4.
-- Verified 2026-12-19 on `sleep_planner_test`: `make test-full` (Go all ok, worker 262 passed, web 74 pass, 0 skipped); `vet`, `lint`, `build` exit 0.
-- `web/node_modules` in this worktree is now a real install (from the npm cache), not the link to the main folder's. The main folder's `web/node_modules` still has `recharts` until `make web-setup` runs there after the merge.
-- Build review: 0 high, 1 medium, 2 low, all fixed on the screen (`plans/sleep-focus-page.impl-review.md`); checks rerun, all exit 0.
-- PR #38. `origin/main` merged in twice: shared-skills (only `handoff.md` conflicted), then 2026-12-20 trim-rules and oura-fetch-times (`BACKLOG.md`, `README.md`, `docs/project.md`, `handoff.md`). The web-app detail now sits in `docs/architecture.md`, where trim-rules moved it; `docs/project.md` keeps the `focus.ts`/`recap.py` mirror rule. The BACKLOG `end_date` line was dropped: oura-fetch-times fixed `sleep` and left the `workout`/`daily_activity` check in BACKLOG. Checks rerun after the merge.
-- **Next:** the user reviews and merges the PR. After the merge: in the main folder, `make web-setup`, then restart `make web-dev`. No gateway, worker or migration change.
+- Asked by the user, 2026-12-20: "there is a new issue for flaky test, fix it" (the BACKLOG "Double Oura import" entry: `TestOuraSchedulerSecondRunner` failed about 1 run in 20).
+- Cause: a real double import, not the test. `runOne` set `connections.imported_at` on the pool after the import's commit (and `MarkSynced` ran before it). A runner waiting on the person's lock got it at the commit, saw the import row with `imported_at` null, and imported 180 days again. The other suspect (the test's wait seeing other packages' locks) is ruled out: each scheduler test has its own scratch database.
+- Fix: `imported_at` is written in `BeforeCommit`, so data, `sync_runs` row and `imported_at` commit together (`schedule.go`); `sync.go` comment notes the one exception to "pool only". A connection deleted mid-import now undoes that import (A5).
+- Gates (ff196d0, alone): G23 `TestOuraSchedulerSecondRunnerImportCommit` holds the gap open with a row lock on the connections row; G24 `TestOuraSchedulerImportLostConnection`. Before the fix both failed 5 of 5 (2 import rows, each request sent twice; G24 an `ok` row plus data). G18 now waits on this person's lock only. `schedScratchDB` sets `pool_max_conns=8`.
+- Plan graded twice: round 1 (0 high, 2 medium, 4 low; 5 applied, 1 rejected), round 2 clean.
+- Verified 2026-12-20 on `sleep_planner_test`: scheduler tests 20 of 20; `make test-full`, `vet`, `lint`, `build` exit 0; `make test-full` 15 times in a row (see the PR).
+- **Next:** the user reviews and merges the PR. After the merge: restart the gateway (no migration, no worker or web change).
 - Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
 
-## Open: double Oura import (found 2026-12-20, not started)
+## Done: sleep-focus-page (PR #38, merged as b54159a)
 
-- Cause found 2026-12-20: `connections.imported_at` is written after the import's transaction commits (`gateway/internal/providers/oura/schedule.go`, `runOne`, the `ImportFinished` call after the switch), not inside it. A runner waiting on the person's lock can get it in that gap: it sees the import's `sync_runs` row but `imported_at` null, so `NextRun` says an import is still owed and runs all 180 days again. Shown with log lines in a scratch copy: 40 runs beside the other packages, 38 saw `imported_at` set (not due), 2 saw it null with `last_sweep` set (import again). Not new: since the first scheduler (2e199dc). Real cost: a second full import to Oura; no data harm (upserts). Needs two blocking runners on one person, e.g. two gateways on one database; the page run never imports. Fix: call `tx.SyncState.ImportFinished` inside `BeforeCommit`, so the data, the row and `imported_at` commit together. Then drop the `docs/gotchas.md` line.
-- **Next:** the user decides whether to fix it (one change, `feature` skill, its own branch from `origin/main`). Detail: BACKLOG "Double Oura import".
+- The page shows only what can change sleep. Detail: `git show b54159a:handoff.md`, `plans/sleep-focus-page.md`. **After merge:** in the main folder, `make web-setup`, then restart `make web-dev`.
 
 ## Done: oura-fetch-times (PR #40, merged as 61b9df6)
 

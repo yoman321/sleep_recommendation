@@ -347,12 +347,13 @@ func (s *Scheduler) RunOpen(ctx context.Context, userID string) (kept bool, err 
 
 // runOne runs one person's sync under RunTimeout and writes its sync_runs
 // row: a kept run's inside the run's transaction, so data and log land
-// together; an undone run's on the pool, after the rollback. A run cut by
-// shutdown (ctx ended) leaves no row, so the person is still due next time.
-// decide is asked again under the lock. tryLock: when another run holds the
-// lock, stop at once with no row instead of waiting. A probe fetches sleep
-// only; any other hourly run, PageTypes only. It returns whether the run was
-// kept.
+// together, and for an import imported_at with them, after the last fetch, so
+// no refresh can follow; an undone run's on the pool, after the rollback. A
+// run cut by shutdown (ctx ended) leaves no row, so the person is still due
+// next time. decide is asked again under the lock. tryLock: when another run
+// holds the lock, stop at once with no row instead of waiting. A probe fetches
+// sleep only; any other hourly run, PageTypes only. It returns whether the
+// run was kept.
 func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide func(PersonState, time.Time) (Run, bool), tryLock bool) bool {
 	timeout := s.RunTimeout
 	if timeout <= 0 {
@@ -399,6 +400,15 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide f
 			if err := tx.SyncRuns.Add(ctx, row); err != nil {
 				return fmt.Errorf("add the kept run's sync_runs row: %w", err)
 			}
+			// imported_at commits with the import's row and data: set after
+			// the commit, a runner waiting on the lock would find the import
+			// kept but not finished, and import again
+			// (plans/fix-flaky-second-runner.md).
+			if run.Kind == KindImport {
+				if err := tx.SyncState.ImportFinished(ctx, userID, "oura", row.FinishedAt); err != nil {
+					return fmt.Errorf("set imported_at: %w", err)
+				}
+			}
 			kept = true
 			return nil
 		},
@@ -435,15 +445,6 @@ func (s *Scheduler) runOne(ctx context.Context, userID string, run Run, decide f
 		}
 	}
 
-	if kept && run.Kind == KindImport {
-		// The data is committed, so finish this even if shutdown began meanwhile.
-		doneCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if err := s.Store.SyncState.ImportFinished(doneCtx, userID, "oura", row.FinishedAt); err != nil {
-			// The next run is then an import again; its data is stored, so it adds nothing.
-			slog.Warn("oura run: could not set imported_at", storeErrAttr(err))
-		}
-	}
 	logRun(row, time.Since(began))
 	return kept
 }
