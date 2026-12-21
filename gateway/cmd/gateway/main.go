@@ -204,6 +204,14 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 2 && os.Args[1] == "demo" {
+		if err := runDemo(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "gateway: "+strings.ReplaceAll(err.Error(), "\n", " "))
+			os.Exit(1)
+		}
+		return
+	}
+
 	level := slog.LevelInfo
 	if strings.EqualFold(os.Getenv("LOG_LEVEL"), "debug") {
 		level = slog.LevelDebug
@@ -214,6 +222,11 @@ func main() {
 		slog.Error("gateway stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// runDemo runs a demo command. Stub for the demo-account gates.
+func runDemo(args []string) error {
+	return errors.New("demo: not built")
 }
 
 // runCLI runs a user or token command (internal/cli) against DATABASE_URL.

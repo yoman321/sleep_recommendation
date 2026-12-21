@@ -40,3 +40,8 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	return pool, nil
 }
+
+// OpenReadOnly connects like Open. Stub for the demo-account gates.
+func OpenReadOnly(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	return Open(ctx, url)
+}
