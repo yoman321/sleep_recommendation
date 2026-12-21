@@ -4,7 +4,7 @@ export
 
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help setup web-setup web-dev worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin run test test-unit test-full test-one smoke up down logs build fmt vet lint
+.PHONY: help setup web-setup web-dev worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin demo-snapshot run test test-unit test-full test-one smoke up down logs build fmt vet lint
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-13s %s\n", $$1, $$2}'
@@ -52,6 +52,11 @@ migrate: ## Apply pending migrations
 
 migrate-down: ## Roll back the latest migration
 	cd gateway && go run ./cmd/gateway migrate down
+
+# Reads DATABASE_URL once, read only, and writes demo/snapshot.jsonl (git ignores /demo/).
+# FROM=<user id> picks the person when there are several; FORCE=1 replaces a snapshot.
+demo-snapshot: ## Write the demo's fixed snapshot of one person's data (once): make demo-snapshot [FROM=<id>] [FORCE=1]
+	cd gateway && go run ./cmd/gateway demo snapshot $(if $(FROM),--from-user $(FROM)) $(if $(FORCE),--force)
 
 run: ## Run the gateway locally on 127.0.0.1:8080 (needs DATABASE_URL)
 	cd gateway && go run ./cmd/gateway
