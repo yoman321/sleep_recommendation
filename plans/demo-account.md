@@ -1,6 +1,6 @@
 # demo-account
 
-_Status: draft 2026-12-21. Risk: high._ Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?"
+_Status: frozen 2026-12-21. Risk: high._ Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?"
 
 Changed by the user, 2026-12-21:
 
@@ -8,6 +8,7 @@ Changed by the user, 2026-12-21:
 - "basically, I just need something like a button that shows a demo account, so that people can just login and see data and feel how the app would feel like, freel free to use my data for this demo"
 - "the demo account should have the same features as what the main app has, but just with fixed data"
 - "all of the features, just base them from my data now, fix it forever, and reuse them"
+- Features picked: Oura connect + refresh, Google Calendar connect, Email sign-up / reset, "Plans update on changes"
 - AI advice: "Show copied advice only"
 
 The user's answers to the questions, 2026-12-21:
@@ -42,10 +43,10 @@ Connect and Refresh answer after about 1.5 s. A busy-block change brings a rule 
 
 ### 1. Snapshot, once (PR A)
 
-`make demo-snapshot [FROM=<id>] [FORCE=1]` runs `gateway demo snapshot --out ../demo/snapshot.jsonl [--from-user ID] [--force]` on `DATABASE_URL`. `main.go` sends `demo` to `runDemo` (slog discarded, as `runCLI` does).
+`make demo-snapshot [FROM=<id>] [FORCE=1]` runs `gateway demo snapshot [--from-user ID] [--force]` on `DATABASE_URL`. `main.go` sends `demo` to `runDemo` (slog discarded, as `runCLI` does).
 
-- The code is `demo.WriteSnapshot(ctx, src *pgxpool.Pool, userID, path string, force bool) (lines int, err error)`. The path is a parameter, so tests write under `t.TempDir()`. `--out` is a CLI flag, not a setting.
-- `/demo/` goes in `.gitignore`. The folder is 0700 and the file 0600 (`os.OpenFile(..., O_WRONLY|O_CREATE|O_EXCL, 0o600)`), so an existing file is refused. `--force` writes `<path>.tmp` (0600), then `os.Rename`.
+- The code is `demo.WriteSnapshot(ctx, src *pgxpool.Pool, userID, path string, force bool) (lines int, err error)`. The path is a parameter, so tests write under `t.TempDir()`. `--out` is a CLI flag, not a setting; its default is `demo.DefaultPath` (`../demo/snapshot.jsonl`, from `gateway/`), in Go, not in the Makefile (G7).
+- `/demo/` (anchored) goes in `.gitignore`. The folder is 0700 and the file 0600 (`os.OpenFile(..., O_WRONLY|O_CREATE|O_EXCL, 0o600)`), so an existing file is refused. `--force` writes `<path>.tmp` (0600), then `os.Rename`.
 - It prints only `wrote N lines`, never a value.
 
 **Read only, twice.** `db.OpenReadOnly(ctx, url)` (new, in `db.go`) is `Open`'s config plus `RuntimeParams["default_transaction_read_only"] = "on"`. On top of that, `demo.beginSource` runs `BeginTx(pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})` (pgx v5.13.0 `tx.go`): one snapshot of every table, always rolled back. Reads are plain `SELECT`s.
@@ -56,17 +57,17 @@ Connect and Refresh answer after about 1.5 s. A busy-block change brings a rule 
 
 - `meta` `{kind, version, made_at, timezone, newest_night}`. `newest_night` is the latest `day` of `sleep` documents.
 - `profile` `{kind, display_name, timezone, prep_minutes, default_sleep_need_minutes, ai_advice}`. `ai_advice` is there only if set.
-- `oura_doc` `{kind, type, doc}`: the newest version of each Oura document (`provider_documents`), every non-sample type. `personal_info` loses its `email` key; the rest stays, per the user.
+- `oura_doc` `{kind, type, doc}`: the newest version of each Oura document (`provider_documents`) of the types the page and worker read, `demo.OuraTypes`: `sleep`, `daily_sleep`, `daily_readiness`, `daily_activity` (the worker's `oura_activity_score_day_before`), `workout`, `personal_info`. No `tag`, `enhanced_tag`, `session` or other type: some hold free text. `personal_info` loses its `email` key; the rest stays, per the user. A raw row of these types with no `id` fails the snapshot, naming the type (`provider_documents` would drop it silently).
 - `sample` `{kind, metric, ts, value, attrs}`: `ring_battery` rows only. The worker's night flags read them. Heart-rate samples are left out: the worker takes heart rate from the `sleep` documents, and the page shows no series.
 - `busy` `{kind, start, end}`: `busy_blocks` with source `gcal`.
-- `night` `{kind, day, label_version, labels, flags, main_sleep_source_id}`: so the page is full at once, before the worker runs.
+- `night` `{kind, day, label_version, labels, flags, main_sleep_source_id}`: so "How you slept" is full at once, not a minute later when the worker rebuilds them (A6). `labels` loses `refs`: those are the source user's row ids; the rebuild writes the demo user's own.
 - `plan` `{kind, night, engine_version, plan, confidence, explanation, explanation_source}`: the newest `recommendations` row for night `newest_night + 1` only. If there is none, there is no `plan` line and demo users get the worker's rule plan.
 
 Never in the snapshot: `connections`, `api_tokens`, `user_logins`, `auth_emails`, `oauth_states`, `plan_batch_requests`, `manual_logs`, run tables, other users.
 
 ### 2. Time shift
 
-Each demo user has its own shift N = (the day its `created_at` falls on in the snapshot zone) − `newest_night`, in whole days. It is fixed for the user's life, so a re-write gives the same rows. `demo.Shift(v any, zone *time.Location, n int)` is pure:
+Each demo user has its own shift N = (the day its `created_at` falls on in the snapshot zone) − `newest_night`, in whole days. It is fixed for the user's life. `demo.Shift(v any, zone *time.Location, n int)` is pure:
 
 - a string that parses exactly as a date gets +N days;
 - a string that parses as RFC 3339 gets N days of wall clock in the zone (`time.Date(y, m, d+N, ...)`), written back in its own form: the offset form takes the zone's offset on the new date, and `Z` stays UTC;
@@ -85,32 +86,34 @@ Migration `0011_demo_users` runs `ALTER TABLE users ADD COLUMN is_demo boolean N
 
 ### 4. `GET /v1/demo` and `POST /v1/demo/start`
 
-The gateway loads the snapshot at start from `DEMO_SNAPSHOT` (default `../demo/snapshot.jsonl`, by `envOr`; joins `configEnv`), into `api.Config.Demo *demo.Snapshot`. A missing file means the demo is off. A bad file also means off, with one warning line that names the line number and nothing else. The real app runs either way.
+The gateway's `loadDemo(path, log) *demo.Snapshot` (in `main.go`) reads `DEMO_SNAPSHOT` (default `demo.DefaultPath`, by `envOr`; joins `configEnv`) with `demo.Load(path) (*demo.Snapshot, error)` into `api.Config.Demo`. A missing file means the demo is off (`Load` gives nil, nil). A bad line, key, kind or `version` also means off, with one warning line that names the line number and nothing else. The real app runs either way.
 
 - `GET /v1/demo` (public) answers `{"available": bool}`.
 - `POST /v1/demo/start` (public, no body) answers 503 `not_configured` when the demo is off. Otherwise, in one transaction (`store.InTx`) under `pg_advisory_xact_lock` on a fixed key:
   1. delete expired demo users (Design 7);
   2. count live demo users; 20 or more → 429 `demo_full`;
   3. `Users.CreateDemo` from `profile` (`onboarding_step` "done");
-  4. with this user's N: each `oura_doc` through `oura.WriteDocument` (new, exported, the body of today's `writeDoc`: `RawPayloads.Append`, then the typed writer); `sample` lines through `TimeSeries.Upsert`; `busy` lines as `BusyBlocks.Create` with `gcal.BusyBlock(start, end)` (new, exported from `checkPrimary`'s id form); `night` lines through `Nights.Create`, with `main_sleep_id` = this user's `sleep_sessions` id for `main_sleep_source_id`; the `plan` through `Recommendations.Create`;
+  4. with this user's N: each `oura_doc` through `oura.WriteDocument` (new, exported, the body of today's `writeDoc`: `RawPayloads.Append`, then the typed writer); `sample` lines through `TimeSeries.Upsert` with `source` `oura`; `busy` lines through `BusyBlocks.Create` with `gcal.BusyBlock(start, end)` (new, exported from `checkPrimary`'s id form) and `TZ` = the profile zone, as `gcal.go` line 166 does; `night` lines through `Nights.Create`; the `plan` through `Recommendations.Create`. `Resource.Create` does not call `Normalize()`, so start calls it on every `UserInput`, `BusyBlockInput`, `NightInput` and `RecommendationInput` first. `main_sleep_id` is this user's `sleep_sessions` id for `main_sleep_source_id`; null stays null; a non-null id with no such session fails the start, and the one transaction rolls back (500);
   5. connections `oura` and `gcal` with `status` active and no tokens;
   6. `newToken`.
 
-  The answer is `tokenAnswer {token, user_id, expires_at}`, where `expires_at` = `created_at` + 24 h. The token row keeps its 90 days, but it goes with the user. About 2,000 rows (A9).
-- The two public routes join the no-token list in the `server.go` doc comment.
+  The answer is `tokenAnswer {token, user_id, expires_at}`, where `expires_at` = `created_at` + 24 h. `expires_at` is advice for the page, not a token expiry: the token row keeps its 90 days, and goes with the user (Design 7). About 2,000 rows (A9).
+- The two routes register with `s.mux.HandleFunc`, as `/healthz` does (`handle`, `handleSelf` and `handleAuth` refuse them), and join the no-token list in the `server.go` doc comment.
 
 ### 5. Connect and Refresh for demo users
 
 `s.demoUser(r, userID) (bool, error)` reads `Users.Get(...).IsDemo`. These handlers branch on it first, before the `ouraConfigured` and `gcalConfigured` checks, so the branch works on a server with no Oura or Google settings:
 
-- `ouraAuthorize` and `gcalAuthorize`: wait `demoDelay` (1.5 s), re-write that provider's snapshot rows (the same upserts, which change nothing), set the connection active, and answer `{"authorize_url": "/?oura=connected"}` (or `?gcal=connected`). The page's `location.assign` then shows its own "connected" banner. No state is saved and no outside URL is used.
-- `ouraRefresh`, `ouraSync` and `gcalSync`: wait `demoDelay`, re-write, and answer `{"refreshed": <any raw row added>}` (false on a repeat) or the sync's usual body with zero counts.
+Each waits `demoDelay` (1.5 s) and answers a fixed body. It writes nothing: the rows and the active connections are there from start, and a re-write would move `updated_at` on every typed row (`ON CONFLICT DO UPDATE`, no guard).
+
+- `ouraAuthorize` and `gcalAuthorize`: `{"authorize_url": "/?oura=connected"}` (or `?gcal=connected`). The page's `location.assign` then shows its own "connected" banner. No outside URL is used.
+- `ouraRefresh`: `{"refreshed": false}`. `ouraSync`: an empty `ouraSyncResponse`. `gcalSync`: `{"busy_blocks": 0}`.
 
 Schedulers skip demo users with no code change: `SyncRuns.Due` lists only connections with `access_token_enc IS NOT NULL` (`sync_runs.go` line 176). G15 checks this.
 
 **Web.**
 
-- `src/lib/demo.ts`: `demoAvailable(api)` and `isConnected(conn, me)`, true when `active` and (`has_tokens` or `me.is_demo`). `OuraCard` and `GcalCard` in `Settings.tsx` use `isConnected`.
+- `src/lib/demo.ts`: `demoAvailable(api)` (false on any error) and `isConnected(conn, me)`, true when `active` and (`has_tokens` or `me.is_demo`). `OuraCard` and `GcalCard` in `Settings.tsx` call only `isConnected`.
 - `api.ts`: `demo()` and `demoStart()`. `demoStart` keeps the token exactly as `login` does (`sessionStorage`).
 - `Login` in `Auth.tsx` shows "Try the demo" only when `available` is true.
 
@@ -121,59 +124,65 @@ In `runner.read_day_inputs`, `ai_on` also needs `NOT users.is_demo`. A demo user
 Adoption: in `_plan_person`, when a demo user's night has no `ok` or `skipped` run and already has a `recommendations` row (the copied plan), write one `plan_runs` `ok` row with `inp.inputs_hash` and `inp.replan_hash` and make no plan. So:
 
 - the copied plan stays current;
-- a later change to busy blocks or last night changes the hash, and brings a rule re-plan (the user's choice 5);
+- a later change to busy blocks or last night changes the hash, and brings a rule re-plan (the user picked "Plans update on changes");
 - real users are unchanged.
 
 ### 7. Clean-up
 
-`Users.DeleteExpiredDemo(ctx) (int64, error)` runs `DELETE FROM users WHERE is_demo AND created_at < now() - interval '24 hours'`, and the cascade removes every row the demo user owns. It runs at each start (Design 4) and hourly in a gateway goroutine started in `run()` next to the schedulers. Nothing else is ever deleted by time.
+`Users.DeleteExpiredDemo(ctx) (int64, error)` runs `DELETE FROM users WHERE is_demo AND created_at < now() - interval '24 hours'`, and the cascade removes every row the demo user owns. It runs at each start (Design 4: the cap counts only live users) and hourly in a gateway goroutine started in `run()` next to the schedulers (rows go even when nobody clicks). So a demo user goes at the first clean-up after 24 h: at most 25 h while the gateway runs. Nothing else is ever deleted by time.
 
 ### 8. Docs
 
-- `README`: a Demo section covering `make demo-snapshot` (the user runs it once), the button, and that demo users go after 24 h.
-- `docs/project.md`: Commands (`demo-snapshot`); Databases (`demo-snapshot` reads `sleep_planner` once, read only, user-approved 2026-12-21); one Invariants line (Invariants below).
+- `README`: a Demo section covering `make demo-snapshot` (the user runs it once), the button, and that demo users go after 24 h. It and PR B's body say: run `make migrate` before restarting the worker (the worker reads `users.is_demo`).
+- `docs/project.md`: Commands (`demo-snapshot`); Databases (`demo-snapshot` reads `sleep_planner` once, read only, user-approved 2026-12-21); Invariants: the new line, and the Bearer-token line names the two demo routes (Invariants below).
 - `docs/architecture.md`: a demo line in Gateway, Worker and Web app.
 - Also `.env.example` (`DEMO_SNAPSHOT`), `.gitignore`, `BACKLOG.md`.
 
 ### 9. PRs and order of work
 
-- **PR A `demo-snapshot`** (Design 1, and `Shift` from 2): `db.go`, `internal/demo`, `main.go`, `main_test.go`, Makefile, `.gitignore`. Gates G1–G7.
-- **PR B `demo-users`** (Design 3–8): migration, `store`, `api` (`server.go`, `oura.go`, `gcal.go`, a new `demo.go`), `oura.WriteDocument`, `gcal.BusyBlock`, `runner.py`, web `lib/demo.ts`, `api.ts`, `Auth.tsx`, `Settings.tsx`, docs. Gates G8–G17. Needs A.
+- **PR A `demo-snapshot`** (Design 1, and `Shift` from 2): `db.go`, `internal/demo`, `main.go`, `main_test.go`, Makefile, `.gitignore`. Gates G1–G7 and G18.
+- **PR B `demo-users`** (Design 3–8): migration, `store`, `api` (`server.go`, `oura.go`, `gcal.go`, a new `demo.go`), `oura.WriteDocument` and `gcal.BusyBlock` (used by start only), `runner.py`, web `lib/demo.ts`, `api.ts`, `Auth.tsx`, `Settings.tsx`, docs. Gates G8–G17 and G19. Needs A.
 
-Two PRs: A reads the real database, so it ships small and alone. Each PR commits its gates first, with stubs of the final signatures, so each gate fails on an assertion and not on a compile error. The stubs: `WriteSnapshot` errors, `OpenReadOnly` returns `Open`'s pool, `Shift` returns its input, `CreateDemo` errors, `DeleteExpiredDemo` returns 0, routes not mounted, `isConnected` = today's rule. Before PR A, the main session runs `git worktree list` and greps `plans/*.md` for these paths, and logs any overlap in `handoff.md`.
+Two PRs: A reads the real database, so it ships small and alone. Each PR commits its gates first, with stubs of the final signatures, so each gate fails on an assertion and not on a compile error. The stubs: `WriteSnapshot` errors, `OpenReadOnly` returns `Open`'s pool, `Shift` returns its input, `DefaultPath` and `OuraTypes` empty, `Load` returns nil, nil, `loadDemo` returns nil, `Config.Demo` exists, `CreateDemo` errors, `DeleteExpiredDemo` returns 0, routes not mounted, `demoAvailable` false, `demoStart` throws, `isConnected` = today's rule, and the test helper `newDemoServer(t, pool, cfg)` (`NewServerWithConfig`). PR B's gate commit also holds migration 0011 and `User.IsDemo`: the column is schema, not behavior (nothing writes true until `CreateDemo`), so the gates fail on assertions, not on SQLSTATE 42703. G8 and `TestConfigEnvCleared` are then guards, not first-red gates. Before PR A, the main session runs `git worktree list` and greps `plans/*.md` for these paths, and logs any overlap in `handoff.md`.
 
 ## Invariants this keeps
 
 - The person's own rows are never written by demo code: the snapshot reads through a read-only pool and a read-only transaction (G2, G3). Demo writes touch only users made by `CreateDemo` (G11).
 - OAuth tokens: demo connections hold none, and `has_tokens` stays false (true to the row). The page says "connected" because of `is_demo`. Real tokens, logins, codes and `custom_id`s are never in the snapshot (G3).
-- `busy_blocks`: start, end and `tz` only. Snapshot `busy` lines hold start and end only.
-- `raw_payloads` append-only, upserts on `(user_id, source, source_id)`, nights unique on `(user_id, day)`, UTC, missing stays null: every row goes through the real writers and normalizers.
+- `busy_blocks`: start, end and `tz` only. Snapshot `busy` lines hold start and end only; `tz` is the profile zone (G10).
+- `raw_payloads` append-only, upserts on `(user_id, source, source_id)`, nights unique on `(user_id, day)`, UTC: every input runs `Normalize()` before the real writers (G10). Missing stays null: a null `main_sleep_id` stays null, and a dangling one fails the start (G10).
+- Connect, Refresh and Sync for demo users write nothing (G14).
 - Plans are never overwritten: the copied plan is inserted once, and adoption adds only a `plan_runs` row.
 - One model answer a night: demo users get none (G16).
 - 14-day active rule: each demo user's token is real, held by the visitor.
 - A user's delete removes all their rows: clean-up uses that cascade.
 - Request logs, `/v1/auth/` routes, `sessionStorage`, `127.0.0.1` only: unchanged.
-- **New line in `docs/project.md` Invariants** (the user's "Yes, add the line"): "Demo users (`users.is_demo`, set only by `POST /v1/demo/start`, in no input) come from the snapshot file with no password: `GET /v1/demo` and `POST /v1/demo/start` need no token. A demo user is deleted 24 h after it is made, and no other user is ever deleted by time. A demo user is never sent to a model (`plans/demo-account.md`)."
+- **New line in `docs/project.md` Invariants** (the user's "Yes, add the line"): "Demo users (`users.is_demo`, set only by `POST /v1/demo/start`, in no input) come from the snapshot file with no password: `GET /v1/demo` and `POST /v1/demo/start` need no token. A demo user is deleted at the first clean-up after 24 h (at most 25 h while the gateway runs), and no other user is ever deleted by time. A demo user is never sent to a model (`plans/demo-account.md`)."
+- **The Bearer-token Invariants line** gains the same exemption: `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) join its list of routes with no token, after the five `POST /v1/auth/` routes. The rest of the line stays word for word; else it would be false the day the routes ship (G11).
 
 ## Gates
 
-Database gates run on scratch databases made from `TEST_DATABASE_URL`, like `schedScratchDB`, or on that test database with their own users. Never `sleep_planner`. Each refusal is paired with a case that works, so a stub that refuses everything still fails.
+Never `sleep_planner`. Each refusal is paired with a case that works, so a stub that refuses everything still fails. Database by gate:
+
+- scratch databases made from `TEST_DATABASE_URL`: F (G2–G6), G12, G13. The helper is `schedScratchDB` in `internal/api`; `internal/demo`, `internal/store` and `cmd/gateway` each get a copy named `scratchDB` in a `_test.go` file (the repo's idiom: one copy per package);
+- the test database, each test with its own users, deleted at the end: G8–G11, G14, G15, G16, G18.
 
 **Fixture F** (a scratch source database):
 
 - User S: zone `America/Toronto`, name "Sam", prep 45, need 450, settings `{"onboarding_step":"done","ai_advice":true,"x":1}`.
-- Oura raw documents, 27 in 28 rows:
+- Oura raw documents, 36 in 37 rows:
   - `sleep` 8 (days 2026-12-12..19, with `heart_rate.items`; one in 2 versions);
-  - `daily_sleep` 8, `daily_readiness` 8, `workout` 2;
-  - `personal_info` 1, with `email` `s-real@example.com`, `age` 41, `weight` 70.
+  - `daily_sleep` 8, `daily_readiness` 8, `daily_activity` 8, `workout` 2;
+  - `personal_info` 1, with an `id`, `email` `s-real@example.com`, `age` 41, `weight` 70;
+  - `tag` 1, with `comment` "secret-tag-note".
 - `time_series`: `heart_rate` 10 (value 61), `ring_battery` 4.
 - `busy_blocks`: `gcal` 3, `manual` 1.
-- `nights` 8 (2026-12-12..19, `main_sleep_id` set).
+- `nights` 8 (2026-12-12..19; 2026-12-12 has `main_sleep_id` null, the rest set; `labels` hold `refs`).
 - `recommendations`: 2 for night 2026-12-20; the newest has 2 advice items.
 - Secrets: `connections` oura and gcal (`*_enc` set), `api_tokens` 1, `user_logins` 1 (`s-real@example.com`), `auth_emails` 1, `oauth_states` 1, `plan_batch_requests` 1, `manual_logs` 1 (note "secret-note").
 - Control user C: 1 sleep document, 1 gcal busy block.
 
-**F2** is F with the newest recommendation's night set to 2026-12-19.
+**F2** is F with both recommendations' night set to 2026-12-19. **F3** is F with the `personal_info` raw row's `id` and `external_id` removed.
 
 PR A:
 
@@ -182,60 +191,66 @@ PR A:
   - N = 7: `"2026-10-30T23:00:00-04:00"` → `"2026-11-06T23:00:00-05:00"`.
   - `"abc"`, `"2026-13-40"`, a UUID and numbers are unchanged.
 - **G2** `internal/demo/source_test.go`, database: `INSERT INTO users DEFAULT VALUES` through `db.OpenReadOnly`, and through `beginSource`, each fail with SQLSTATE `25006`. A `SELECT count(*) FROM users` through each gives 2. Source `users` is 2 before and after.
-- **G3** `internal/demo/snapshot_test.go`, database. `WriteSnapshot(S)` into `t.TempDir()` gives 45 lines:
-  - `meta` 1 (`newest_night` 2026-12-19); `profile` 1 (`ai_advice` true, no `x`); `oura_doc` 27 (the 2-version document's newer body); `sample` 4 (all `ring_battery`); `busy` 3; `night` 8; `plan` 1 (night 2026-12-20, 2 advice).
+- **G3** `internal/demo/snapshot_test.go`, database. `WriteSnapshot(S)` into `t.TempDir()` gives 53 lines:
+  - `meta` 1 (`newest_night` 2026-12-19); `profile` 1 (`ai_advice` true, no `x`); `oura_doc` 35 (no `tag`; the 2-version document's newer body); `sample` 4 (all `ring_battery`, 0 with `"metric":"heart_rate"`); `busy` 3; `night` 8 (2026-12-12's `main_sleep_source_id` null; no `labels.refs`); `plan` 1 (night 2026-12-20, 2 advice).
   - Every line's key set equals its kind's allowlist.
   - `personal_info` has no `email` key and keeps `age` 41.
-  - The file holds none of: `s-real@example.com`, C's id, the hex of any `*_enc` or `token_hash`, the oauth state, the `custom_id`, `secret-note`, a `heart_rate` metric.
+  - The file holds none of: `s-real@example.com`, C's id, the hex of any `*_enc` or `token_hash`, the oauth state, the `custom_id`, `secret-note`, `secret-tag-note`.
   - The file is 0600 and its folder 0700.
   - Every source table's row md5 is the same before and after, and the source shows 0 `idle in transaction` sessions afterwards.
   - With no user id and 2 users: an error and no file. With S: it works.
-- **G4** same file: F2 gives 44 lines, 0 of them `plan`.
-- **G5** same file: a second write without force errors and leaves the bytes unchanged; with force: 45 lines, mode 0600.
+- **G4** same file: F2 gives 52 lines, 0 of them `plan`. F3 gives an error naming `personal_info`, and no file.
+- **G5** same file: a second write without force errors and leaves the bytes unchanged; with force: 53 lines, mode 0600.
 - **G6** `cmd/gateway/demo_test.go`, database:
-  - `demo snapshot --from-user S --out <tmp>/s.jsonl` on F prints exactly `wrote 45 lines\n` to stdout.
+  - `demo snapshot --from-user S --out <tmp>/s.jsonl` on F prints exactly `wrote 53 lines\n` to stdout.
   - Without `--from-user`: an error naming 2 users, empty stdout.
   - `DATABASE_URL` unset: an error.
-- **G7** `internal/demo/ignore_test.go`: from the repo root, `git check-ignore -q demo/snapshot.jsonl` and `demo/x` exit 0, and `README.md` exits 1.
+- **G7** `internal/demo/ignore_test.go`: from the repo root, `git check-ignore -q` exits 0 for `demo/x` and for `demo.DefaultPath` as seen from `gateway/` (`demo/snapshot.jsonl`), and exits 1 for `README.md`, `gateway/internal/demo/shift.go` and `web/src/lib/demo.ts`.
+- **G18** `worker/tests/test_demo_users.py`, database: the night rebuild keeps the copied nights. User A has 8 days of `day_fixtures` rows (sessions, `daily_scores` sleep, readiness and activity, workouts, `sleep` documents with `heart_rate.items`, `ring_battery`); `run_due` builds A's nights. User B gets A's typed rows of only the types in `demo.OuraTypes` (the test reads the quoted names from `gateway/internal/demo/types.go`), A's `ring_battery`, and A's `nights` without `refs`. One `run_due` pass on B: `nights` 8, and each night's `flags` and `labels` minus `refs` equal A's. Pair: B without the `activity` scores gives a different `oura_activity_score_day_before` on the newest night.
 
-PR B. Demo users are made on the test database; the expected N comes from each row's `created_at` (Toronto day − 2026-12-19). The snapshot is a file written by the test.
+PR B. Demo users are made on the test database, except in G12; the expected N comes from each row's `created_at` (Toronto day − 2026-12-19). The snapshot is a file written by the test.
 
-- **G8** `internal/db/migrate_0011_test.go`, database: up adds `is_demo boolean NOT NULL DEFAULT false`, and an existing user reads false; down removes it.
+- **G8** `internal/db/migrate_0011_test.go`, database (a guard, Design 9): up adds `is_demo boolean NOT NULL DEFAULT false`, and an existing user reads false; down removes it.
 - **G9** `internal/api/demo_test.go`, database: `PUT /v1/users/{id}` with `"is_demo": true` gives 400 naming `is_demo`, and `GET` still says false. A user from `POST /v1/demo/start` reads true.
 - **G10** same file, `POST /v1/demo/start` gives 200 with `expires_at` = `created_at` + 24 h, and the token's `GET /v1/me` is:
   - `is_demo` true, "Sam", Toronto, prep 45, need 450, settings exactly `{"ai_advice":true,"onboarding_step":"done"}`.
-  - Rows: `raw_payloads` (oura) 27, `sleep_sessions` 8, `daily_scores` 16, `workouts` 2, `time_series` 4, `busy_blocks` 3, `nights` 8, `recommendations` 1, `connections` 2 (active, `has_tokens` false), `api_tokens` 1, `user_logins` 0.
-  - Values: the newest `sleep_sessions` row is on day 2026-12-19+N, with `start_at` = the fixture's + N days of wall clock, and the fixture's `total_sleep_seconds`, `deep_seconds`, `rem_seconds`, `efficiency`, `lowest_heart_rate`. The newest `nights` row is on that day, with `main_sleep_id` = that row's id. The recommendation is for night 2026-12-20+N, with 2 advice items and `bedtime_target_utc` = the fixture's + N days.
+  - Rows: `raw_payloads` (oura) 35, `sleep_sessions` 8, `daily_scores` 24, `workouts` 2, `time_series` 4, `busy_blocks` 3, `nights` 8, `recommendations` 1, `connections` 2 (active, `has_tokens` false), `api_tokens` 1, `user_logins` 0.
+  - Values, each "+ N" in days of wall clock in Toronto: the newest `sleep_sessions` row is on day 2026-12-19+N, `start_at` the fixture's + N, with the fixture's `total_sleep_seconds`, `deep_seconds`, `rem_seconds`, `efficiency`, `lowest_heart_rate`. The newest `daily_scores` of kind `sleep` and `readiness` are on 2026-12-19+N with the fixture's `score`. Both `workouts` start at the fixture's + N. All 4 `time_series` rows have `source` `oura` and `ts` the fixture's + N. All 3 `busy_blocks` have `tz` `America/Toronto`, `source` `gcal`, start and end the fixture's + N. The newest `nights` row has `main_sleep_id` = the newest session's id; the 2026-12-12+N row's is null. The recommendation is for night 2026-12-20+N, with 2 advice items and `bedtime_target_utc` the fixture's + N.
+  - A snapshot whose one `night` has `main_sleep_source_id` "nope": start gives 500, and the `users` count is the same before and after.
 - **G11** same file:
   - A second click makes a second user; the first user's rows and a real user R's rows (row md5) are unchanged.
   - With `Config.Demo` nil: `GET /v1/demo` is `{"available":false}` and start is 503 `not_configured`. With a snapshot: `{"available":true}` and 200.
-- **G12** same file: with 20 live demo users, start gives 429 `demo_full`. After one has `created_at` set 25 h back by `UPDATE`, start gives 200 and that user is gone.
-- **G13** `internal/store/demo_users_test.go`, database: a demo user at −25 h (by `UPDATE`), a demo user at −1 h and a real user at −25 h. `DeleteExpiredDemo` returns 1 and only the first is gone.
-- **G14** `internal/api/demo_connect_test.go`, database. The server uses a zero `Config` (no Oura or Google settings), and `http.DefaultTransport` is swapped for one that counts calls and fails them. For a demo user:
+  - Both demo calls go with no `Authorization` header. Pair: the same client on `GET /v1/me` gets 401.
+- **G12** same file, on `schedScratchDB`: one user from start and 19 from `Users.CreateDemo` make 20 live, and start gives 429 `demo_full`. With the first one's `created_at` set 25 h back by `UPDATE`, start gives 200; that user's `raw_payloads`, `sleep_sessions`, `api_tokens` and `connections` are 0, and the 19 others' rows are unchanged. With one of them deleted (19 live), 2 parallel starts give exactly one 200 and one 429, and 20 live users.
+- **G13** `internal/store/demo_users_test.go`, on `scratchDB`: a demo user at −25 h (by `UPDATE`), a demo user at −1 h and a real user at −25 h. `DeleteExpiredDemo` returns 1 and only the first is gone. The hourly goroutine is gated only through this.
+- **G14** `internal/api/demo_connect_test.go`, database. `http.DefaultTransport` is wrapped: requests to the test server's host pass through; every other host is counted and failed. For a demo user:
   - Oura authorize: 200 `{"authorize_url":"/?oura=connected"}` in 1.4 to 3 s. Google: `/?gcal=connected`.
-  - Oura refresh: 200 `{"refreshed":false}`. Oura sync and gcal sync: 200.
-  - The user's row md5 is unchanged, and `DefaultTransport` saw 0 calls.
-  - Pair: the same routes for a real user give 503 `not_configured`.
+  - Oura refresh: 200 `{"refreshed":false}`. Oura sync: 200 with no types. gcal sync: 200 `{"busy_blocks":0}`.
+  - After all of them: every table's row count of the user is unchanged (`raw_payloads` 35, `busy_blocks` 3, ...), and the newest `updated_at` of `sleep_sessions`, `daily_scores`, `workouts`, `busy_blocks`, `connections`, and the newest `nights.computed_at`, are unchanged. 0 counted calls.
+  - Run 1 uses a zero `Config`. Pair: the same routes for a real user give 503 `not_configured`.
+  - Run 2 sets Oura and Google settings with every URL at the closed port `http://127.0.0.1:1`, and a token key. The demo user gets the same answers and 0 counted calls. Pair: a real user with sealed Oura tokens on refresh makes at least 1 counted call and gets no 200.
 - **G15** `internal/store/demo_users_test.go`: `SyncRuns.Due` for `oura` and `gcal` lists 0 demo users, and lists 1 for a real user with sealed tokens.
-- **G16** `worker/tests/test_demo_users.py`, database (the migrated test database, its own fixture: a user with 8 nights, an active token, one busy block). The planner is a fake whose `kind` is `claude` and which counts calls.
-  - Demo user with no plan: `plan_due` makes 1 rule plan (`advice` `[]`), and the fake is called 0 times.
-  - Demo user with a copied recommendation for tonight and no runs: `plan_due` leaves `recommendations` at 1, with 1 `ok` `plan_runs` row whose `replan_hash` = `read_day_inputs(...).replan_hash`.
-  - Then a busy block in the morning window and `now` + 31 min: `recommendations` 2, the newest is a rule plan, and the fake was called 0 times.
-  - Pair: a real user with the same setup gets a new plan on the first pass (2 rows), and the fake is called 1 time.
+- **G16** `worker/tests/test_demo_users.py`, database. Users come from `day_fixtures` and a copy of the `person` helper of `test_worker_scale.py` (enough usable nights for a plan, an active token, one busy block). The planner is a fake whose `kind` is `claude` and which counts calls. Passes run with `batch=True`, as `run` there does.
+  - Demo user with no plan: 1 rule plan (`advice` `[]`), 0 `plan_batch_requests` rows, the fake called 0 times.
+  - Demo user with a copied recommendation for tonight (`engine.kind` "llm", `bedtime_target_utc` 3 h after `now`) and no runs: `recommendations` stays 1, with 1 `ok` `plan_runs` row whose `replan_hash` = `read_day_inputs(...).replan_hash`.
+  - Then a busy block in the morning window and `now` + 31 min: `recommendations` 2, the newest has `engine.kind` "rules", and the fake was called 0 times.
+  - Pair: a real user with the same setup gets 1 `plan_batch_requests` row on the first pass.
 - **G17** `web/tests/demo.test.ts`, unit:
   - `demoStart` POSTs to `<base>/v1/demo/start` with no `Authorization` header and no body, and storage gets exactly the 2 keys `login` writes.
-  - `demoAvailable` reads `available`.
+  - `demoAvailable` reads `available`, and is false on a 503 and on a network error.
   - `isConnected`: active with `has_tokens` false is true when `is_demo` and false when not; active with `has_tokens` true is true.
-- `TestConfigEnvCleared` (existing) fails until `DEMO_SNAPSHOT` joins `configEnv`.
+  - The screens (`Auth.tsx`, `Settings.tsx`) only call these; they are checked by hand.
+- **G19** `internal/demo/load_test.go`, unit: `Load` of a missing path gives nil and no error; a bad line 3 gives an error naming line 3 and not holding its text; an extra key, an unknown `kind`, or `version` 2 gives an error; a file of `meta`, `profile` and 2 `night` lines loads with 2 nights. `cmd/gateway/demo_test.go`: `loadDemo` on a bad file gives nil and exactly one warning line, naming the line and no value.
+- `TestConfigEnvCleared` (existing) is a guard: it goes red only if `DEMO_SNAPSHOT` is left out of `configEnv`.
 
 ## Assumptions
 
 - A1 One gateway (`127.0.0.1:8080`), one page (5173), one database (`sleep_planner`), as the user said. No CORS change.
 - A2 The snapshot comes from one source user, or from `FROM=<id>`.
 - A3 The demo shows the person's name, zone, nights and plan ("it's ok to be with my own account").
-- A4 Visitors are people at this machine (`127.0.0.1` only). The cap of 20 bounds a runaway page.
+- A4 Visitors are people at this machine (`127.0.0.1` only). The cap of 20 live demo users (429 `demo_full`) is the plan's own decision, not the user's words: the start route needs no token and writes about 2,000 rows a click, so a bound is cheap.
 - A5 A re-plan comes when the busy blocks or last night change (the replan hash), at least 30 min after the last plan (`REPLAN_AFTER`). Demo data does not change by itself, and the page has no busy-block editor, so a re-plan needs a change made through the API (G16 does it).
-- A6 The worker picks up a demo user within its 1-min tick and builds its nights again. Same inputs give the same rows.
+- A6 The worker picks up a demo user within its 1-min tick and builds its nights again from the copied rows (all of the source's history). The rebuild equals the copied nights except `labels.refs`, which it adds (G18). Across a daylight-saving change between snapshot and click, `timezone_offset` may differ by an hour; the page shows neither.
 - A7 A demo user's data is fixed at its creation. During its 24 h, a new night does not arrive.
 - A8 `ADD COLUMN ... DEFAULT false` rewrites no table on Postgres 16: not a Stop-and-ask item.
 - A9 One click writes about 2,000 rows in about a second: fine for a local app.
@@ -247,7 +262,7 @@ Refreshing the snapshot by itself; email sign-up in the demo (the user: a button
 
 ## Open questions
 
-None. Q1 ("Yes, delete after 24h") and Q2 ("Yes, add the line") were answered by the user on 2026-12-21. The other choices the user settled on 2026-12-21 are on the status line.
+None. Q1 ("Yes, delete after 24h") and Q2 ("Yes, add the line") were answered by the user on 2026-12-21. The Bearer-token line edit names only the two routes Q2's line exempts. The other choices the user settled on 2026-12-21 are on the status line.
 
 ## Review round 1
 
@@ -636,3 +651,47 @@ DISPUTE invariants #5: a README and PR note about `make migrate` before the work
 DISPUTE gates #8: a worker test that the night rebuild equals copied `nights` is beyond the task. State the possible difference in A6 instead.
 
 6. **Low.** Design 9, PR split. PR B holds the migration, store, three API files, the exported `oura.WriteDocument`, `gcal.BusyBlock`, the worker, three web files and docs. It is one reviewable feature, but `oura.WriteDocument` and `gcal.BusyBlock` (exports from provider packages) are only needed if finding 1 is not applied. After finding 1 they stay private or are replaced by direct store calls (`RawPayloads.Append` and the typed writer), so there is less API surface.
+
+## Decisions round 3
+
+Invariants:
+
+- #1 Applied. Checked: `Resource.Create` calls only `Args()`; `gcal.go` 166-167 sets `TZ` and calls `Normalize()`. Design 4 step 4 now sets `TZ` to the profile zone, `source` `oura` on samples, and calls `Normalize()` on every input. G10 asserts `tz`, `source` and the shifted times.
+- #2 Applied (same as scope #1). Demo Connect, Refresh and Sync wait and answer a fixed body; they write nothing. G14 asserts counts and `updated_at` unchanged.
+- #3 Applied. Checked `oura.DataTypes` (`types.go` 62-80): `tag`, `enhanced_tag`, `session` exist. The snapshot keeps only `demo.OuraTypes`; F gets a `tag` with "secret-tag-note"; G3 asserts it is absent. `daily_activity` is also kept, because the worker's night build reads it (see invariants #8).
+- #4 Applied. Null `main_sleep_id` stays null; a dangling id fails the start and the transaction rolls back. G10 covers both; F's 2026-12-12 night has a null id.
+- #5 Applied another way (scope's dispute). README and PR B's body say to run `make migrate` before restarting the worker. No guarded read in the worker.
+- #6 Applied. The Bearer-token Invariants line names the two demo routes: the same exemption the user approved in Q2. The routes use `s.mux.HandleFunc`. G11 calls them with no `Authorization` header, paired with a 401 on `GET /v1/me`.
+- #8 (a) Applied. A kept-type raw row with no `id` fails the snapshot, naming the type. F's `personal_info` has an `id`; F3 removes it and G4 expects the error. (b) Applied. Checked `read_inputs` (`runner.py` 151-171): it reads `daily_scores` of kind `activity`, which the snapshot lacked. Now `daily_activity` is kept and `labels.refs` (source row ids) is dropped. G18 is a worker test: a rebuild from the `demo.OuraTypes` rows equals the copied nights, except `refs`. A6 names the one leftover, `timezone_offset` across a daylight-saving change, which the page does not show.
+- #7 Applied. The invariant now reads "deleted at the first clean-up after 24 h (at most 25 h while the gateway runs)". Design 4 says `expires_at` is advice for the page, not a token expiry.
+
+Gates:
+
+- #1 Applied. F2 moves both recommendations to 2026-12-19. G4 expects 52 lines, 0 `plan`.
+- #2 Applied. The Gates intro now names the database for each gate. G12 uses `schedScratchDB`. G13 uses a per-package copy `scratchDB` in `internal/store`; `internal/demo` and `cmd/gateway` get the same copy.
+- #3 Applied. The wrapped `DefaultTransport` passes the test server's host and counts every other host. Run 2 points every Oura and Google URL at the closed port `127.0.0.1:1`. The real-user pair there makes at least 1 counted call.
+- #4 Applied. G16 runs with `batch=True` and asserts 0 `plan_batch_requests` for demo users; a real user gets 1. It uses `day_fixtures` and a copy of `person`. The copied plan is `engine.kind` "llm" with bedtime 3 h after `now`; the re-plan is "rules".
+- #5 Applied another way. `runGateway` runs a child process until it exits, so it cannot serve `/healthz`. Loading is `loadDemo(path, log)` in `main.go`. G19 tests `demo.Load` (missing, bad line 3, extra key, unknown kind, version 2, a good file) and `loadDemo` (nil, one warning line, no value).
+- #6 Applied (same as invariants #1 and #4). G10 asserts `busy_blocks` `tz`, `source` and times. A dangling id gives 500 with the `users` count unchanged.
+- #7 Applied. G10 adds the newest `daily_scores` of kind `sleep` and `readiness`, the `workouts` starts and the `time_series` `ts`, all shifted by N.
+- #8 Applied (see invariants #8 b): G18, in PR A.
+- #9 Applied. `.gitignore` uses the anchored `/demo/`. G7 asserts `gateway/internal/demo/shift.go` and `web/src/lib/demo.ts` exit 1.
+- #10 Applied. PR B's gate commit holds migration 0011 and `User.IsDemo`. The column is schema, and nothing writes true before `CreateDemo`, so the gates fail on assertions, not on 42703. G8 and `TestConfigEnvCleared` are named as guards. Added to the stubs: `DefaultPath`, `OuraTypes`, `Load`, `loadDemo`, `Config.Demo`, `demoAvailable`, `demoStart` and `newDemoServer`.
+- #11 Applied. (a) F's `personal_info` has an `id`. (b) G3 asserts 0 `sample` lines with `"metric":"heart_rate"`, not a substring. The counts are now 53 lines and 35 `oura_doc`, with `daily_activity` added and `tag` left out.
+- #12 Applied (same as scope #1). G14 no longer asserts md5. It asserts each table's row count, the newest `updated_at`, `nights.computed_at`, and the fixed bodies.
+- #13 Applied. G12 asserts that the expired user's `raw_payloads`, `sleep_sessions`, `api_tokens` and `connections` are 0, and that the others' rows are unchanged.
+- #14 Applied. G12 fires 2 parallel starts at 19 live users: exactly one 200, one 429, then 20 live. The hourly goroutine is gated only through G13.
+- #15 Rejected (scope's dispute). Testing the Makefile text goes beyond need. The default `--out` is `demo.DefaultPath`, in Go, and G7 checks that path is ignored.
+- #16 Applied. The cards call only `isConnected`. `demoAvailable` is false on any error (G17). The screens are hand-checked, as stated in G17.
+- #17 Applied (same as invariants #3). The `tag` doc with "secret-tag-note" is in F. G3 asserts the text is absent and `oura_doc` is 35.
+- #18 Applied (same as invariants #6). G11 sends no `Authorization` header, paired with a 401.
+
+Scope:
+
+- #1 Applied. The demo branch waits and answers a fixed body. No re-write, no connection change.
+- #2 Rejected the cut-down; applied the wording. The re-plan rule is the user's pick, feature 4 "Plans update on changes" (now on the status line). Design 6 cites that, not choice 5. Adoption stays.
+- #3 Rejected. The start route is public and writes about 2,000 rows a click, so a bound is cheap. A4 now states the cap as the plan's own decision.
+- #4 Rejected. The start-time call keeps the cap counting only live users. The goroutine cleans up when nobody clicks. Design 7 says why each one exists.
+- #5 Applied. The `night` lines stay. Design 1 says in one line why: "How you slept" is full at once, not a minute later.
+- #6 Applied. `oura.WriteDocument` and `gcal.BusyBlock` are now used by start only. They stay exported because the typed writers and the gcal id form live in those packages, and a copy would drift.
+- #7 Applied (same as invariants #3).
