@@ -265,7 +265,9 @@ func collect(ctx context.Context, tx pgx.Tx, sql string, args []any, scan func(p
 	return out, rows.Err()
 }
 
-// writeFile writes b to path as 0600, in a folder made 0700. Without force
+// writeFile writes b to path as 0600. A missing folder is made 0700; an
+// existing one keeps its mode, since --out may name a folder the person
+// owns for other things (the file is 0600 either way). Without force
 // an existing file is an error and is left as it was; with force the new
 // file is written beside it and renamed over it, so it is never half there.
 func writeFile(path string, b []byte, force bool) error {

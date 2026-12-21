@@ -141,7 +141,7 @@ A demo shows the app with one person's real data, fixed once (`plans/demo-accoun
 make demo-snapshot
 ```
 
-It reads `DATABASE_URL` read only, in one read-only transaction that is always rolled back, and writes `demo/snapshot.jsonl` (folder 0700, file 0600). `/demo/` is in `.gitignore`: the file is health data and is never committed. With more than one user in the database, name one: `make demo-snapshot FROM=<user id>` (`make admin ARGS='user list'`). The snapshot is fixed: a second run refuses to replace the file unless you add `FORCE=1`.
+It reads `DATABASE_URL` read only, in one read-only transaction that is always rolled back, and writes `demo/snapshot.jsonl` (the file 0600; the folder 0700 when the command makes it). `/demo/` is in `.gitignore`: the file is health data and is never committed. With more than one user in the database, name one: `make demo-snapshot FROM=<user id>` (`make admin ARGS='user list'`). The snapshot is fixed: a second run refuses to replace the file unless you add `FORCE=1`.
 
 It keeps the profile (name, zone, get-ready and sleep-need minutes, the AI choice), the newest version of each `sleep`, `daily_sleep`, `daily_readiness`, `daily_activity`, `workout` and `personal_info` Oura document (`personal_info` without its email), ring-battery samples, Google Calendar busy times (start and end only), the built nights, and the plan for the night after the newest sleep. Never tokens, logins, sign-in emails, OAuth tokens, manual notes or other users. It prints only `wrote N lines`.
 
