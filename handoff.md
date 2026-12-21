@@ -1,17 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-20 (fix-flaky-second-runner PR open; sleep-focus-page PR #38 merged as b54159a; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-21 (demo-account in planning; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: fix-flaky-second-runner (branch `fix-flaky-second-runner`, from `origin/main` b54159a; plan `plans/fix-flaky-second-runner.md`, frozen)
+## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, grading round 1)
 
-- Asked by the user, 2026-12-20: "there is a new issue for flaky test, fix it" (the BACKLOG "Double Oura import" entry: `TestOuraSchedulerSecondRunner` failed about 1 run in 20).
-- Cause: a real double import, not the test. `runOne` set `connections.imported_at` on the pool after the import's commit (and `MarkSynced` ran before it). A runner waiting on the person's lock got it at the commit, saw the import row with `imported_at` null, and imported 180 days again. The other suspect (the test's wait seeing other packages' locks) is ruled out: each scheduler test has its own scratch database.
-- Fix: `imported_at` is written in `BeforeCommit`, so data, `sync_runs` row and `imported_at` commit together (`schedule.go`); `sync.go` comment notes the one exception to "pool only". A connection deleted mid-import now undoes that import (A5).
-- Gates (ff196d0, alone): G23 `TestOuraSchedulerSecondRunnerImportCommit` holds the gap open with a row lock on the connections row; G24 `TestOuraSchedulerImportLostConnection`. Before the fix both failed 5 of 5 (2 import rows, each request sent twice; G24 an `ok` row plus data). G18 now waits on this person's lock only. `schedScratchDB` sets `pool_max_conns=8`.
-- Plan graded twice: round 1 (0 high, 2 medium, 4 low; 5 applied, 1 rejected), round 2 clean.
-- Verified 2026-12-20 on `sleep_planner_test`: scheduler tests 20 of 20; `make test-full`, `vet`, `lint`, `build` exit 0; `make test-full` 15 times in a row (see the PR).
-- **Next:** the user reviews and merges the PR. After the merge: restart the gateway (no migration, no worker or web change).
-- Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
+- Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?" They chose "A copy of my real data" (from `sleep_planner`, read only) over the parked fake-data draft (0796802).
+- Decided by the user: the password lives in `.env` ("You set it in .env"; they type it in chat for Claude); a second run updates in place, never deletes ("Update in place"); `ai_advice` is copied as is ("Keep as is", 2026-12-21).
+- Round 1 graders (agentId, lens): a311bb3d46d9e190b invariants; a351c68479af01b55 gates; adedf23569d8cf0bd scope.
+- **Next:** merge round 1 into the plan, decide, re-grade if a high or medium was applied, then gates.
+
+## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
+
+- `imported_at` commits with the import. Detail: `git show 5a92c39:handoff.md`, `plans/fix-flaky-second-runner.md`. After the merge: restart the gateway.
 
 ## Done: sleep-focus-page (PR #38, merged as b54159a)
 

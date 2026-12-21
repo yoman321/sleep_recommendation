@@ -1,6 +1,6 @@
 # demo-account
 
-_Status: draft 2026-12-20. Risk: high._ Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?" Asked where the data should come from, they chose "A copy of my real data", after being told this puts their health data in a second place Claude signs in to. Decided by the user, 2026-12-20: the password, "You set it in .env" (Design 4); a second run, "Update in place" (Design 3). Replaces the parked fake-data draft (0796802).
+_Status: draft 2026-12-20. Risk: high._ Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?" Asked where the data should come from, they chose "A copy of my real data", after being told this puts their health data in a second place Claude signs in to. Decided by the user, 2026-12-20: the password, "You set it in .env" (Design 4); a second run, "Update in place" (Design 3); 2026-12-21, `ai_advice` copied as is, "Keep as is" (Q1). Replaces the parked fake-data draft (0796802).
 
 ## Goal
 
@@ -107,4 +107,4 @@ A demo worker loop; deleting the demo user (`dropdb` by hand); shifting dates; d
 
 ## Open questions
 
-- **Q1 (money: a no-paid-call guard).** The brief set `settings.ai_advice` false on the demo user. The code says that hides the copied plan's advice on the page (`adviceShown`, `settings.ts`). It also changes the replan hash (`read_day_inputs`), so the worker pass replaces tonight's real plan with a rule plan. Recommended: copy `ai_advice` as is. No call can happen: every demo target hard-sets `PLANNER=none`, and no other command points at the demo database. Other choice: force false, and accept a demo page without advice.
+- **Q1 (money: a no-paid-call guard). Decided by the user, 2026-12-21: "Keep as is".** `settings.ai_advice` is copied unchanged (plus `demo: true`). No model call can happen: every demo target hard-sets `PLANNER=none`, and no other command points at the demo database. Forcing it false would hide the copied advice and make the worker replace tonight's real plan with a rule plan.
