@@ -9,6 +9,7 @@ _Last updated: 2026-12-21 (demo-account PR A built and verified, in build review
 - Overlap check (before PR A): `git worktree list` shows only the parked `demo-account` branch (one plan commit) ahead of main. No other task edits these files.
 - **PR A `demo-snapshot`** (this branch): gates G1-G7, G18 in 6f5a66a (each seen failing on missing behavior); build in f3af63b: `db.OpenReadOnly`, `internal/demo` (`WriteSnapshot`, `Shift`, `OuraTypes`, `DefaultPath`), `internal/demo/demotest` (shared fixture), `gateway demo snapshot`, `make demo-snapshot`, `/demo/` in `.gitignore`. Verify 2026-12-21: `make test-full` 0 (Go all ok, worker 281 passed, web all pass), `vet`/`lint`/`build` 0.
 - Deviation logged for the PR: G18 builds its source nights with `test_runner.seed` (12 nights), not the plan's 8 days; the assertion (rebuilt labels minus refs and flags equal the copied ones) is unchanged.
+- Build review round 1 reviewers: ab036c75c179eeb15 security, ab0fc8fb0d0152935 gates-plan, a4627d49de482bc7c rules.
 - **Next:** build review round 1 (security, gates-plan, rules, with verifiers), decide, push, open PR A. Then PR B `demo-users` from this branch: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`), then Design 3-8.
 - The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
 
