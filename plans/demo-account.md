@@ -189,7 +189,7 @@ Note on scope #5: if `OpenReadOnly` is dropped, G2's first half goes; the `begin
 
 8. **Low** — README, `docs/project.md` and `docs/architecture.md` all get edits, and `.env.example`, `Makefile`, `main.go`, `main_test.go`, `db.go` and the store package are all touched. The plan does not say whether another running task owns any of them. Add one line saying none does, or stop and ask (`AGENTS.md`, Sessions).
 
-### Cross-check
+**Cross-check**
 
 9. **Medium** — The run-table copy is a cost center, seen by the other lenses. invariants #2 (identity ids need `OVERRIDING SYSTEM VALUE` and `setval`), invariants #3 and gates #5 (NULL-safe dedupe, equal-row collapse) and gates #6 (`workout_links` re-fetch case) each add rules or gates only because `raw_payloads`, `sync_runs`, `label_runs`, `plan_runs` and the id mapping are copied. SAME AS invariants #2 and #3 in effect: they back my #1 and #3. Smallest fix: drop `raw_payloads` (#1). For the three run tables, copy only if the worker pass needs them (#2). With delete-and-reinsert (#3), the identity sequence, dedupe and mapping findings go away. If the plan keeps its design, those findings must be fixed as written.
 
