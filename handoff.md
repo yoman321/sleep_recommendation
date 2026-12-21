@@ -5,9 +5,9 @@ _Last updated: 2026-12-21 (demo-account in planning; fix-flaky-second-runner PR 
 ## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, grading round 1)
 
 - Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?" They chose "A copy of my real data" (from `sleep_planner`, read only) over the parked fake-data draft (0796802).
-- Decided by the user: the password lives in `.env` ("You set it in .env"; they type it in chat for Claude); a second run updates in place, never deletes ("Update in place"); `ai_advice` is copied as is ("Keep as is", 2026-12-21).
-- Round 1 graders (agentId, lens): a311bb3d46d9e190b invariants; a351c68479af01b55 gates; adedf23569d8cf0bd scope.
-- **Next:** merge round 1 into the plan, decide, re-grade if a high or medium was applied, then gates.
+- Direction changed by the user, 2026-12-21: a "Try the demo" button so anyone can sign in and try every feature (Oura connect + refresh, Google Calendar connect, email sign-up / reset, plans that update) on fixed data: "just base them from my data now, fix it forever, and reuse them". Advice: "Show copied advice only" (no model call). Demo stays a separate database and page (`sleep_planner_demo`, 127.0.0.1:8081, localhost:5174). The earlier choices (DEMO_PASSWORD in `.env`, "Update in place", re-copy each run) are superseded.
+- Round 1 graders (agentId, lens): a311bb3d46d9e190b invariants; a351c68479af01b55 gates; adedf23569d8cf0bd scope. Merged into the plan. Planner a5cd04a876841729f is rewriting the plan and deciding round 1.
+- **Next:** read the rewritten plan, grade round 2 (three lenses), decide, freeze, gates.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 
