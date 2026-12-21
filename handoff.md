@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-21 (demo-account PR A built and verified, in build review; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-21 (demo-account PR A open for review; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
 
@@ -9,8 +9,9 @@ _Last updated: 2026-12-21 (demo-account PR A built and verified, in build review
 - Overlap check (before PR A): `git worktree list` shows only the parked `demo-account` branch (one plan commit) ahead of main. No other task edits these files.
 - **PR A `demo-snapshot`** (this branch): gates G1-G7, G18 in 6f5a66a (each seen failing on missing behavior); build in f3af63b: `db.OpenReadOnly`, `internal/demo` (`WriteSnapshot`, `Shift`, `OuraTypes`, `DefaultPath`), `internal/demo/demotest` (shared fixture), `gateway demo snapshot`, `make demo-snapshot`, `/demo/` in `.gitignore`. Verify 2026-12-21: `make test-full` 0 (Go all ok, worker 281 passed, web all pass), `vet`/`lint`/`build` 0.
 - Deviation logged for the PR: G18 builds its source nights with `test_runner.seed` (12 nights), not the plan's 8 days; the assertion (rebuilt labels minus refs and flags equal the copied ones) is unchanged.
-- Build review round 1 reviewers: ab036c75c179eeb15 security, ab0fc8fb0d0152935 gates-plan, a4627d49de482bc7c rules.
-- **Next:** build review round 1 (security, gates-plan, rules, with verifiers), decide, push, open PR A. Then PR B `demo-users` from this branch: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`), then Design 3-8.
+- Build review round 1 (`plans/demo-account.impl-review.md`): reviewers ab036c75c179eeb15 security, ab0fc8fb0d0152935 gates-plan, a4627d49de482bc7c rules; verifiers a27f4e15c12cece11, aeb944996dc4aa97b, a5886cddeb8ae166d. One Low confirmed (an existing folder keeps its mode), fixed in a561b52 (comment and README). Two rejected. Nothing high or medium, so no round 2. Verify re-run on the last commit: all exit 0.
+- PR A pushed and opened (see the PR list for `demo-account-copy`). Auto-merge off: no `## Auto-merge` section in `docs/project.md`.
+- **Next:** PR B `demo-users`, branched from `demo-account-copy`: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`, plus stubs), then Design 3-8, verify, review, PR.
 - The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
