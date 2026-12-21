@@ -1,13 +1,16 @@
 # Handoff
 
-_Last updated: 2026-12-21 (demo-account in planning; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-21 (demo-account PR A built and verified, in build review; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, grading round 1)
+## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
 
-- Asked by the user, 2026-12-20: "build a demo account for me, there should already be data for me myself as the demo person right?" They chose "A copy of my real data" (from `sleep_planner`, read only) over the parked fake-data draft (0796802).
-- Direction changed by the user, 2026-12-21 (several answers; all on the plan's status line): a "Try the demo" button on the normal sign-in page. Each click is a real API call that makes a fresh dummy user in `sleep_planner`, filled from a fixed snapshot of the person's data ("base them from my data now, fix it forever, and reuse them"), email removed. Same gateway, page and database ("just run it on the same server"). Oura and Google connect/refresh for a dummy make no call and need no key ("just add delay instead"). Dummy users are deleted 24 h after they are made; only dummy users can be. The worker never sends a dummy to a model; copied advice shows. No email part.
-- Round 1 graders: a311bb3d46d9e190b invariants; a351c68479af01b55 gates; adedf23569d8cf0bd scope. Round 2 graders: ac360ee43eadbbd88 invariants; a3faa43a3beae509f gates; ab868e14432765c17 scope. Both merged into the plan. Planner a5cd04a876841729f is rewriting the plan and deciding round 2.
-- **Next:** read the rewritten plan, grade round 3 (the last), decide, freeze, gates.
+- Asked by the user, 2026-12-20; direction changed several times on 2026-12-21. Every answer is quoted on the plan's status lines. Final shape: a "Try the demo" button on the sign-in page; each click makes a fresh demo user (`users.is_demo`) in `sleep_planner`, filled from a fixed snapshot of the person's data (email removed), on the same gateway and page. Oura and Google connect/refresh for a demo user make no outside call (about 1.5 s wait, fixed answer). Never sent to a model; copied advice shows. Deleted after 24 h; only demo users can be. At most 20 live. No email part.
+- Grading: 3 rounds, 3 lenses each, all decided. Round 1: a311bb3d46d9e190b invariants, a351c68479af01b55 gates, adedf23569d8cf0bd scope. Round 2: ac360ee43eadbbd88, a3faa43a3beae509f, ab868e14432765c17. Round 3: a2bb9bfc321e98ee3 invariants, ac345e237d8222479 gates, a2c1914a0230f7f4d scope. Planner a5cd04a876841729f.
+- Overlap check (before PR A): `git worktree list` shows only the parked `demo-account` branch (one plan commit) ahead of main. No other task edits these files.
+- **PR A `demo-snapshot`** (this branch): gates G1-G7, G18 in 6f5a66a (each seen failing on missing behavior); build in f3af63b: `db.OpenReadOnly`, `internal/demo` (`WriteSnapshot`, `Shift`, `OuraTypes`, `DefaultPath`), `internal/demo/demotest` (shared fixture), `gateway demo snapshot`, `make demo-snapshot`, `/demo/` in `.gitignore`. Verify 2026-12-21: `make test-full` 0 (Go all ok, worker 281 passed, web all pass), `vet`/`lint`/`build` 0.
+- Deviation logged for the PR: G18 builds its source nights with `test_runner.seed` (12 nights), not the plan's 8 days; the assertion (rebuilt labels minus refs and flags equal the copied ones) is unchanged.
+- **Next:** build review round 1 (security, gates-plan, rules, with verifiers), decide, push, open PR A. Then PR B `demo-users` from this branch: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`), then Design 3-8.
+- The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 
@@ -71,6 +74,7 @@ _Last updated: 2026-12-21 (demo-account in planning; fix-flaky-second-runner PR 
 
 ## Needs the user
 
+0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed).
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.

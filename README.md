@@ -133,6 +133,18 @@ The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this m
 
 **Back to the page after Oura.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the Oura callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or the gateway stops at start naming the var. Unset: the callback answers JSON, as below.
 
+## Demo
+
+A demo shows the app with one person's real data, fixed once (`plans/demo-account.md`). First, write the snapshot, once:
+
+```bash
+make demo-snapshot
+```
+
+It reads `DATABASE_URL` read only, in one read-only transaction that is always rolled back, and writes `demo/snapshot.jsonl` (folder 0700, file 0600). `/demo/` is in `.gitignore`: the file is health data and is never committed. With more than one user in the database, name one: `make demo-snapshot FROM=<user id>` (`make admin ARGS='user list'`). The snapshot is fixed: a second run refuses to replace the file unless you add `FORCE=1`.
+
+It keeps the profile (name, zone, get-ready and sleep-need minutes, the AI choice), the newest version of each `sleep`, `daily_sleep`, `daily_readiness`, `daily_activity`, `workout` and `personal_info` Oura document (`personal_info` without its email), ring-battery samples, Google Calendar busy times (start and end only), the built nights, and the plan for the night after the newest sleep. Never tokens, logins, sign-in emails, OAuth tokens, manual notes or other users. It prints only `wrote N lines`.
+
 ## API
 
 All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any offset) and UTC on the way out.
