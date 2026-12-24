@@ -262,7 +262,7 @@ func (c *Client) syncType(ctx context.Context, data *store.Store, s *Session, us
 
 	r := TypeReport{Status: StatusOK, Fetched: len(docs)}
 	for _, doc := range docs {
-		if err := c.writeDoc(ctx, data, userID, t, doc, &r); err != nil {
+		if err := writeDoc(ctx, data, userID, t, doc, &r); err != nil {
 			slog.Warn("oura sync: write failed", "type", t.Name, storeErrAttr(err))
 			r.Status = StatusFailed
 			return r, nil
@@ -408,9 +408,26 @@ func (c *Client) syncSamples(ctx context.Context, data *store.Store, s *Session,
 	return r, nil
 }
 
+// WriteDocument writes one Oura document of the named type through data, as
+// a sync does: raw first, then typed. The demo start fills a demo user with
+// it from the snapshot (plans/demo-account.md, Design 4), so its rows are
+// the ones a sync would write. A document that fails the checks is left out,
+// as a sync leaves it out: rejected is true and err is nil.
+func WriteDocument(ctx context.Context, data *store.Store, userID, typeName string, doc json.RawMessage) (rejected bool, err error) {
+	t, ok := LookupType(typeName)
+	if !ok {
+		return false, fmt.Errorf("oura: no document type %q", typeName)
+	}
+	var r TypeReport
+	if err := writeDoc(ctx, data, userID, t, doc, &r); err != nil {
+		return false, err
+	}
+	return r.Rejected > 0, nil
+}
+
 // writeDoc writes one document through data: raw first, then typed. A
 // document that fails the checks is counted as rejected and is not an error.
-func (c *Client) writeDoc(ctx context.Context, data *store.Store, userID string, t DataType, doc json.RawMessage, r *TypeReport) error {
+func writeDoc(ctx context.Context, data *store.Store, userID string, t DataType, doc json.RawMessage, r *TypeReport) error {
 	var head struct {
 		ID *string `json:"id"`
 	}

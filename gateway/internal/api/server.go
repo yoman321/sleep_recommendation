@@ -1,12 +1,14 @@
 // Package api serves the gateway's HTTP API: basic CRUD over users and the
 // tables that belong to them. Routes use Go's standard ServeMux patterns.
 //
-// Every route but GET /healthz, the Oura callback and the five sign-in routes
-// needs the owner's API token, "Authorization: Bearer <token>" (auth.go).
-// Users are made by email sign-up (email_auth.go) or by the gateway's CLI.
+// Every route but GET /healthz, the Oura and Google callbacks, the five
+// sign-in routes and the two demo routes needs the owner's API token,
+// "Authorization: Bearer <token>" (auth.go). Users are made by email sign-up
+// (email_auth.go), by the gateway's CLI, or as demo users (demo.go).
 //
 //	GET    /healthz
 //	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
+//	GET    /v1/demo, POST /v1/demo/start   the demo button, no token (demo.go)
 //	GET    /v1/me                          the token's own user
 //	GET    /v1/me/login, POST /v1/me/logout|password   the token's own login (self.go)
 //	GET    /v1/users/{userID}              PUT, DELETE (delete cascades to all their data)
@@ -132,6 +134,7 @@ func (s *Server) routes() {
 	s.mountReads()
 	s.mountEmailAuth()
 	s.mountSelf()
+	s.mountDemo()
 
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such route")

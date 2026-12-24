@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"time"
 
@@ -112,15 +111,44 @@ func (u *Users) Delete(ctx context.Context, id string) error {
 	return execOne(ctx, u.db, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
 }
 
-// CreateDemo makes a demo user. Stub for the demo-users gates.
+// CreateDemo makes a demo user (plans/demo-account.md, Design 3): the only
+// writer of is_demo true. in must be normalized first.
 func (u *Users) CreateDemo(ctx context.Context, in UserInput) (User, error) {
-	return User{}, errors.New("CreateDemo: not built")
+	return queryOne[User](ctx, u.db, `
+		INSERT INTO users (display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, is_demo)
+		VALUES (@display_name, @timezone, @prep_minutes, @default_sleep_need_minutes, @settings::jsonb, true)
+		RETURNING `+userCols, in.args())
 }
 
-// DeleteExpiredDemo deletes demo users made over 24 h ago. Stub for the
-// demo-users gates.
+// demoLife is how long a demo user lives before clean-up deletes it. A
+// constant spliced into SQL.
+const demoLife = "24 hours"
+
+// DeleteExpiredDemo deletes every demo user made over demoLife ago, and
+// through ON DELETE CASCADE every row they own. It never deletes a user
+// that is not a demo user. Returns how many went.
 func (u *Users) DeleteExpiredDemo(ctx context.Context) (int64, error) {
-	return 0, nil
+	tag, err := u.db.Exec(ctx, `DELETE FROM users WHERE is_demo AND created_at < now() - interval '`+demoLife+`'`)
+	return tag.RowsAffected(), err
+}
+
+// LiveDemo counts the demo users made in the last demoLife.
+func (u *Users) LiveDemo(ctx context.Context) (int, error) {
+	var n int
+	err := u.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_demo AND created_at >= now() - interval '`+demoLife+`'`).Scan(&n)
+	return n, err
+}
+
+// demoLockClass keys the lock that makes demo starts one at a time, so two
+// starts cannot both pass the cap. The two-key form, with a class no other
+// lock uses (sync_runs.go, raw.go), never clashes with the one-key locks.
+const demoLockClass = 7_402_301
+
+// LockDemo waits for, then takes, the demo start lock. Call it first in a
+// Store from InTx; it is held until that transaction ends.
+func (u *Users) LockDemo(ctx context.Context) error {
+	_, err := u.db.Exec(ctx, `SELECT pg_advisory_xact_lock(@class::int, 0)`, pgx.NamedArgs{"class": demoLockClass})
+	return err
 }
 
 func ptr[T any](v T) *T { return &v }

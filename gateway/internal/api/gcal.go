@@ -77,6 +77,9 @@ func (s *Server) gcalConfigured(w http.ResponseWriter) bool {
 // gcalAuthorize saves a single-use state with its PKCE verifier and answers
 // the URL of Google's allow screen as JSON, as ouraAuthorize does.
 func (s *Server) gcalAuthorize(w http.ResponseWriter, r *http.Request) {
+	if s.demoAnswer(w, r, map[string]string{"authorize_url": "/?gcal=connected"}) {
+		return
+	}
 	if !s.gcalConfigured(w) {
 		return
 	}
@@ -223,6 +226,9 @@ func writeGCalReconnect(w http.ResponseWriter, userID string) {
 // gcalSync reads the busy times now: 200 {"busy_blocks": n}; 409 when there
 // is no usable connection; 502 when Google's reply is refused.
 func (s *Server) gcalSync(w http.ResponseWriter, r *http.Request) {
+	if s.demoAnswer(w, r, map[string]int{"busy_blocks": 0}) {
+		return
+	}
 	if !s.gcalConfigured(w) {
 		return
 	}
