@@ -1,17 +1,22 @@
 # Handoff
 
-_Last updated: 2026-12-20 (fix-flaky-second-runner PR open; sleep-focus-page PR #38 merged as b54159a; oura-fetch-times PR #40 merged as 61b9df6; trim-rules PR #39 as 08d2934; shared-skills PR #37 as 92406c9). Older detail: `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-21 (demo-account PR A open for review; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: fix-flaky-second-runner (branch `fix-flaky-second-runner`, from `origin/main` b54159a; plan `plans/fix-flaky-second-runner.md`, frozen)
+## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
 
-- Asked by the user, 2026-12-20: "there is a new issue for flaky test, fix it" (the BACKLOG "Double Oura import" entry: `TestOuraSchedulerSecondRunner` failed about 1 run in 20).
-- Cause: a real double import, not the test. `runOne` set `connections.imported_at` on the pool after the import's commit (and `MarkSynced` ran before it). A runner waiting on the person's lock got it at the commit, saw the import row with `imported_at` null, and imported 180 days again. The other suspect (the test's wait seeing other packages' locks) is ruled out: each scheduler test has its own scratch database.
-- Fix: `imported_at` is written in `BeforeCommit`, so data, `sync_runs` row and `imported_at` commit together (`schedule.go`); `sync.go` comment notes the one exception to "pool only". A connection deleted mid-import now undoes that import (A5).
-- Gates (ff196d0, alone): G23 `TestOuraSchedulerSecondRunnerImportCommit` holds the gap open with a row lock on the connections row; G24 `TestOuraSchedulerImportLostConnection`. Before the fix both failed 5 of 5 (2 import rows, each request sent twice; G24 an `ok` row plus data). G18 now waits on this person's lock only. `schedScratchDB` sets `pool_max_conns=8`.
-- Plan graded twice: round 1 (0 high, 2 medium, 4 low; 5 applied, 1 rejected), round 2 clean.
-- Verified 2026-12-20 on `sleep_planner_test`: scheduler tests 20 of 20; `make test-full`, `vet`, `lint`, `build` exit 0; `make test-full` 15 times in a row (see the PR).
-- **Next:** the user reviews and merges the PR. After the merge: restart the gateway (no migration, no worker or web change).
-- Parked: `demo-account` (worktree `.claude/worktrees/demo-account`, plan draft 0796802, not graded). The user said they do not need it.
+- Asked by the user, 2026-12-20; direction changed several times on 2026-12-21. Every answer is quoted on the plan's status lines. Final shape: a "Try the demo" button on the sign-in page; each click makes a fresh demo user (`users.is_demo`) in `sleep_planner`, filled from a fixed snapshot of the person's data (email removed), on the same gateway and page. Oura and Google connect/refresh for a demo user make no outside call (about 1.5 s wait, fixed answer). Never sent to a model; copied advice shows. Deleted after 24 h; only demo users can be. At most 20 live. No email part.
+- Grading: 3 rounds, 3 lenses each, all decided. Round 1: a311bb3d46d9e190b invariants, a351c68479af01b55 gates, adedf23569d8cf0bd scope. Round 2: ac360ee43eadbbd88, a3faa43a3beae509f, ab868e14432765c17. Round 3: a2bb9bfc321e98ee3 invariants, ac345e237d8222479 gates, a2c1914a0230f7f4d scope. Planner a5cd04a876841729f.
+- Overlap check (before PR A): `git worktree list` shows only the parked `demo-account` branch (one plan commit) ahead of main. No other task edits these files.
+- **PR A `demo-snapshot`** (this branch): gates G1-G7, G18 in 6f5a66a (each seen failing on missing behavior); build in f3af63b: `db.OpenReadOnly`, `internal/demo` (`WriteSnapshot`, `Shift`, `OuraTypes`, `DefaultPath`), `internal/demo/demotest` (shared fixture), `gateway demo snapshot`, `make demo-snapshot`, `/demo/` in `.gitignore`. Verify 2026-12-21: `make test-full` 0 (Go all ok, worker 281 passed, web all pass), `vet`/`lint`/`build` 0.
+- Deviation logged for the PR: G18 builds its source nights with `test_runner.seed` (12 nights), not the plan's 8 days; the assertion (rebuilt labels minus refs and flags equal the copied ones) is unchanged.
+- Build review round 1 (`plans/demo-account.impl-review.md`): reviewers ab036c75c179eeb15 security, ab0fc8fb0d0152935 gates-plan, a4627d49de482bc7c rules; verifiers a27f4e15c12cece11, aeb944996dc4aa97b, a5886cddeb8ae166d. One Low confirmed (an existing folder keeps its mode), fixed in a561b52 (comment and README). Two rejected. Nothing high or medium, so no round 2. Verify re-run on the last commit: all exit 0.
+- PR A pushed and opened (see the PR list for `demo-account-copy`). Auto-merge off: no `## Auto-merge` section in `docs/project.md`.
+- **Next:** PR B `demo-users`, branched from `demo-account-copy`: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`, plus stubs), then Design 3-8, verify, review, PR.
+- The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
+
+## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
+
+- `imported_at` commits with the import. Detail: `git show 5a92c39:handoff.md`, `plans/fix-flaky-second-runner.md`. After the merge: restart the gateway.
 
 ## Done: sleep-focus-page (PR #38, merged as b54159a)
 
@@ -71,6 +76,7 @@ _Last updated: 2026-12-20 (fix-flaky-second-runner PR open; sleep-focus-page PR 
 
 ## Needs the user
 
+0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed).
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.

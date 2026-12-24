@@ -36,6 +36,7 @@ make smoke                                       # curl every endpoint (gateway 
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
 make web-dev                                     # the web app on http://localhost:5173; VITE_API_URL picks the gateway
+make demo-snapshot [FROM=<id>] [FORCE=1]         # the demo's fixed snapshot, read only, to demo/snapshot.jsonl (the user runs it once)
 ```
 
 `.env` is loaded by the Makefile only. A bare `go test` does not see it, so database tests skip. Run tests through `make`.
@@ -62,7 +63,7 @@ Check that the database tests ran, not skipped: from `gateway/`, `go test -count
 
 - `sleep_planner_test`: the test database. Use it freely. One Go test against it: `make test-one RUN=TestName PKG=./internal/api TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
 - `sleep_planner_try`: scratch database for a paid test run.
-- `sleep_planner`: the user's real Oura data. Ask before reading it.
+- `sleep_planner`: the user's real Oura data. Ask before reading it. One exception: `make demo-snapshot` reads it once, read only, run by the user (approved 2026-12-21, `plans/demo-account.md`). Agents never run it there; tests use fixtures.
 
 ### Routes
 

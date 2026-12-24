@@ -5,6 +5,8 @@
 //	gateway migrate down   roll back the latest migration, then exit
 //	gateway user ...   make or list users, or set a login email (internal/cli)
 //	gateway token ...  make, list or revoke API tokens (internal/cli)
+//	gateway demo snapshot [--from-user ID] [--out PATH] [--force]
+//	                   write the demo's fixed snapshot, read only (internal/demo)
 //
 // Configuration comes from environment variables (see .env.example at the repo root).
 package main
@@ -13,6 +15,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -30,6 +33,7 @@ import (
 	"sleepplanner/gateway/internal/auth"
 	"sleepplanner/gateway/internal/cli"
 	"sleepplanner/gateway/internal/db"
+	"sleepplanner/gateway/internal/demo"
 	"sleepplanner/gateway/internal/providers/gcal"
 	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
@@ -204,6 +208,14 @@ func main() {
 		return
 	}
 
+	if len(os.Args) > 2 && os.Args[1] == "demo" {
+		if err := runDemo(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "gateway: "+strings.ReplaceAll(err.Error(), "\n", " "))
+			os.Exit(1)
+		}
+		return
+	}
+
 	level := slog.LevelInfo
 	if strings.EqualFold(os.Getenv("LOG_LEVEL"), "debug") {
 		level = slog.LevelDebug
@@ -214,6 +226,44 @@ func main() {
 		slog.Error("gateway stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// runDemo runs `demo snapshot [--from-user ID] [--out PATH] [--force]`
+// against DATABASE_URL, opened read only (plans/demo-account.md, Design 1).
+// It prints only the line count, never a value.
+func runDemo(args []string) error {
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if len(args) == 0 || args[0] != "snapshot" {
+		return errors.New("want: demo snapshot [--from-user ID] [--out PATH] [--force]")
+	}
+	fs := flag.NewFlagSet("demo snapshot", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	from := fs.String("from-user", "", "the user to copy; empty: the only user")
+	out := fs.String("out", demo.DefaultPath, "the snapshot file")
+	force := fs.Bool("force", false, "replace an existing snapshot")
+	if err := fs.Parse(args[1:]); err != nil {
+		return fmt.Errorf("demo snapshot: %w", err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("demo snapshot: unexpected argument %q", fs.Arg(0))
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	src, err := db.OpenReadOnly(ctx, cfg.databaseURL)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	n, err := demo.WriteSnapshot(ctx, src, *from, *out, *force)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Printf("wrote %d lines\n", n)
+	return err
 }
 
 // runCLI runs a user or token command (internal/cli) against DATABASE_URL.

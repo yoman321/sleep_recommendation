@@ -14,6 +14,27 @@ import (
 // Open connects to Postgres. Every session runs in UTC, and timestamptz values are
 // scanned as UTC time.Time values, so the API never leaks the server's local zone.
 func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	cfg, err := poolConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	return connect(ctx, cfg)
+}
+
+// OpenReadOnly connects like Open, but every session is read only
+// (default_transaction_read_only): a write fails with SQLSTATE 25006. The
+// demo snapshot reads the person's real database through it, so no bug
+// can write there (plans/demo-account.md, Design 1).
+func OpenReadOnly(ctx context.Context, url string) (*pgxpool.Pool, error) {
+	cfg, err := poolConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	return connect(ctx, cfg)
+}
+
+func poolConfig(url string) (*pgxpool.Config, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return nil, fmt.Errorf("parse DATABASE_URL: %w", err)
@@ -27,7 +48,10 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 		})
 		return nil
 	}
+	return cfg, nil
+}
 
+func connect(ctx context.Context, cfg *pgxpool.Config) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err

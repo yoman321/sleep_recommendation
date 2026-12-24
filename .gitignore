@@ -9,3 +9,5 @@ __pycache__/
 .claude/settings.local.json
 web/node_modules/
 web/dist/
+# The demo snapshot: one person's health data, never committed (plans/demo-account.md).
+/demo/
