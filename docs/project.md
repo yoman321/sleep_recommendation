@@ -133,8 +133,9 @@ func (in *ConnectionInput) Normalize() error {
 - A missing value stays null. Never fill it with zero or a guess.
 - A person whose `settings.ai_advice` is not missing or `true` is never sent to a model. The prompt holds the recap's lines, never a per-night table (`plans/recap-advice.md`).
 - `POST /v1/me/logout` revokes exactly the calling token, no other (`plans/web-app.md`).
+- Demo users (`users.is_demo`, set only by `POST /v1/demo/start`, in no input) come from the snapshot file with no password: `GET /v1/demo` and `POST /v1/demo/start` need no token. A demo user is deleted at the first clean-up after 24 h (at most 25 h while the gateway runs), and no other user is ever deleted by time. A demo user is never sent to a model (`plans/demo-account.md`).
 - The web page keeps its token only in `sessionStorage`: never in a URL, a log, a cookie or `localStorage`. Text from a plan or a model shows only as plain text, never as HTML.
-- Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3) and the five `POST /v1/auth/` routes needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
+- Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3), the five `POST /v1/auth/` routes, and `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
 
 ## Agents and skills
 

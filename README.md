@@ -145,11 +145,15 @@ It reads `DATABASE_URL` read only, in one read-only transaction that is always r
 
 It keeps the profile (name, zone, get-ready and sleep-need minutes, the AI choice), the newest version of each `sleep`, `daily_sleep`, `daily_readiness`, `daily_activity`, `workout` and `personal_info` Oura document (`personal_info` without its email), ring-battery samples, Google Calendar busy times (start and end only), the built nights, and the plan for the night after the newest sleep. Never tokens, logins, sign-in emails, OAuth tokens, manual notes or other users. It prints only `wrote N lines`.
 
+Then restart the gateway: it reads the snapshot at start (`DEMO_SNAPSHOT`, default `demo/snapshot.jsonl`). The sign-in page shows **Try the demo**. Each click makes a fresh demo user (`users.is_demo`) filled from the snapshot, with its dates moved so last night is the snapshot's newest night, and signs the visitor in. No password, no email. Oura and Google show as connected; their Connect and Refresh buttons wait about 1.5 s and call nothing outside. A demo user is never sent to a model: it shows the snapshot's copied advice, and rule plans after that. Demo users are deleted at the first clean-up after 24 hours (the gateway cleans up hourly and at each click). At most 20 live at once: the 21st click gets "busy". With no snapshot file, or a bad one, the button does not show and the rest of the app runs as before.
+
+**Upgrading:** this needs migration 0011 (`users.is_demo`). Run `make migrate` before restarting the worker, which reads that column.
+
 ## API
 
 All routes are JSON. IDs are UUIDs. Every time is RFC 3339 on the way in (any offset) and UTC on the way out.
 
-Every route except `GET /healthz`, the Oura and Google Calendar callbacks and the five `POST /v1/auth/` routes needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
+Every route except `GET /healthz`, the Oura and Google Calendar callbacks, the five `POST /v1/auth/` routes and the two demo routes needs `Authorization: Bearer <token>` (see "Users and tokens"). A token reaches only its own user's `/v1/users/{userID}/...` routes. No token, or a bad, revoked or expired one: 401 `unauthorized`. Another user's id: 404, the same answer as an id that does not exist. A token in the query string is never read.
 
 | Route | What it does |
 | --- | --- |
@@ -159,6 +163,8 @@ Every route except `GET /healthz`, the Oura and Google Calendar callbacks and th
 | `POST /v1/auth/login` | Public. `{"email", "password"}`: 200 with a new token, as verify. Anything wrong, or locked: 401 `invalid_login`. |
 | `POST /v1/auth/forgot` | Public. `{"email"}`. Mails a reset code, or a notice if no account uses the email. Always 202 `{"status":"accepted"}`. |
 | `POST /v1/auth/reset` | Public. `{"email", "code", "password"}`. Sets the password, clears a lock, revokes the user's other tokens: 200 with a new token. Any bad code: 400 `invalid_code`. |
+| `GET /v1/demo` | Public. `{"available": bool}`: whether a demo snapshot is loaded. |
+| `POST /v1/demo/start` | Public, no body. Makes a fresh demo user from the snapshot: 200 `{"token", "user_id", "expires_at"}` (`expires_at` is when clean-up may delete it, 24 h on). No snapshot: 503 `not_configured`. 20 live demo users: 429 `demo_full`. |
 | `GET /v1/me` | The token's own user (same body as `GET /v1/users/{userID}`), for a page that holds only a token. |
 | `GET /v1/me/login` | The token's own login: 200 `{"email", "has_password"}`. No login: `{"email": null, "has_password": false}`. |
 | `POST /v1/me/logout` | Revokes the token that made the call, and no other. 204, no body. |

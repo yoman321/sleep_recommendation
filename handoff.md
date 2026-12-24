@@ -1,18 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-21 (demo-account PR A open for review; fix-flaky-second-runner PR #41 merged as 5a92c39). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-24 (demo-account PR B built on `demo-users`; PR A open as #42). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: demo-account (branch `demo-account-copy`, from `origin/main` 5a92c39; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
+## Current work: demo-account PR B `demo-users` (branch `demo-users`, from `demo-account-copy` a5145c8; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
 
-- Asked by the user, 2026-12-20; direction changed several times on 2026-12-21. Every answer is quoted on the plan's status lines. Final shape: a "Try the demo" button on the sign-in page; each click makes a fresh demo user (`users.is_demo`) in `sleep_planner`, filled from a fixed snapshot of the person's data (email removed), on the same gateway and page. Oura and Google connect/refresh for a demo user make no outside call (about 1.5 s wait, fixed answer). Never sent to a model; copied advice shows. Deleted after 24 h; only demo users can be. At most 20 live. No email part.
-- Grading: 3 rounds, 3 lenses each, all decided. Round 1: a311bb3d46d9e190b invariants, a351c68479af01b55 gates, adedf23569d8cf0bd scope. Round 2: ac360ee43eadbbd88, a3faa43a3beae509f, ab868e14432765c17. Round 3: a2bb9bfc321e98ee3 invariants, ac345e237d8222479 gates, a2c1914a0230f7f4d scope. Planner a5cd04a876841729f.
-- Overlap check (before PR A): `git worktree list` shows only the parked `demo-account` branch (one plan commit) ahead of main. No other task edits these files.
-- **PR A `demo-snapshot`** (this branch): gates G1-G7, G18 in 6f5a66a (each seen failing on missing behavior); build in f3af63b: `db.OpenReadOnly`, `internal/demo` (`WriteSnapshot`, `Shift`, `OuraTypes`, `DefaultPath`), `internal/demo/demotest` (shared fixture), `gateway demo snapshot`, `make demo-snapshot`, `/demo/` in `.gitignore`. Verify 2026-12-21: `make test-full` 0 (Go all ok, worker 281 passed, web all pass), `vet`/`lint`/`build` 0.
-- Deviation logged for the PR: G18 builds its source nights with `test_runner.seed` (12 nights), not the plan's 8 days; the assertion (rebuilt labels minus refs and flags equal the copied ones) is unchanged.
-- Build review round 1 (`plans/demo-account.impl-review.md`): reviewers ab036c75c179eeb15 security, ab0fc8fb0d0152935 gates-plan, a4627d49de482bc7c rules; verifiers a27f4e15c12cece11, aeb944996dc4aa97b, a5886cddeb8ae166d. One Low confirmed (an existing folder keeps its mode), fixed in a561b52 (comment and README). Two rejected. Nothing high or medium, so no round 2. Verify re-run on the last commit: all exit 0.
-- PR A pushed and opened (see the PR list for `demo-account-copy`). Auto-merge off: no `## Auto-merge` section in `docs/project.md`.
-- **Next:** PR B `demo-users`, branched from `demo-account-copy`: gates G8-G17, G19 (with migration 0011 and `User.IsDemo`, plus stubs), then Design 3-8, verify, review, PR.
+- Asked by the user, 2026-12-20; direction changed on 2026-12-21. Every answer is quoted on the plan's status lines. Shape: a "Try the demo" button on the sign-in page; each click makes a fresh demo user (`users.is_demo`) filled from `demo/snapshot.jsonl`, on the same gateway and page. Oura and Google connect/refresh for a demo user wait 1.5 s and call nothing. Never sent to a model; copied advice shows. Deleted after 24 h; only demo users are deleted by time. At most 20 live.
+- **PR A `demo-snapshot`** (branch `demo-account-copy`, PR #42): open for review. PR B is stacked on it: merge A first, then retarget or rebase B on main.
+- **PR B** (this branch). Gates G8-G17, G19 in c2494eb (migration 0011, `User.IsDemo`, stubs); each seen failing on missing behavior (plan, "PR B gate notes"). G8 and `TestConfigEnvCleared` are guards and passed. Build: 0d3820b (gateway and worker), e2ede93 (web), then docs.
+- Gate notes logged in the plan: the G14 pair uses sync for "no 200" (a failed refresh answers 200 `{"refreshed":false}` today); G13/G15 use PR A's shared `demotest.ScratchDB`; G16's fake is `ClaudePlanner` on `FakeBatchClient`; `loadDemo` gets a good-file pair.
+- Two existing tests moved to the new spec in the build commit, not the gates commit: the `/v1/me` key lists (`TestMeLogin`, the email-auth keys test) now include `is_demo`.
+- Test database for this branch: `sleep_planner_test_demo_users` (it has migration 0011; other branches lack it, `docs/gotchas.md`).
 - The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
+- **Next:** verify, the high-risk build review (3 lenses + verifiers), PR to main.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 
@@ -76,7 +75,7 @@ _Last updated: 2026-12-21 (demo-account PR A open for review; fix-flaky-second-r
 
 ## Needs the user
 
-0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed).
+0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed). After PR B merges: `make migrate` (0011), then restart the gateway and the worker.
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
 3. An untracked `.env.swp` sits in the repo root. It may be a vim copy of `.env` with secrets. Agents never add it. Delete it if vim is closed.
