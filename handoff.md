@@ -11,7 +11,9 @@ _Last updated: 2026-12-24 (demo-account PR B built on `demo-users`; PR A open as
 - Two existing tests moved to the new spec in the build commit, not the gates commit: the `/v1/me` key lists (`TestMeLogin`, the email-auth keys test) now include `is_demo`.
 - Test database for this branch: `sleep_planner_test_demo_users` (it has migration 0011; other branches lack it, `docs/gotchas.md`).
 - The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
-- **Next:** verify, the high-risk build review (3 lenses + verifiers), PR to main.
+- Verify 2026-12-24 on `sleep_planner_test_demo_users`: `make test-full` 0 (Go all ok, worker 283 passed, web all pass), `vet`/`lint`/`build` 0; database gates ran (verbose, no skips).
+- Build review round 1 (PR B) launched: reviewers a8c6382d856f2c004 security, a06552899726ae951 gates-plan, a0db59f3541f5b799 rules; files `plans/demo-account.impl-review-b-<lens>.md`, merged into `plans/demo-account.impl-review-b.md`.
+- **Next:** cross-check, verifiers, decide findings, PR to main.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 
