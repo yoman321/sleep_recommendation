@@ -708,7 +708,7 @@ Found while writing PR B's gates. None changes a behavior the plan asks for.
 
 ## Change 1 (2026-12-24): no Settings tab for demo users
 
-_Status: draft 2026-12-24, a plan change after the freeze; review round 4 decided. Risk: high (the plan's)._ Asked by the user, 2026-12-24, after a preview of PR B: "disable also the settings tab if you're in demo". Relayed by the top session, which saw that a demo user's Settings shows "Change password", "Password: Not set: use Forgot password on the sign-in page" and Oura/Google "Connect again", none of which a demo user can use.
+_Status: frozen 2026-12-24 (rounds 4 and 5 decided), a plan change after the freeze. Risk: high (the plan's)._ It supersedes the Goal and Design 5 wherever they put Connect or "Connected." on a demo user's Settings page. Asked by the user, 2026-12-24, after a preview of PR B: "disable also the settings tab if you're in demo". Relayed by the top session, which saw that a demo user's Settings shows "Change password", "Password: Not set: use Forgot password on the sign-in page" and Oura/Google "Connect again", none of which a demo user can use.
 
 ### Design
 
@@ -723,7 +723,7 @@ Web only. The gateway, the worker and every route stay as they are.
   - anything else (false or missing): `["today", "settings"]`, so a gateway before PR B still shows Settings.
 
   `"leave_demo"` stays in this list, not added by `App.tsx` on its own, so who sees the button is gated in `lib`.
-- **`src/lib/demo.ts`.** New `leaveDemo(api: Pick<Api, "logout">, signedOut: () => void): Promise<void>`. It awaits `api.logout()` (`POST /v1/me/logout`, which revokes exactly the calling token; `api.ts` clears the token in `finally`), then calls `signedOut()` once. If `logout` rejects, `signedOut()` still runs once and `leaveDemo` resolves.
+- **`src/lib/demo.ts`.** New `leaveDemo(api: Pick<Api, "logout">, signedOut: () => void): Promise<void>`. It awaits `api.logout()` (`POST /v1/me/logout`, which revokes exactly the calling token; `api.ts` clears the token in `finally`), then calls `signedOut()` once. If `logout` rejects, `signedOut()` still runs once and `leaveDemo` resolves (defensive: the real `logout` never rejects). "Once" is from `leaveDemo`: with no stored token or a 401, `api.ts`'s `call` also runs `onLoggedOut` (the same `signedOut`), as Settings' logout does today; that is harmless. No comment change in `demo.ts` beyond adding `leaveDemo`.
 - **`src/ui/App.tsx`.** The top bar draws `topLinks(me)`. `"today"` and `"settings"` are today's two links. `"leave_demo"` is a button "Leave demo"; its click is `leaveDemo(api, () => signedOut())`. The demo user's rows stay until clean-up (Design 7).
 - **`Settings.tsx` unchanged.** A normal user's Settings is the same. `isConnected`'s demo branch is no longer reached by any screen. It stays: G17 is a frozen gate, and a gate is never relaxed or deleted (AGENTS.md, Tests first). The build adds one BACKLOG.md line under "Found while working": remove that branch and its G17 case if Settings stays hidden for demo users.
 - **Callbacks.** The Oura and Google banner (`App.tsx` `showBanner`) needs `?oura=` or `?gcal=` from a callback. A demo user can no longer reach Connect, so no callback starts and no banner comes.
@@ -735,16 +735,16 @@ Web only. The gateway, the worker and every route stay as they are.
 
 ### Invariants this keeps
 
-- The token stays only in `sessionStorage`: "Leave demo" is `leaveDemo`, which calls `api.logout()`, and that clears it whatever the gateway answers. G20 checks the call.
+- The token stays only in `sessionStorage`: "Leave demo" is `leaveDemo`, which calls `api.logout()`, and that clears it whatever the gateway answers (proved by `api.test.ts`'s logout test). G20 checks the call.
 - `POST /v1/me/logout` revokes exactly the calling token: no route changes, and G20 checks that `leaveDemo` calls `logout` once, before `signedOut`.
 - No route, input or column changes, so the demo routes' no-token rule and `is_demo` "in no input" are unchanged.
 
 ### Gates
 
-- **G20** `web/tests/demo.test.ts`, unit. The gate commit first adds stubs, so the file loads and each red is an assertion, not a missing import: `chooseScreen`'s wider `me` type, `TopLink`, `topLinks` returning `["today", "settings"]` (today's bar), and a `leaveDemo` that calls nothing.
+- **G20** `web/tests/demo.test.ts`, unit. The gate commit first adds stubs, so the file loads and each red is an assertion, not a missing import: `chooseScreen`'s wider `me` type, `TopLink`, `topLinks` returning `["today", "settings"]` (today's bar), and a `leaveDemo` that calls nothing. The test imports `TopLink` with `import type`, as line 6 does for `Connection`.
   - `chooseScreen` with a token, `settings.onboarding_step` "done" and hash `#/settings`: `"dashboard"` when `is_demo` is true (red); `"settings"` when `is_demo` is false or missing (guards). Hash `""` and `is_demo` true: `"dashboard"` (guard). `is_demo` true, `settings: {}` and hash `#/settings`: `"onboarding"` (guard: the demo branch stays after the onboarding check).
   - `topLinks({ is_demo: true })` deep-equals `["today", "leave_demo"]` (red); `topLinks({ is_demo: false })` and `topLinks({})` deep-equal `["today", "settings"]` (guards).
-  - `leaveDemo` with a fake that records calls: `logout` once, then `signedOut` once, in that order (red). With a `logout` that rejects: `leaveDemo` resolves and `signedOut` runs once (red).
+  - `leaveDemo` with a fake that records calls: `logout` once, then `signedOut` once, in that order (red). With a `logout` that rejects: `leaveDemo` resolves and `signedOut` runs once (red; defensive, the real `logout` never rejects).
   - First red: those 4 red cases fail on their assertions. The guard cases, G17 and `onboarding_screens.test.ts` (with `SCREENS.length === 9`) pass.
   - By hand, written in the pull request body: open the demo; no Settings link; `#/settings` shows Today; click "Leave demo"; the sign-in page shows and `sessionStorage` holds no token; a normal user still sees Settings. With `topLinks` and `leaveDemo` gated, this covers only that `App.tsx` draws them.
 
@@ -823,3 +823,57 @@ No invariant is broken. Checked against the code:
 - scope #5 Applied. The onboarding guard is one test line (gates #4); no screen and no `SCREENS` change. Invariants #2's sentence is kept: it is one line. Correction: the banner sits in the shell above both Today and Settings (`App.tsx` lines 116-125), not on the dashboard only; for a demo user that means Today only.
 - scope #4 Applied. G20's last bullet lists the hand check for the pull request body. It now covers only that `App.tsx` draws `topLinks` and wires `leaveDemo`.
 - Stop and ask: none.
+
+## Review round 5 (Change 1)
+
+Three fresh lenses, on Change 1 only, cross-checked. Every round 4 finding marked applied was found in Change 1. 0 high, 0 medium.
+
+### invariants
+
+Round 4 invariants #1, #2, #3 checked: all three landed in Change 1 (Docs bullet with the architecture.md Demo line and README Demo paragraph; hash and banner bullets; `leaveDemo` in `src/lib/demo.ts` with G20 cases). Gates #5 (`SCREENS` stays 9) and the onboarding-first guard also landed. No invariant is broken by Change 1.
+
+SAME AS gates #3 (finding 1). SAME AS gates #2 (finding 2).
+
+Cross-check, other lenses: gates #1 (`import type` for `TopLink`) is a gate matter, no invariant touched, no dispute; `demo.test.ts` line 6 already uses `import type`, so it holds. Scope #1 and #2 are prose and comment matters, no invariant touched, no dispute.
+
+1. **low** — Change 1, Design (`leaveDemo`) and G20. The plan says `signedOut()` runs "once". With the real `api`, `logout` calls `call(..., {token: true})`, and `call` runs `o.onLoggedOut()` (`web/src/lib/api.ts` lines 220-223 and 242-245) when the token is missing or the gateway answers 401. `App.tsx` wires `onLoggedOut` to `signedOut`. So in those two cases the page's `signedOut` runs twice: once from `api`, once from `leaveDemo`. G20 uses a fake `api`, so it cannot see this. It breaks no invariant (`signedOut` only clears state and sets the hash, and Settings' Logout does the same today), but "once" is then true of `leaveDemo`, not of the page. Fix: in Design, say "once from `leaveDemo`; a 401 may also run it through `onLoggedOut`, as Settings' logout does today, and that is harmless". No code change.
+
+2. **low** — Change 1, G20 rejecting-`logout` case. The real `api.logout` never rejects (`api.ts` lines 272-280 swallow the error and clear the token in `finally`). The case is defensive, which is fine, but the plan words it as if rejection happens. Fix: label the case "defensive: the real `logout` never rejects", so nobody later reads it as the token-clearing proof. The proof that the token is cleared is the existing `api.test.ts` logout test; name it in the Invariants bullet.
+
+### gates
+
+Round 4 findings marked applied were checked in Change 1: gates #1 (stubs first), #2 (`leaveDemo` gated), #3 (red and guard cases named), #4 (onboarding guard), #5 (`SCREENS` stays 9), #6 (final `topLinks` values stated once, G20 matches). All landed. The 4 red cases do fail on assertions against the stubs described.
+
+Cross-check: no dispute with invariants or scope.
+
+1. **low** G20, stub commit. The plan says the stub adds `TopLink` and `topLinks`, but not how the test imports the type. Node strips types and does not erase a plain `import { TopLink }`: it fails at link time, and the whole file, G17 included, goes red on a missing import. That is the red round 4 gates #1 wanted gone. Fix: add to G20 that `TopLink` is imported with `import type`, as `demo.test.ts` line 6 already does for `Connection`.
+
+2. **low** G20, `leaveDemo` "logout rejects" case. The real `api.logout` (`api.ts` lines 272-280) catches every error, so it never rejects. The case gates a path the real API cannot take. It is still a fair guard for a future change. Fix: one sentence in G20 saying the case is defensive. Do not drop it. SAME AS invariants #2.
+
+3. **low** G20, `signedOut` "once". `api.logout()` with no stored token calls `o.onLoggedOut()` inside `call` (`api.ts` lines 220-223). That is the same `signedOut` that `leaveDemo` then calls, so a real run can fire it twice. The fake-based gate cannot see this. It is harmless (a state reset), so no gate is needed. Fix: do not claim "once" end to end in the pull request. The claim holds only for `leaveDemo` itself. SAME AS invariants #1.
+
+### scope
+
+Round 4 decisions checked against Change 1. All landed: Docs bullet (architecture.md line 29 and README line 148), hash and banner bullets, `leaveDemo` in `lib/demo.ts` with G20 cases, stubs first, red and guard cases named, onboarding guard, `SCREENS` stays 9, BACKLOG line for the `isConnected` branch, hand check for the PR body. Confirmed in code: `screens.ts` and `demo.ts` have none of the new exports yet (as a draft should), `isConnected` is used only by `Settings.tsx` lines 132 and 177.
+
+1. **low** - Change 1, Design, "What the demo loses on the page". The plan's earlier text (Goal, Design 5, and G17's reason for `isConnected`) still says a demo user's Settings shows Oura and Google as connected. Change 1 does not say those earlier lines are superseded, and the Docs bullet covers only architecture.md and README. A builder who follows Design 5 could re-add Settings pieces. Smallest fix: one line in Change 1 saying it supersedes Goal and Design 5 wherever they put Connect or "Connected." on a demo user's Settings page.
+
+2. **low** - Change 1, Docs bullet. The architecture.md text replaces the "Connected." sentence but the plan does not say to keep the `isConnected` comment in `web/src/lib/demo.ts` (lines 17-19, "its Connect and Sync call nothing outside") true. That comment now describes a path no screen reaches. Smallest fix: the plan's BACKLOG line already marks it dead; add "no code comment change" to say it stays as is, so the build does not touch `demo.ts` beyond `leaveDemo`.
+
+Cross-check (read invariants and gates files). No new finding. No DISPUTE: invariants #1-#2 and gates #1-#3 are wording or test-label fixes, each one line, in scope. The rejecting-logout case stays (defensive, not dropped), which keeps the scope small.
+
+SAME AS invariants #1 and gates #3 (the "once" claim holds for `leaveDemo`, not the page): no scope impact. Not mine: no finding to mark.
+
+No scope finding on A11 ("Leave demo"). Round 4 decided it as a small reversible assumption, named in the PR as droppable, and G20 gates it. It is the one part bigger than the user's words; it needs no new route, column or dependency.
+
+## Decisions round 5
+
+Checked against `web/src/lib/api.ts` lines 213-280 and `web/tests/demo.test.ts` line 6.
+
+- invariants #1 (SAME AS gates #3) **Applied.** True: with no stored token or a 401, `call` runs `onLoggedOut` (the page's `signedOut`), then `leaveDemo` runs it again. Harmless (a state reset), the same as Settings' logout today. Design now says "once from `leaveDemo`"; the PR claims no more than that.
+- invariants #2 (SAME AS gates #2) **Applied.** True: the real `logout` catches every error. G20 labels the rejecting case defensive; the Invariants bullet names `api.test.ts`'s logout test as the proof that the token is cleared.
+- gates #1 **Applied.** G20 imports `TopLink` with `import type`, as line 6 does for `Connection`.
+- scope #1 **Applied.** Change 1 says it supersedes the Goal and Design 5 wherever they put Connect or "Connected." on a demo user's Settings page.
+- scope #2 **Applied.** No comment change in `demo.ts` beyond adding `leaveDemo`; the BACKLOG line covers the dead branch and its comment.
+
+No high or medium in round 5: the grading loop stops. Change 1 is frozen.
