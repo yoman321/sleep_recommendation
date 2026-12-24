@@ -12,8 +12,9 @@ _Last updated: 2026-12-24 (demo-account PR B built on `demo-users`; PR A open as
 - Test database for this branch: `sleep_planner_test_demo_users` (it has migration 0011; other branches lack it, `docs/gotchas.md`).
 - The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
 - Verify 2026-12-24 on `sleep_planner_test_demo_users`: `make test-full` 0 (Go all ok, worker 283 passed, web all pass), `vet`/`lint`/`build` 0; database gates ran (verbose, no skips).
-- Build review round 1 (PR B) launched: reviewers a8c6382d856f2c004 security, a06552899726ae951 gates-plan, a0db59f3541f5b799 rules; files `plans/demo-account.impl-review-b-<lens>.md`, merged into `plans/demo-account.impl-review-b.md`.
-- **Next:** cross-check, verifiers, decide findings, PR to main.
+- Build review round 1 (PR B): security 0 findings, gates-plan 0, rules 2 low. Verifier: rules #1 CONFIRMED (demo life written twice) and **fixed** in a6c4bb2 (`store.DemoLife` is the only one); rules #2 REJECTED (Style note for the demo routes). No high or medium, so no round 2. File: `plans/demo-account.impl-review-b.md`.
+- Verify rerun 2026-12-24 after a6c4bb2: `make test-full` 0 (Go all ok, worker 283 passed, web 77/77), `vet`/`lint`/`build` 0. Then push `demo-users` and open the PR to main (stacked on #42).
+- **Next:** the user reviews PR A (#42), then PR B. Merge A first.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 

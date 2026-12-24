@@ -10,7 +10,7 @@ REJECTED: 1 (rules #2, a Style note for the demo routes' plain `HandleFunc`: the
 
 ## Decisions
 
-- rules #1: **Fixed** in the commit "demo-account PR B: one demo life constant". `store.DemoLife` (a `time.Duration`) is the only one; the SQL takes it as seconds through `make_interval(secs => @secs::float8)`, and `demoStart` builds `expires_at` from it. G12, G13, G15 and G10 pass after it.
+- rules #1: **Fixed** in a6c4bb2. `store.DemoLife` (a `time.Duration`) is the only one; the SQL takes it as seconds through `make_interval(secs => @secs::float8)`, and `demoStart` builds `expires_at` from it. G12, G13, G15 and G10 pass after it.
 - rules #2: **Rejected** by the verifier, as above. Kept rejected: the Style bullets list the helpers that check a token, and no route without one has a note.
 
 No high or medium finding was confirmed, so there is no round 2.
