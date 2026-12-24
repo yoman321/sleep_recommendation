@@ -4,7 +4,8 @@ import { useEffect, useReducer, useState } from "react";
 import { createApi } from "../lib/api.ts";
 import type { User } from "../lib/api.ts";
 import { gcalReturn, ouraReturn, stepFrom } from "../lib/onboarding.ts";
-import { chooseScreen } from "../lib/screens.ts";
+import { leaveDemo } from "../lib/demo.ts";
+import { chooseScreen, topLinks } from "../lib/screens.ts";
 import { API_BASE } from "../config.ts";
 import { Forgot, Login, Reset, Signup, Verify } from "./Auth.tsx";
 import type { Pending } from "./Auth.tsx";
@@ -105,12 +106,21 @@ export function App() {
           <Moon size={20} /> Sleep planner
         </a>
         <div className="topbar-links">
-          <a href="#/" aria-current={screen === "dashboard" ? "page" : undefined}>
-            Today
-          </a>
-          <a href="#/settings" aria-current={screen === "settings" ? "page" : undefined}>
-            <Gear size={18} /> Settings
-          </a>
+          {topLinks(me).map((l) =>
+            l === "today" ? (
+              <a key={l} href="#/" aria-current={screen === "dashboard" ? "page" : undefined}>
+                Today
+              </a>
+            ) : l === "settings" ? (
+              <a key={l} href="#/settings" aria-current={screen === "settings" ? "page" : undefined}>
+                <Gear size={18} /> Settings
+              </a>
+            ) : (
+              <button key={l} type="button" onClick={() => leaveDemo(api, () => signedOut())}>
+                Leave demo
+              </button>
+            ),
+          )}
         </div>
       </nav>
       {showBanner && (

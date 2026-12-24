@@ -21,5 +21,14 @@ export function isConnected(conn: Connection | null, me: Pick<User, "is_demo"> |
   return conn !== null && conn.status === "active" && (conn.has_tokens || me?.is_demo === true);
 }
 
-// stub for the demo-account Change 1 gates
-export async function leaveDemo(_api: Pick<Api, "logout">, _signedOut: () => void): Promise<void> {}
+// leaveDemo is "Leave demo" in the top bar: revoke this tab's token, then
+// show the sign-in page. api.logout clears the token whatever the gateway
+// answers; the catch is only a guard, so the page always signs out.
+export async function leaveDemo(api: Pick<Api, "logout">, signedOut: () => void): Promise<void> {
+  try {
+    await api.logout();
+  } catch {
+    // signed out here either way
+  }
+  signedOut();
+}

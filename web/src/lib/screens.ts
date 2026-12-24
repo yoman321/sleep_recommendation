@@ -11,13 +11,16 @@ export function chooseScreen(s: { hasToken: boolean; me: { settings: unknown; is
   if (!s.hasToken) return SIGNED_OUT[s.hash] ?? "login";
   if (!s.me) return "loading";
   if (stepFrom(s.me.settings) !== "done") return "onboarding";
+  // A demo user has no Settings: an old or typed #/settings shows Today.
+  if (s.me.is_demo === true) return "dashboard";
   return s.hash === "#/settings" ? "settings" : "dashboard";
 }
 
-// The top bar's links, in order (plans/demo-account.md, Change 1).
+// The top bar's links, in order (plans/demo-account.md, Change 1). A demo
+// user gets "Leave demo" in place of Settings, its only other way out being
+// to close the tab. A missing is_demo is a normal user.
 export type TopLink = "today" | "settings" | "leave_demo";
 
-// stub for the demo-account Change 1 gates
-export function topLinks(_me: { is_demo?: boolean }): TopLink[] {
-  return ["today", "settings"];
+export function topLinks(me: { is_demo?: boolean }): TopLink[] {
+  return me.is_demo === true ? ["today", "leave_demo"] : ["today", "settings"];
 }
