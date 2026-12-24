@@ -1,9 +1,10 @@
 // Sign in, sign up with the emailed code, and reset a password
 // (plans/email-auth.md). The password stays in this page's memory between
 // sign-up and the code, and goes to the gateway only with the code.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import type { Api } from "../lib/api.ts";
+import { demoAvailable } from "../lib/demo.ts";
 import { Field, Notice, ZoneField, browserZone, fieldOf, message, useSubmit } from "./common.tsx";
 import { Moon } from "./Icons.tsx";
 
@@ -43,6 +44,20 @@ export function Login({ api, onSignedIn }: { api: Api; onSignedIn: () => void })
     await api.login({ email, password });
     onSignedIn();
   });
+  // "Try the demo" shows only when the gateway has a demo snapshot
+  // (plans/demo-account.md, Design 5). Each click makes a fresh demo user.
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    let live = true;
+    demoAvailable(api).then((on) => live && setDemo(on));
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const d = useSubmit(async () => {
+    await api.demoStart();
+    onSignedIn();
+  });
   return (
     <AuthShell title="Welcome back" lead="Sign in to see tonight's plan.">
       <form onSubmit={s.onSubmit} noValidate>
@@ -53,6 +68,15 @@ export function Login({ api, onSignedIn }: { api: Api; onSignedIn: () => void })
           {s.busy ? "Signing in…" : "Sign in"}
         </button>
       </form>
+      {demo && (
+        <>
+          {d.error != null && <Notice kind="error">{message(d.error)}</Notice>}
+          <button className="btn btn-ghost btn-wide" onClick={() => d.onSubmit()} disabled={d.busy || s.busy}>
+            {d.busy ? "Opening the demo…" : "Try the demo"}
+          </button>
+          <p className="muted">See the app with sample data. No account needed; the demo is deleted after a day.</p>
+        </>
+      )}
       <p className="auth-links">
         <a href="#/forgot">Forgot password?</a>
         <span>

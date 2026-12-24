@@ -260,11 +260,10 @@ export function createApi(o: ApiOptions): Api {
     },
     verify: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/verify", { body: b })),
     login: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/login", { body: b })),
-    // Stubs for the demo-users gates.
-    demo: async () => ({ available: false }),
-    demoStart: async () => {
-      throw new Error("demoStart: not built");
-    },
+    // The demo button (plans/demo-account.md, Design 5): no token goes out,
+    // and the demo user's token is kept exactly as login keeps one.
+    demo: () => call<{ available: boolean }>("GET", base + "/v1/demo"),
+    demoStart: async () => keep(await call<TokenAnswer>("POST", base + "/v1/demo/start")),
     forgot: async (b) => {
       await call("POST", base + "/v1/auth/forgot", { body: b });
     },
