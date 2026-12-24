@@ -37,6 +37,7 @@ export interface User {
   prep_minutes: number;
   default_sleep_need_minutes: number;
   settings: Record<string, unknown>;
+  is_demo?: boolean;
 }
 
 export interface UserPatch {
@@ -172,6 +173,8 @@ export interface Api {
   signup(b: { email: string; display_name: string; timezone: string }): Promise<void>;
   verify(b: { email: string; code: string; password: string }): Promise<void>;
   login(b: { email: string; password: string }): Promise<void>;
+  demo(): Promise<{ available: boolean }>;
+  demoStart(): Promise<void>;
   forgot(b: { email: string }): Promise<void>;
   reset(b: { email: string; code: string; password: string }): Promise<void>;
   logout(): Promise<void>;
@@ -257,6 +260,10 @@ export function createApi(o: ApiOptions): Api {
     },
     verify: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/verify", { body: b })),
     login: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/login", { body: b })),
+    // The demo button (plans/demo-account.md, Design 5): no token goes out,
+    // and the demo user's token is kept exactly as login keeps one.
+    demo: () => call<{ available: boolean }>("GET", base + "/v1/demo"),
+    demoStart: async () => keep(await call<TokenAnswer>("POST", base + "/v1/demo/start")),
     forgot: async (b) => {
       await call("POST", base + "/v1/auth/forgot", { body: b });
     },

@@ -131,7 +131,8 @@ a:hover { text-decoration: underline; }
 /* App shell */
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; padding: 14px clamp(16px, 4vw, 40px); background: rgba(247, 241, 232, 0.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .topbar-links { display: flex; gap: 6px; }
-.topbar-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); padding: 0.45em 0.95em; border-radius: 999px; }
+.topbar-links a, .topbar-links button { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); padding: 0.45em 0.95em; border-radius: 999px; }
+.topbar-links button { background: none; border: 0; font: inherit; cursor: pointer; }
 .topbar-links a[aria-current="page"] { background: var(--night); color: #fff; text-decoration: none; }
 .content { max-width: 1180px; margin: 0 auto; padding: 24px clamp(16px, 4vw, 40px) 64px; }
 .banner-wrap { max-width: 1180px; margin: 16px auto 0; padding: 0 clamp(16px, 4vw, 40px); }
@@ -243,7 +244,7 @@ a:hover { text-decoration: underline; }
   .step-name { display: none; }
   .stats { grid-template-columns: 1fr 1fr; }
   .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .topbar-links a { padding: 0.4em 0.7em; }
+  .topbar-links a, .topbar-links button { padding: 0.4em 0.7em; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

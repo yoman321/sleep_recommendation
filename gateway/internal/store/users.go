@@ -17,8 +17,11 @@ type User struct {
 	PrepMinutes             int32           `db:"prep_minutes" json:"prep_minutes"`
 	DefaultSleepNeedMinutes int32           `db:"default_sleep_need_minutes" json:"default_sleep_need_minutes"`
 	Settings                json.RawMessage `db:"settings" json:"settings"`
-	CreatedAt               time.Time       `db:"created_at" json:"created_at"`
-	UpdatedAt               time.Time       `db:"updated_at" json:"updated_at"`
+	// IsDemo marks a demo user (plans/demo-account.md, Design 3). Only
+	// CreateDemo writes true; it is in no input.
+	IsDemo    bool      `db:"is_demo" json:"is_demo"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // UserInput creates or replaces a user. Omitted optional fields take their defaults.
@@ -66,7 +69,7 @@ func (in UserInput) args() pgx.NamedArgs {
 	}
 }
 
-const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, created_at, updated_at`
+const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, is_demo, created_at, updated_at`
 
 // Users is the one table not scoped under a user, so it has its own small store.
 type Users struct{ db dbtx }
@@ -106,6 +109,49 @@ func (u *Users) Update(ctx context.Context, id string, in UserInput) (User, erro
 // Delete removes the user and, through ON DELETE CASCADE, every row that belongs to them.
 func (u *Users) Delete(ctx context.Context, id string) error {
 	return execOne(ctx, u.db, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+}
+
+// CreateDemo makes a demo user (plans/demo-account.md, Design 3): the only
+// writer of is_demo true. in must be normalized first.
+func (u *Users) CreateDemo(ctx context.Context, in UserInput) (User, error) {
+	return queryOne[User](ctx, u.db, `
+		INSERT INTO users (display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, is_demo)
+		VALUES (@display_name, @timezone, @prep_minutes, @default_sleep_need_minutes, @settings::jsonb, true)
+		RETURNING `+userCols, in.args())
+}
+
+// DemoLife is how long a demo user lives before clean-up deletes it. The
+// API's expires_at uses it too, so both read one number.
+const DemoLife = 24 * time.Hour
+
+// demoLifeArgs passes DemoLife to SQL as seconds, for make_interval.
+func demoLifeArgs() pgx.NamedArgs { return pgx.NamedArgs{"secs": DemoLife.Seconds()} }
+
+// DeleteExpiredDemo deletes every demo user made over DemoLife ago, and
+// through ON DELETE CASCADE every row they own. It never deletes a user
+// that is not a demo user. Returns how many went.
+func (u *Users) DeleteExpiredDemo(ctx context.Context) (int64, error) {
+	tag, err := u.db.Exec(ctx, `DELETE FROM users WHERE is_demo AND created_at < now() - make_interval(secs => @secs::float8)`, demoLifeArgs())
+	return tag.RowsAffected(), err
+}
+
+// LiveDemo counts the demo users made in the last DemoLife.
+func (u *Users) LiveDemo(ctx context.Context) (int, error) {
+	var n int
+	err := u.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_demo AND created_at >= now() - make_interval(secs => @secs::float8)`, demoLifeArgs()).Scan(&n)
+	return n, err
+}
+
+// demoLockClass keys the lock that makes demo starts one at a time, so two
+// starts cannot both pass the cap. The two-key form, with a class no other
+// lock uses (sync_runs.go, raw.go), never clashes with the one-key locks.
+const demoLockClass = 7_402_301
+
+// LockDemo waits for, then takes, the demo start lock. Call it first in a
+// Store from InTx; it is held until that transaction ends.
+func (u *Users) LockDemo(ctx context.Context) error {
+	_, err := u.db.Exec(ctx, `SELECT pg_advisory_xact_lock(@class::int, 0)`, pgx.NamedArgs{"class": demoLockClass})
+	return err
 }
 
 func ptr[T any](v T) *T { return &v }

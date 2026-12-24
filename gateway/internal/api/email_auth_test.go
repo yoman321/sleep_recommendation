@@ -735,7 +735,8 @@ func TestEmailAuthNothingLeaks(t *testing.T) {
 			t.Fatalf("%s: %d %s", path, s, b)
 		}
 		keys := slices.Sorted(maps.Keys(m))
-		want := []string{"created_at", "default_sleep_need_minutes", "display_name", "id", "prep_minutes", "settings", "timezone", "updated_at"}
+		// is_demo joined with plans/demo-account.md (Design 3); still no login field.
+		want := []string{"created_at", "default_sleep_need_minutes", "display_name", "id", "is_demo", "prep_minutes", "settings", "timezone", "updated_at"}
 		if !slices.Equal(keys, want) {
 			t.Errorf("%s keys %v, want exactly %v", path, keys, want)
 		}

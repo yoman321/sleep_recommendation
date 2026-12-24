@@ -152,10 +152,11 @@ func TestMeLogin(t *testing.T) {
 	if status, body := get(""); status != 401 {
 		t.Errorf("no token: status %d body %s, want 401", status, body)
 	}
-	// /v1/me does not change (email-auth G14).
+	// /v1/me does not change (email-auth G14), but for is_demo
+	// (plans/demo-account.md, Design 3).
 	status, _, me := rawGetAuth(t, e.srv.URL+"/v1/me", a.Token)
-	if keys := jsonKeys(t, me); status != 200 || len(keys) != 8 {
-		t.Errorf("/v1/me: status %d keys %v, want 200 and 8 keys", status, keys)
+	if keys := jsonKeys(t, me); status != 200 || len(keys) != 9 {
+		t.Errorf("/v1/me: status %d keys %v, want 200 and 9 keys", status, keys)
 	}
 }
 

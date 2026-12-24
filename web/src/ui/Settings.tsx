@@ -2,6 +2,7 @@
 // the Oura and Google Calendar connections, and log out.
 import { useEffect, useState } from "react";
 import type { Api, Connection, LoginInfo, User } from "../lib/api.ts";
+import { isConnected } from "../lib/demo.ts";
 import { checkSleep } from "../lib/onboarding.ts";
 import { aiAdviceOn, withAiAdvice } from "../lib/settings.ts";
 import { Field, Notice, ZoneField, fieldOf, message, useSubmit } from "./common.tsx";
@@ -23,8 +24,8 @@ export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; 
         </div>
         <div className="settings-col">
           <Profile api={api} me={me} setMe={setMe} />
-          <OuraCard api={api} />
-          <GcalCard api={api} />
+          <OuraCard api={api} me={me} />
+          <GcalCard api={api} me={me} />
           <AiAdviceCard api={api} me={me} setMe={setMe} />
         </div>
       </div>
@@ -119,7 +120,7 @@ function Password({ api }: { api: Api }) {
   );
 }
 
-function OuraCard({ api }: { api: Api }) {
+function OuraCard({ api, me }: { api: Api; me: User }) {
   const [conn, setConn] = useState<Connection | null | undefined>(undefined);
   const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
@@ -128,7 +129,7 @@ function OuraCard({ api }: { api: Api }) {
   const s = useSubmit(async () => {
     location.assign(await api.ouraAuthorize());
   });
-  const active = conn?.status === "active" && conn.has_tokens;
+  const active = isConnected(conn ?? null, me);
   const missing = conn?.missing_scopes ?? [];
   return (
     <section className="card">
@@ -164,7 +165,7 @@ export const GCAL_WORDS: Record<string, string> = {
 
 // GcalCard connects Google Calendar. Only busy start and end times are read:
 // never a title, a place or who is invited (plans/day-plan.md).
-function GcalCard({ api }: { api: Api }) {
+function GcalCard({ api, me }: { api: Api; me: User }) {
   const [conn, setConn] = useState<Connection | null | undefined>(undefined);
   const [err, setErr] = useState<unknown>(null);
   useEffect(() => {
@@ -173,7 +174,7 @@ function GcalCard({ api }: { api: Api }) {
   const s = useSubmit(async () => {
     location.assign(await api.gcalAuthorize());
   });
-  const active = conn?.status === "active" && conn.has_tokens;
+  const active = isConnected(conn ?? null, me);
   return (
     <section className="card">
       <h2>

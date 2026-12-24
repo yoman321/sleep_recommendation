@@ -285,6 +285,15 @@ func checkBody(body []byte) ([]store.BusyBlockInput, error) {
 	return out, nil
 }
 
+// BusyBlock is the busy block a sync stores for one busy time: source gcal,
+// the times in UTC, and start/end as its id. The demo start writes the
+// snapshot's busy times with it (plans/demo-account.md, Design 4). TZ is
+// left for the caller to set.
+func BusyBlock(start, end time.Time) store.BusyBlockInput {
+	start, end = start.UTC(), end.UTC()
+	return store.BusyBlockInput{Source: "gcal", SourceID: start.Format(idLayout) + "/" + end.Format(idLayout), StartAt: start, EndAt: end}
+}
+
 // checkPrimary reads calendars.primary.busy[]: start and end only.
 func checkPrimary(calendars json.RawMessage) ([]store.BusyBlockInput, error) {
 	bad := func(why string) ([]store.BusyBlockInput, error) { return nil, fmt.Errorf("%w: %s", ErrBadReply, why) }
@@ -323,13 +332,12 @@ func checkPrimary(calendars json.RawMessage) ([]store.BusyBlockInput, error) {
 		if !end.After(start) {
 			return bad("interval does not end after it starts")
 		}
-		start, end = start.UTC(), end.UTC()
-		id := start.Format(idLayout) + "/" + end.Format(idLayout)
-		if seen[id] {
+		b := BusyBlock(start, end)
+		if seen[b.SourceID] {
 			continue
 		}
-		seen[id] = true
-		out = append(out, store.BusyBlockInput{Source: "gcal", SourceID: id, StartAt: start, EndAt: end})
+		seen[b.SourceID] = true
+		out = append(out, b)
 	}
 	return out, nil
 }

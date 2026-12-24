@@ -266,6 +266,42 @@ func runDemo(args []string) error {
 	return err
 }
 
+// loadDemo reads the demo snapshot at path (DEMO_SNAPSHOT;
+// plans/demo-account.md, Design 4). A missing file means the demo is off. A
+// bad file is off too, with one warning that names the line and never a
+// value; the rest of the app runs either way.
+func loadDemo(path string, log *slog.Logger) *demo.Snapshot {
+	s, err := demo.Load(path)
+	if err != nil {
+		log.Warn("demo off: the snapshot does not load", "reason", err.Error())
+		return nil
+	}
+	return s
+}
+
+// demoCleanupEvery is how often the gateway deletes expired demo users, so
+// they go even when nobody clicks the demo button.
+const demoCleanupEvery = time.Hour
+
+// cleanDemo deletes expired demo users now and then every
+// demoCleanupEvery, until ctx ends. Only demo users are ever deleted.
+func cleanDemo(ctx context.Context, st *store.Store) {
+	t := time.NewTicker(demoCleanupEvery)
+	defer t.Stop()
+	for {
+		if n, err := st.Users.DeleteExpiredDemo(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("demo clean-up failed", "err_type", fmt.Sprintf("%T", err))
+		} else if n > 0 {
+			slog.Info("demo clean-up", "deleted", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // runCLI runs a user or token command (internal/cli) against DATABASE_URL.
 func runCLI(args []string) error {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
@@ -326,6 +362,10 @@ func run() error {
 	} else {
 		slog.Info("email not configured; sign-up and forgot-password answer 503 (needs SMTP_HOST, SMTP_USERNAME, SMTP_PASSWORD, SMTP_FROM)")
 	}
+	apiCfg.Demo = loadDemo(envOr("DEMO_SNAPSHOT", demo.DefaultPath), slog.Default())
+	if apiCfg.Demo == nil {
+		slog.Info("demo off: no snapshot (make demo-snapshot writes one)")
+	}
 	srv := &http.Server{
 		Addr:              cfg.httpAddr,
 		Handler:           api.NewServerWithConfig(st, apiCfg),
@@ -380,6 +420,12 @@ func run() error {
 		}()
 	}
 
+	demoDone := make(chan struct{})
+	go func() {
+		defer close(demoDone)
+		cleanDemo(ctx, st)
+	}()
+
 	errCh := make(chan error, 1)
 	go func() {
 		slog.Info("gateway listening", "addr", cfg.httpAddr)
@@ -403,5 +449,6 @@ func run() error {
 	stop()
 	<-schedDone
 	<-gcalDone
+	<-demoDone
 	return runErr
 }

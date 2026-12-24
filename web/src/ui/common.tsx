@@ -10,6 +10,7 @@ export function message(e: unknown): string {
     // Oura, Google Calendar and email all answer 503 not_configured; only the message tells them apart.
     if (e.code === "not_configured" && e.message.startsWith("Oura")) return "Oura is not set up on this server yet. Ask whoever runs it to add the Oura settings. You can skip this for now.";
     if (e.code === "not_configured" && e.message.startsWith("Google Calendar")) return "Google Calendar is not set up on this server yet. Ask whoever runs it to add the Google Calendar settings.";
+    if (e.code === "not_configured" && e.message.startsWith("The demo")) return "The demo is not set up on this server.";
     if (e.code === "not_configured") return "Email codes are not set up on this server yet, so sign-up and password reset are off. Ask whoever runs it to add the SMTP settings.";
     // Gateway messages start lowercase; the page shows them as sentences.
     return e.message.charAt(0).toUpperCase() + e.message.slice(1);

@@ -247,14 +247,17 @@ class DayInputs:
     inputs_hash: str
     ai_on: bool = True  # users.settings.ai_advice missing or true (plans/recap-advice.md, Design 4)
     replan_hash: str | None = None
+    demo: bool = False  # users.is_demo: never sent to a model (plans/demo-account.md, Design 6)
 
 
 def read_day_inputs(conn, uid, night: dt.date, rules) -> DayInputs:
     """Busy blocks from calendar_morning_start on the evening to calendar_morning_end on the
     night, last night's row, prep_minutes and the zone; and the SHA-256 hashes of them."""
     # A missing key or JSON true is on; anything else, JSON null included, is off: fail closed.
-    tz, prep, ai_on = conn.execute(
-        "SELECT timezone, prep_minutes, NOT (settings ? 'ai_advice') OR settings -> 'ai_advice' = 'true'::jsonb "
+    # A demo user is never sent to a model, whatever its settings say (plans/demo-account.md, Design 6).
+    tz, prep, ai_on, demo = conn.execute(
+        "SELECT timezone, prep_minutes, "
+        "(NOT (settings ? 'ai_advice') OR settings -> 'ai_advice' = 'true'::jsonb) AND NOT is_demo, is_demo "
         "FROM users WHERE id = %s", (uid,)).fetchone()
     z, evening = zones.zone(tz), night - dt.timedelta(days=1)
 
@@ -278,7 +281,7 @@ def read_day_inputs(conn, uid, night: dt.date, rules) -> DayInputs:
         # Only when off: every hash stored before stays the same, so shipping this re-plans no one.
         # In the replan hash too: turning AI off re-plans, which calls no model.
         hashed["ai_advice"] = replan["ai_advice"] = False
-    return DayInputs(busy, prep, tz, _sha(hashed), bool(ai_on), _sha(replan))
+    return DayInputs(busy, prep, tz, _sha(hashed), bool(ai_on), _sha(replan), bool(demo))
 
 
 def _sha(obj) -> str:
@@ -354,6 +357,11 @@ def _model_planned(conn, uid, night) -> bool:
                         "AND jsonb_typeof(plan->'engine'->'model_call') = 'object')", (uid, night)).fetchone()[0]
 
 
+def _has_plan(conn, uid, night) -> bool:
+    return conn.execute("SELECT EXISTS (SELECT 1 FROM recommendations WHERE user_id = %s AND night = %s)",
+                        (uid, night)).fetchone()[0]
+
+
 def _plan_runs(conn, uid, night):
     return conn.execute("SELECT outcome, started_at, replan_hash FROM plan_runs WHERE user_id = %s AND night = %s",
                         (uid, night)).fetchall()
@@ -384,6 +392,16 @@ def _plan_person(conn, uid, tz, night, now, pl, setup: PlanSetup, after_due_chec
                 raise _NotDue
             inp, runs = due
             replan = any(outcome in ("ok", "skipped") for outcome, _, _ in runs)
+            if inp.demo and not replan and _has_plan(conn, uid, night):
+                # The snapshot's plan for tonight, copied at the start: adopt it as the night's first
+                # plan, with the hashes it stands for, so a later change re-plans and nothing else does.
+                with conn.transaction():
+                    if _due(conn, uid, tz, night, now, setup, claude) is None:
+                        raise _NotDue
+                    _plan_run_row(conn, uid, night, "ok", None, None, now, t0, inp.inputs_hash, inp.replan_hash)
+                log.info("plan attempt", extra={"outcome": "ok", "engine_kind": "demo_copied", "planner": pl.kind,
+                                                 "replan": False, "duration_ms": _ms(t0)})
+                return
             if not inp.ai_on:
                 pl = planner.PersonOff()  # never asked, never sent
             elif replan and _model_planned(conn, uid, night):

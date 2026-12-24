@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -256,4 +257,19 @@ func (r *Reads) OuraDocuments(ctx context.Context, userID string, q DocumentQuer
 		ORDER BY day DESC NULLS LAST, external_id
 		LIMIT @limit`,
 		pgx.NamedArgs{"user_id": userID, "type": q.Type, "from": q.Filter.From, "to": q.Filter.To, "limit": limit})
+}
+
+// --- Demo start ---------------------------------------------------------------
+
+// SleepIDBySource is the id of the user's sleep session with that source and
+// source_id, for the demo start's nights (plans/demo-account.md, Design 4).
+// ErrNotFound when there is none: a night's main sleep is never guessed.
+func (r *Reads) SleepIDBySource(ctx context.Context, userID, source, sourceID string) (string, error) {
+	var id string
+	err := r.db.QueryRow(ctx, `SELECT id::text FROM sleep_sessions WHERE user_id = @user_id AND source = @source AND source_id = @source_id`,
+		pgx.NamedArgs{"user_id": userID, "source": source, "source_id": sourceID}).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
 }

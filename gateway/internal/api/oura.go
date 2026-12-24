@@ -113,6 +113,9 @@ const ouraRefreshTimeout = 20 * time.Second
 // {"refreshed": true} only when a run was kept, so the page knows to read
 // again. No body or query is read.
 func (s *Server) ouraRefresh(w http.ResponseWriter, r *http.Request) {
+	if s.demoAnswer(w, r, map[string]bool{"refreshed": false}) {
+		return
+	}
 	if !s.ouraConfigured(w) {
 		return
 	}
@@ -185,6 +188,10 @@ func ouraOAuth(o OuraConfig) *auth.Client {
 // header, so its caller is a page's fetch or curl, and a page cannot read a
 // cross-origin redirect (plans/fe-ready.md).
 func (s *Server) ouraAuthorize(w http.ResponseWriter, r *http.Request) {
+	// A demo user goes to the page's own "connected" banner; no outside URL.
+	if s.demoAnswer(w, r, map[string]string{"authorize_url": "/?oura=connected"}) {
+		return
+	}
 	if !s.ouraConfigured(w) {
 		return
 	}
@@ -352,6 +359,9 @@ type ouraSyncResponse struct {
 // type failed. A missing scope alone is not a failure: the 200 then carries a
 // notice, built from connections.missing_scopes.
 func (s *Server) ouraSync(w http.ResponseWriter, r *http.Request) {
+	if s.demoAnswer(w, r, ouraSyncResponse{Types: map[string]oura.TypeReport{}}) {
+		return
+	}
 	if !s.ouraConfigured(w) {
 		return
 	}

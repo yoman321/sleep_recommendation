@@ -43,6 +43,8 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- `isConnected`'s demo branch (`web/src/lib/demo.ts`) and its G17 case: no screen reaches them since demo users lost Settings (`plans/demo-account.md`, Change 1). Remove both if Settings stays hidden for demo users.
+
 - The page refresh (`oura.PageTypes`) still fetches `daily_activity` and `heartrate`, which the page no longer shows: drop them to save Oura calls (gateway change). Out of `plans/sleep-focus-page.md`.
 - The worker ignores `users.default_sleep_need_minutes` set in setup; the plan's need (and so the page's sleep debt) uses 8 h or the rested-night need. Out of `plans/sleep-focus-page.md`.
 - A rules knob for the 7-hour nap cutoff (`NAP_CUTOFF_HOURS` in `web/src/lib/focus.ts` is the only copy). Out of `plans/sleep-focus-page.md`.
