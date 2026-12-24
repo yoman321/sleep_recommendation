@@ -705,3 +705,34 @@ Found while writing PR B's gates. None changes a behavior the plan asks for.
 - **G16 fake.** The counting fake is `ClaudePlanner` on `batch_fakes.FakeBatchClient` (its `kind` is `claude`; `calls` counts direct calls, `created` counts batches), as `test_worker_scale.py` uses.
 - **G19 pair.** `loadDemo` also gets a good file: a snapshot and no log line, so a stub that returns nil fails.
 - First red, before the build (commit "gates"): G9-G12 and G14 fail on `POST /v1/demo/start` 404; G13 on `DeleteExpiredDemo = 0, want 1`; G15 on `CreateDemo: not built`; G16 on no rule plan (the demo user was batched) and no `ok` adoption row; G17 on `demoStart: not built` and `demoAvailable` false; G19 on `Load` nil for a good file and no warning line. G8 and `TestConfigEnvCleared` pass: they are guards (Design 9).
+
+## Change 1 (2026-12-24): no Settings tab for demo users
+
+_Status: draft 2026-12-24, a plan change after the freeze. Risk: high (the plan's)._ Asked by the user, 2026-12-24, after a preview of PR B: "disable also the settings tab if you're in demo". Relayed by the top session, which saw that a demo user's Settings shows "Change password", "Password: Not set: use Forgot password on the sign-in page" and Oura/Google "Connect again", none of which a demo user can use.
+
+### Design
+
+Web only. The gateway, the worker and every route stay as they are.
+
+- **How the page knows.** `GET /v1/me` already answers `is_demo` (Design 3), and `App.tsx` already holds that `User` as `me`. No new call, no API change.
+- **`src/lib/screens.ts`.** `chooseScreen` takes `me: { settings: unknown; is_demo?: boolean }`. A demo user whose hash is `#/settings` gets `"dashboard"`, so a typed or old `#/settings` link shows Today. New `topLinks(me)` returns the top bar's links in order: `["today", "settings"]` for a normal user, `["today", "leave_demo"]` for a demo user (`is_demo === true`). A missing `is_demo` counts as a normal user, so a gateway before PR B still shows Settings.
+- **`src/ui/App.tsx`.** The top bar draws the links `topLinks(me)` gives. `"leave_demo"` is a button "Leave demo" that calls `api.logout()` (`POST /v1/me/logout`, which revokes exactly the calling token) and then the page's own `signedOut()`, the same two steps as Settings' "Log out of this tab". The demo user's rows stay until clean-up (Design 7).
+- **`Settings.tsx` unchanged.** A normal user's Settings is the same. `isConnected`'s demo branch is now unused by the page, but it is kept: removing it would change G17, and it costs one condition.
+- **Why "Leave demo".** Today the only way out is "Log out of this tab" on Settings. Without Settings a demo user could leave only by closing the tab. (A11.)
+
+### Invariants this keeps
+
+- The token stays only in `sessionStorage`; "Leave demo" uses `api.logout()`, which clears it whatever the gateway answers.
+- `POST /v1/me/logout` revokes exactly the calling token.
+- No route, input or column changes, so the demo routes' no-token rule and `is_demo` "in no input" are unchanged.
+
+### Gates
+
+- **G20** `web/tests/demo.test.ts`, unit:
+  - `chooseScreen` with a token, `settings.onboarding_step` "done" and hash `#/settings`: `"dashboard"` when `is_demo` is true; `"settings"` when `is_demo` is false; `"settings"` when `is_demo` is missing. With hash `""` and `is_demo` true: `"dashboard"`.
+  - `topLinks({ is_demo: true })` deep-equals `["today", "leave_demo"]`; `topLinks({ is_demo: false })` and `topLinks({})` deep-equal `["today", "settings"]`.
+  - The top bar (`App.tsx`) only draws what `topLinks` gives and calls `api.logout()` (tested in `api.test.ts`); it is checked by hand.
+
+### Assumptions
+
+- A11 A demo user needs a way out without Settings: "Leave demo" in the top bar, using the same logout call. The top session's assumption, not the user's words.
