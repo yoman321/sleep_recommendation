@@ -708,34 +708,50 @@ Found while writing PR B's gates. None changes a behavior the plan asks for.
 
 ## Change 1 (2026-12-24): no Settings tab for demo users
 
-_Status: draft 2026-12-24, a plan change after the freeze. Risk: high (the plan's)._ Asked by the user, 2026-12-24, after a preview of PR B: "disable also the settings tab if you're in demo". Relayed by the top session, which saw that a demo user's Settings shows "Change password", "Password: Not set: use Forgot password on the sign-in page" and Oura/Google "Connect again", none of which a demo user can use.
+_Status: draft 2026-12-24, a plan change after the freeze; review round 4 decided. Risk: high (the plan's)._ Asked by the user, 2026-12-24, after a preview of PR B: "disable also the settings tab if you're in demo". Relayed by the top session, which saw that a demo user's Settings shows "Change password", "Password: Not set: use Forgot password on the sign-in page" and Oura/Google "Connect again", none of which a demo user can use.
 
 ### Design
 
 Web only. The gateway, the worker and every route stay as they are.
 
+`SCREENS` stays the same 9 (no new screen), so `onboarding_screens.test.ts`'s `SCREENS.length === 9` stays true and is not edited.
+
 - **How the page knows.** `GET /v1/me` already answers `is_demo` (Design 3), and `App.tsx` already holds that `User` as `me`. No new call, no API change.
-- **`src/lib/screens.ts`.** `chooseScreen` takes `me: { settings: unknown; is_demo?: boolean }`. A demo user whose hash is `#/settings` gets `"dashboard"`, so a typed or old `#/settings` link shows Today. New `topLinks(me)` returns the top bar's links in order: `["today", "settings"]` for a normal user, `["today", "leave_demo"]` for a demo user (`is_demo === true`). A missing `is_demo` counts as a normal user, so a gateway before PR B still shows Settings.
-- **`src/ui/App.tsx`.** The top bar draws the links `topLinks(me)` gives. `"leave_demo"` is a button "Leave demo" that calls `api.logout()` (`POST /v1/me/logout`, which revokes exactly the calling token) and then the page's own `signedOut()`, the same two steps as Settings' "Log out of this tab". The demo user's rows stay until clean-up (Design 7).
-- **`Settings.tsx` unchanged.** A normal user's Settings is the same. `isConnected`'s demo branch is now unused by the page, but it is kept: removing it would change G17, and it costs one condition.
+- **`src/lib/screens.ts`.** `chooseScreen` takes `me: { settings: unknown; is_demo?: boolean } | null`. The new branch sits after the onboarding check, so a demo user who has not finished onboarding still gets `"onboarding"`. A demo user whose hash is `#/settings` gets `"dashboard"`, so a typed or old `#/settings` link shows Today. The hash is left as is (no `history` rewrite); the bar marks Today as current, because `aria-current` follows `screen`, not the hash.
+- **`topLinks`, final values.** New `export type TopLink = "today" | "settings" | "leave_demo"` and `topLinks(me: { is_demo?: boolean }): TopLink[]`, the top bar's links in order:
+  - `is_demo === true`: `["today", "leave_demo"]`;
+  - anything else (false or missing): `["today", "settings"]`, so a gateway before PR B still shows Settings.
+
+  `"leave_demo"` stays in this list, not added by `App.tsx` on its own, so who sees the button is gated in `lib`.
+- **`src/lib/demo.ts`.** New `leaveDemo(api: Pick<Api, "logout">, signedOut: () => void): Promise<void>`. It awaits `api.logout()` (`POST /v1/me/logout`, which revokes exactly the calling token; `api.ts` clears the token in `finally`), then calls `signedOut()` once. If `logout` rejects, `signedOut()` still runs once and `leaveDemo` resolves.
+- **`src/ui/App.tsx`.** The top bar draws `topLinks(me)`. `"today"` and `"settings"` are today's two links. `"leave_demo"` is a button "Leave demo"; its click is `leaveDemo(api, () => signedOut())`. The demo user's rows stay until clean-up (Design 7).
+- **`Settings.tsx` unchanged.** A normal user's Settings is the same. `isConnected`'s demo branch is no longer reached by any screen. It stays: G17 is a frozen gate, and a gate is never relaxed or deleted (AGENTS.md, Tests first). The build adds one BACKLOG.md line under "Found while working": remove that branch and its G17 case if Settings stays hidden for demo users.
+- **Callbacks.** The Oura and Google banner (`App.tsx` `showBanner`) needs `?oura=` or `?gcal=` from a callback. A demo user can no longer reach Connect, so no callback starts and no banner comes.
+- **What the demo loses on the page.** The Goal line "Settings shows Oura and Google connected" and the demo's Connect buttons (they live only in Settings) are gone from the page. The routes still answer as Design 5 says, and Refresh on Today still waits about 1.5 s. This follows from the user's words; the pull request says it plainly.
 - **Why "Leave demo".** Today the only way out is "Log out of this tab" on Settings. Without Settings a demo user could leave only by closing the tab. (A11.)
+- **Docs, same pull request.**
+  - `docs/architecture.md`, Web app, the Demo line: replace the `Settings.tsx` "Connected." sentence with: a demo user's top bar is `topLinks` (Today and "Leave demo", no Settings); `#/settings` shows Today; "Leave demo" is `leaveDemo`; `isConnected`'s demo branch is kept, but no screen reaches it.
+  - `README.md`, Demo: "Oura and Google show as connected; their Connect and Refresh buttons wait about 1.5 s and call nothing outside" becomes: the demo has no Settings tab; Refresh waits about 1.5 s and calls nothing outside; "Leave demo" in the top bar signs out.
 
 ### Invariants this keeps
 
-- The token stays only in `sessionStorage`; "Leave demo" uses `api.logout()`, which clears it whatever the gateway answers.
-- `POST /v1/me/logout` revokes exactly the calling token.
+- The token stays only in `sessionStorage`: "Leave demo" is `leaveDemo`, which calls `api.logout()`, and that clears it whatever the gateway answers. G20 checks the call.
+- `POST /v1/me/logout` revokes exactly the calling token: no route changes, and G20 checks that `leaveDemo` calls `logout` once, before `signedOut`.
 - No route, input or column changes, so the demo routes' no-token rule and `is_demo` "in no input" are unchanged.
 
 ### Gates
 
-- **G20** `web/tests/demo.test.ts`, unit:
-  - `chooseScreen` with a token, `settings.onboarding_step` "done" and hash `#/settings`: `"dashboard"` when `is_demo` is true; `"settings"` when `is_demo` is false; `"settings"` when `is_demo` is missing. With hash `""` and `is_demo` true: `"dashboard"`.
-  - `topLinks({ is_demo: true })` deep-equals `["today", "leave_demo"]`; `topLinks({ is_demo: false })` and `topLinks({})` deep-equal `["today", "settings"]`.
-  - The top bar (`App.tsx`) only draws what `topLinks` gives and calls `api.logout()` (tested in `api.test.ts`); it is checked by hand.
+- **G20** `web/tests/demo.test.ts`, unit. The gate commit first adds stubs, so the file loads and each red is an assertion, not a missing import: `chooseScreen`'s wider `me` type, `TopLink`, `topLinks` returning `["today", "settings"]` (today's bar), and a `leaveDemo` that calls nothing.
+  - `chooseScreen` with a token, `settings.onboarding_step` "done" and hash `#/settings`: `"dashboard"` when `is_demo` is true (red); `"settings"` when `is_demo` is false or missing (guards). Hash `""` and `is_demo` true: `"dashboard"` (guard). `is_demo` true, `settings: {}` and hash `#/settings`: `"onboarding"` (guard: the demo branch stays after the onboarding check).
+  - `topLinks({ is_demo: true })` deep-equals `["today", "leave_demo"]` (red); `topLinks({ is_demo: false })` and `topLinks({})` deep-equal `["today", "settings"]` (guards).
+  - `leaveDemo` with a fake that records calls: `logout` once, then `signedOut` once, in that order (red). With a `logout` that rejects: `leaveDemo` resolves and `signedOut` runs once (red).
+  - First red: those 4 red cases fail on their assertions. The guard cases, G17 and `onboarding_screens.test.ts` (with `SCREENS.length === 9`) pass.
+  - By hand, written in the pull request body: open the demo; no Settings link; `#/settings` shows Today; click "Leave demo"; the sign-in page shows and `sessionStorage` holds no token; a normal user still sees Settings. With `topLinks` and `leaveDemo` gated, this covers only that `App.tsx` draws them.
 
 ### Assumptions
 
-- A11 A demo user needs a way out without Settings: "Leave demo" in the top bar, using the same logout call. The top session's assumption, not the user's words.
+- A11 A demo user needs a way out without Settings: "Leave demo" in the top bar, using the same logout call. The top session's assumption, not the user's words. The pull request names it as an addition the user did not ask for; dropping it is one entry in `topLinks` and its test.
+- A12 "Disable" is read as "not shown": no Settings link at all, not a greyed-out one. A greyed link would still need the `#/settings` redirect.
 
 ## Review round 4 (Change 1)
 
@@ -789,3 +805,21 @@ No invariant is broken. Checked against the code:
 5. **low** — Cross-check, Design `chooseScreen`. DISPUTE gates #4 in part: the onboarding-first case is a guard on the order of two lines and costs one test line, so it is in scope. It must not turn into a new screen or a change to `SCREENS` (gates #5 is right). Invariants #2 (banner and hash sentence) adds only a sentence and no code, so it is fine, but it is not needed. The Oura and Google banner (`App.tsx` line 74) shows only on the dashboard, which a demo user can reach.
 
 4. **low** — Change 1, Gates, G20 last bullet. The App.tsx behavior (a demo user gets no Settings link, and "Leave demo" calls `api.logout()` then `signedOut()`) is "checked by hand" with no recorded check. This is not scope, but the unchecked half is the half that grows. Smallest fix: state the hand check in the pull request body (open the demo, confirm no Settings link, click "Leave demo", confirm the sign-in screen and an empty `sessionStorage`).
+
+## Decisions round 4
+
+- invariants #1 Applied. Change 1 has a Docs bullet: the `docs/architecture.md` Demo line (line 29, the `isConnected` sentence) and README's Demo paragraph (line 148, "Oura and Google show as connected"). Checked: architecture.md has no separate screens or top-bar line, so the Demo line is the one; README line 91 is about everyone's Settings and stays true.
+- scope #2, scope 2a: SAME AS invariants #1, decided there. The Docs bullet says the `isConnected` demo branch is kept but unreached.
+- invariants #2 Applied. One Design bullet each: the hash stays `#/settings` and `aria-current` follows `screen` (checked, `App.tsx` lines 108 and 111); no banner, since a demo user can no longer reach Connect.
+- invariants #3 Applied. New `leaveDemo(api, signedOut)` in `src/lib/demo.ts`, gated in G20 with a fake: once each, `logout` first, and `signedOut` still runs when `logout` rejects.
+- gates #2, scope 4a: SAME AS invariants #3, decided there.
+- gates #1 Applied. Checked: `topLinks` and `leaveDemo` do not exist, and a missing named export fails the whole ESM file at link time, G17 included. The gate commit adds stubs first.
+- gates #3 Applied. G20 names its red and guard cases. The stub `topLinks` returns today's bar, so the normal-user cases are guards; the hash `""` demo case is a guard too (checked: `chooseScreen` gives `"dashboard"` for it today).
+- gates #4 Applied. Guard added: `is_demo` true, `settings: {}`, `#/settings` gives `"onboarding"`.
+- gates #6 Applied. Design states the final `topLinks` values once and G20 matches: `["today", "leave_demo"]` for a demo user, `["today", "settings"]` otherwise (see scope #1).
+- gates #5 Applied. Design says `SCREENS` stays 9 and `onboarding_screens.test.ts` is not edited (checked, line 54).
+- scope #1 Applied in part. Not Stop and ask: a small, reversible assumption, logged as A11 as the top session asked; it restores the one way out that hiding Settings removes, and the pull request names it as an addition the user can drop. Rejected moving the button out of `topLinks`: `App.tsx` would then hold its own untested `is_demo` check; in the list, G20 gates who sees it.
+- scope #3 Applied another way. The branch stays, and the reason is now the rule: G17 is a frozen gate, never relaxed or deleted. The build adds the BACKLOG line.
+- scope #5 Applied. The onboarding guard is one test line (gates #4); no screen and no `SCREENS` change. Invariants #2's sentence is kept: it is one line. Correction: the banner sits in the shell above both Today and Settings (`App.tsx` lines 116-125), not on the dashboard only; for a demo user that means Today only.
+- scope #4 Applied. G20's last bullet lists the hand check for the pull request body. It now covers only that `App.tsx` draws `topLinks` and wires `leaveDemo`.
+- Stop and ask: none.
