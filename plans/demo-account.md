@@ -877,3 +877,7 @@ Checked against `web/src/lib/api.ts` lines 213-280 and `web/tests/demo.test.ts` 
 - scope #2 **Applied.** No comment change in `demo.ts` beyond adding `leaveDemo`; the BACKLOG line covers the dead branch and its comment.
 
 No high or medium in round 5: the grading loop stops. Change 1 is frozen.
+
+## Change 1 gate notes (2026-12-24)
+
+- First red (gates commit, with stubs): 3 G17 tests pass; 4 G20 tests fail, each on its red assertion: `chooseScreen` demo `#/settings` gives `'settings'`, want `'dashboard'` (line 91); `topLinks({is_demo:true})` gives `['today','settings']` (line 99); `leaveDemo` call list `[]`, want `['logout','signedOut']`; rejecting `logout` gives `signedOut` 0 times, want 1. The guards sit before each red assertion in their test, so they ran and passed. `onboarding_screens.test.ts` 5 of 5 pass. `tsc` 0.

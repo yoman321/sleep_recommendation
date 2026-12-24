@@ -4,7 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOKEN_KEY, USER_KEY, createApi } from "../src/lib/api.ts";
 import type { Connection, KeyValueStore } from "../src/lib/api.ts";
-import { demoAvailable, isConnected } from "../src/lib/demo.ts";
+import { demoAvailable, isConnected, leaveDemo } from "../src/lib/demo.ts";
+import { chooseScreen, topLinks } from "../src/lib/screens.ts";
+import type { TopLink } from "../src/lib/screens.ts";
 
 const BASE = "http://127.0.0.1:8080";
 const TOKEN = "slp_" + "d".repeat(43);
@@ -75,4 +77,36 @@ test("isConnected: active with no tokens counts only for a demo user", () => {
   assert.equal(isConnected(tokens, { is_demo: false }), true);
   assert.equal(isConnected({ ...noTokens, status: "pending" }, { is_demo: true }), false);
   assert.equal(isConnected(null, { is_demo: true }), false);
+});
+
+// G20 (plans/demo-account.md, Change 1): a demo user gets no Settings tab,
+// and "Leave demo" in its place.
+test("G20 a demo user's #/settings shows Today; others keep Settings", () => {
+  const done = { onboarding_step: "done" };
+  // guards first, so they run even while the demo case is red
+  assert.equal(chooseScreen({ hasToken: true, me: { settings: done, is_demo: false }, hash: "#/settings" }), "settings");
+  assert.equal(chooseScreen({ hasToken: true, me: { settings: done }, hash: "#/settings" }), "settings");
+  assert.equal(chooseScreen({ hasToken: true, me: { settings: done, is_demo: true }, hash: "" }), "dashboard");
+  assert.equal(chooseScreen({ hasToken: true, me: { settings: {}, is_demo: true }, hash: "#/settings" }), "onboarding");
+  assert.equal(chooseScreen({ hasToken: true, me: { settings: done, is_demo: true }, hash: "#/settings" }), "dashboard");
+});
+
+test("G20 the top bar: Leave demo for a demo user, Settings for others", () => {
+  // guards first
+  assert.deepEqual(topLinks({ is_demo: false }), ["today", "settings"]);
+  assert.deepEqual(topLinks({}), ["today", "settings"]);
+  const demo: TopLink[] = ["today", "leave_demo"];
+  assert.deepEqual(topLinks({ is_demo: true }), demo);
+});
+
+test("G20 leaveDemo logs out, then signs the page out", async () => {
+  const calls: string[] = [];
+  await leaveDemo({ logout: async () => void calls.push("logout") }, () => calls.push("signedOut"));
+  assert.deepEqual(calls, ["logout", "signedOut"]);
+});
+
+test("G20 leaveDemo signs the page out even if logout rejects (defensive)", async () => {
+  let out = 0;
+  await leaveDemo({ logout: async () => Promise.reject(new Error("down")) }, () => out++);
+  assert.equal(out, 1);
 });

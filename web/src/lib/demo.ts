@@ -20,3 +20,6 @@ export async function demoAvailable(api: Pick<Api, "demo">): Promise<boolean> {
 export function isConnected(conn: Connection | null, me: Pick<User, "is_demo"> | null): boolean {
   return conn !== null && conn.status === "active" && (conn.has_tokens || me?.is_demo === true);
 }
+
+// stub for the demo-account Change 1 gates
+export async function leaveDemo(_api: Pick<Api, "logout">, _signedOut: () => void): Promise<void> {}
