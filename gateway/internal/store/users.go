@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"time"
 
@@ -17,8 +18,11 @@ type User struct {
 	PrepMinutes             int32           `db:"prep_minutes" json:"prep_minutes"`
 	DefaultSleepNeedMinutes int32           `db:"default_sleep_need_minutes" json:"default_sleep_need_minutes"`
 	Settings                json.RawMessage `db:"settings" json:"settings"`
-	CreatedAt               time.Time       `db:"created_at" json:"created_at"`
-	UpdatedAt               time.Time       `db:"updated_at" json:"updated_at"`
+	// IsDemo marks a demo user (plans/demo-account.md, Design 3). Only
+	// CreateDemo writes true; it is in no input.
+	IsDemo    bool      `db:"is_demo" json:"is_demo"`
+	CreatedAt time.Time `db:"created_at" json:"created_at"`
+	UpdatedAt time.Time `db:"updated_at" json:"updated_at"`
 }
 
 // UserInput creates or replaces a user. Omitted optional fields take their defaults.
@@ -66,7 +70,7 @@ func (in UserInput) args() pgx.NamedArgs {
 	}
 }
 
-const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, created_at, updated_at`
+const userCols = `id, display_name, timezone, prep_minutes, default_sleep_need_minutes, settings, is_demo, created_at, updated_at`
 
 // Users is the one table not scoped under a user, so it has its own small store.
 type Users struct{ db dbtx }
@@ -106,6 +110,17 @@ func (u *Users) Update(ctx context.Context, id string, in UserInput) (User, erro
 // Delete removes the user and, through ON DELETE CASCADE, every row that belongs to them.
 func (u *Users) Delete(ctx context.Context, id string) error {
 	return execOne(ctx, u.db, `DELETE FROM users WHERE id = @id`, pgx.NamedArgs{"id": id})
+}
+
+// CreateDemo makes a demo user. Stub for the demo-users gates.
+func (u *Users) CreateDemo(ctx context.Context, in UserInput) (User, error) {
+	return User{}, errors.New("CreateDemo: not built")
+}
+
+// DeleteExpiredDemo deletes demo users made over 24 h ago. Stub for the
+// demo-users gates.
+func (u *Users) DeleteExpiredDemo(ctx context.Context) (int64, error) {
+	return 0, nil
 }
 
 func ptr[T any](v T) *T { return &v }

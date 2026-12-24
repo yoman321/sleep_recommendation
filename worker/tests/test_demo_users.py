@@ -1,12 +1,17 @@
 """Demo users from the snapshot (plans/demo-account.md)."""
 
+import datetime as dt
 import pathlib
 import re
 
 from psycopg.types.json import Jsonb
 
+import batch_fakes as bf
+import day_fixtures as dx
 from sleepworker import db, runner
+from test_day_runner import add_block, recs, setup
 from test_runner import NOW, seed
+from test_worker_scale import batch_rows, claude, person, plan_runs, run
 
 TYPES_GO = pathlib.Path(__file__).resolve().parents[2] / "gateway" / "internal" / "demo" / "types.go"
 
@@ -111,3 +116,71 @@ def test_g18_rebuild_keeps_copied_nights(db_url, admin, make_user):
     day = [d for d, (lab, _) in want.items() if lab.get("oura_activity_score_day_before") is not None]
     assert day, "A has a night with an activity score"
     assert nights_of(admin, c)[day[0]][0]["oura_activity_score_day_before"] is None, "no activity scores, no label"
+
+
+# G16 ----------------------------------------------------------------------------
+
+
+def demo_person(admin, make_user):
+    """A person of test_worker_scale.py, made a demo user."""
+    uid = person(admin, make_user)
+    admin.execute("UPDATE users SET is_demo = true WHERE id = %s", (uid,))
+    return uid
+
+
+def copied_plan(admin, uid, now):
+    """The snapshot's plan for tonight, as POST /v1/demo/start inserts it."""
+    plan = {"engine": {"kind": "llm"}, "advice": [{"category": "light", "text": "Get daylight"}],
+            "bedtime_target_utc": (now + dt.timedelta(hours=3)).astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    admin.execute("INSERT INTO recommendations (user_id, night, engine_version, plan, explanation_source) "
+                  "VALUES (%s, %s, 'llm-1', %s, 'llm')", (uid, dx.NIGHT, Jsonb(plan)))
+
+
+def fake_untouched(fake):
+    return fake.calls == [] and fake.created == []
+
+
+def test_g16_demo_user_rule_plan_never_batched(db_url, admin, make_user):
+    """G16: a demo user with no plan gets a rule plan and is never sent, even
+    with a claude planner and batching on. Pair: a real user is batched."""
+    d = demo_person(admin, make_user)
+    real = person(admin, make_user)
+    fake = bf.FakeBatchClient()
+    run(db_url, "05:00", claude(fake), batch=True)
+
+    plans = recs(admin, d)
+    assert len(plans) == 1, plans
+    assert plans[0][1]["engine"]["kind"] == "rules" and plans[0][1]["advice"] == [], plans[0][1]["engine"]
+    assert batch_rows(admin, d) == []
+    assert len(batch_rows(admin, real)) == 1, "the real user is batched"
+    assert all(d.hex not in r["custom_id"] for b in fake.created for r in b)
+    assert fake.calls == [], fake.calls
+    assert len(fake.created) == 1 and len(fake.created[0]) == 1, "only the real user is sent"
+
+
+def test_g16_copied_plan_adopted_then_rule_replan(db_url, admin, make_user):
+    """G16: a demo user's copied plan for tonight is adopted (an ok plan_runs
+    row, no new plan); a busy-block change then brings a rule re-plan, with no
+    model call."""
+    d = demo_person(admin, make_user)
+    now = dx.at(dx.EVENING, "05:00")
+    copied_plan(admin, d, now)
+    fake = bf.FakeBatchClient()
+    run(db_url, "05:00", claude(fake), batch=True)
+
+    assert len(recs(admin, d)) == 1, "the copied plan stays the only one"
+    rows = plan_runs(admin, d)
+    conn = db.connect(db_url)
+    try:
+        want = runner.read_day_inputs(conn, d, dx.NIGHT, setup().rules).replan_hash
+    finally:
+        conn.close()
+    assert [(o, rh) for o, _, rh in rows] == [("ok", want)], rows
+    assert batch_rows(admin, d) == [] and fake_untouched(fake)
+
+    add_block(admin, d, dx.EVENING, "11:00", "11:30")
+    run(db_url, "05:31", claude(fake), batch=True)
+    plans = recs(admin, d)
+    assert len(plans) == 2, plans
+    assert plans[-1][1]["engine"]["kind"] == "rules", plans[-1][1]["engine"]
+    assert batch_rows(admin, d) == [] and fake_untouched(fake)

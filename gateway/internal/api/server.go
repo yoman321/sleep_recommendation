@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"sleepplanner/gateway/internal/auth"
+	"sleepplanner/gateway/internal/demo"
 	"sleepplanner/gateway/internal/mail"
 	"sleepplanner/gateway/internal/store"
 )
@@ -67,6 +68,10 @@ type Config struct {
 	WebAppURL string
 	// GCal holds the Google Calendar OAuth settings (GCAL_*).
 	GCal GCalConfig
+	// Demo is the demo snapshot (DEMO_SNAPSHOT) that POST /v1/demo/start
+	// fills each demo user from. Nil: the demo is off
+	// (plans/demo-account.md, Design 4).
+	Demo *demo.Snapshot
 }
 
 // GCalConfig holds the Google Calendar settings (GCAL_* env vars). An empty

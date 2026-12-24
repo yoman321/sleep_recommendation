@@ -266,6 +266,11 @@ func runDemo(args []string) error {
 	return err
 }
 
+// loadDemo reads the demo snapshot at path. Stub for the demo-users gates.
+func loadDemo(path string, log *slog.Logger) *demo.Snapshot {
+	return nil
+}
+
 // runCLI runs a user or token command (internal/cli) against DATABASE_URL.
 func runCLI(args []string) error {
 	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))

@@ -695,3 +695,13 @@ Scope:
 - #5 Applied. The `night` lines stay. Design 1 says in one line why: "How you slept" is full at once, not a minute later.
 - #6 Applied. `oura.WriteDocument` and `gcal.BusyBlock` are now used by start only. They stay exported because the typed writers and the gcal id form live in those packages, and a copy would drift.
 - #7 Applied (same as invariants #3).
+
+## PR B gate notes (2026-12-23)
+
+Found while writing PR B's gates. None changes a behavior the plan asks for.
+
+- **G14 pair, fixed.** The plan's pair says a real user's Oura *refresh* in run 2 "gets no 200". It cannot: a page run that fails answers 200 `{"refreshed":false}` today (`TestOuraRefreshFailedType`, plans/oura-fewer-calls.md). The gate calls refresh and then sync for that user, and asserts at least 1 counted outside call and no 200 on the sync (a failed sync answers 5xx). The demo half of G14 is as written.
+- **G13 and G15 scratch helper.** They use PR A's shared `demotest.ScratchDB` (a test-only package), not a per-package copy: PR A made the helper shared on purpose. G15 also runs on a scratch database, so other packages' users never mix into `SyncRuns.Due`.
+- **G16 fake.** The counting fake is `ClaudePlanner` on `batch_fakes.FakeBatchClient` (its `kind` is `claude`; `calls` counts direct calls, `created` counts batches), as `test_worker_scale.py` uses.
+- **G19 pair.** `loadDemo` also gets a good file: a snapshot and no log line, so a stub that returns nil fails.
+- First red, before the build (commit "gates"): G9-G12 and G14 fail on `POST /v1/demo/start` 404; G13 on `DeleteExpiredDemo = 0, want 1`; G15 on `CreateDemo: not built`; G16 on no rule plan (the demo user was batched) and no `ok` adoption row; G17 on `demoStart: not built` and `demoAvailable` false; G19 on `Load` nil for a good file and no warning line. G8 and `TestConfigEnvCleared` pass: they are guards (Design 9).
