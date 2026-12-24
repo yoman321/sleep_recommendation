@@ -29,9 +29,6 @@ const (
 	// demoCap is the most live demo users at once: the start route needs no
 	// token and writes about 2,000 rows a click (plan, A4).
 	demoCap = 20
-	// demoLife is how long a demo user lives; the answer's expires_at is
-	// created_at plus this. Clean-up uses the same span (store.demoLife).
-	demoLife = 24 * time.Hour
 	// demoDelay is how long a demo user's Connect, Refresh or Sync waits
 	// before its fixed answer: it calls nothing outside, but should feel like
 	// a call (the user: "just add delay instead").
@@ -249,7 +246,7 @@ func fillDemo(ctx context.Context, tx *store.Store, snap *demo.Snapshot) (tokenA
 	// expires_at is advice for the page: clean-up deletes the user, and so
 	// the token, at the first run after this.
 	return tokenAnswer{Token: tok, UserID: u.ID,
-		ExpiresAt: u.CreatedAt.Add(demoLife).UTC().Format(time.RFC3339Nano)}, nil
+		ExpiresAt: u.CreatedAt.Add(store.DemoLife).UTC().Format(time.RFC3339Nano)}, nil
 }
 
 // demoShift is a demo user's N: the day created falls on in zone, minus the

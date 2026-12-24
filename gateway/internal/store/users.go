@@ -120,22 +120,25 @@ func (u *Users) CreateDemo(ctx context.Context, in UserInput) (User, error) {
 		RETURNING `+userCols, in.args())
 }
 
-// demoLife is how long a demo user lives before clean-up deletes it. A
-// constant spliced into SQL.
-const demoLife = "24 hours"
+// DemoLife is how long a demo user lives before clean-up deletes it. The
+// API's expires_at uses it too, so both read one number.
+const DemoLife = 24 * time.Hour
 
-// DeleteExpiredDemo deletes every demo user made over demoLife ago, and
+// demoLifeArgs passes DemoLife to SQL as seconds, for make_interval.
+func demoLifeArgs() pgx.NamedArgs { return pgx.NamedArgs{"secs": DemoLife.Seconds()} }
+
+// DeleteExpiredDemo deletes every demo user made over DemoLife ago, and
 // through ON DELETE CASCADE every row they own. It never deletes a user
 // that is not a demo user. Returns how many went.
 func (u *Users) DeleteExpiredDemo(ctx context.Context) (int64, error) {
-	tag, err := u.db.Exec(ctx, `DELETE FROM users WHERE is_demo AND created_at < now() - interval '`+demoLife+`'`)
+	tag, err := u.db.Exec(ctx, `DELETE FROM users WHERE is_demo AND created_at < now() - make_interval(secs => @secs::float8)`, demoLifeArgs())
 	return tag.RowsAffected(), err
 }
 
-// LiveDemo counts the demo users made in the last demoLife.
+// LiveDemo counts the demo users made in the last DemoLife.
 func (u *Users) LiveDemo(ctx context.Context) (int, error) {
 	var n int
-	err := u.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_demo AND created_at >= now() - interval '`+demoLife+`'`).Scan(&n)
+	err := u.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE is_demo AND created_at >= now() - make_interval(secs => @secs::float8)`, demoLifeArgs()).Scan(&n)
 	return n, err
 }
 
