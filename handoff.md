@@ -14,6 +14,8 @@ _Last updated: 2026-12-24 (demo-account PR B built on `demo-users`; PR A open as
 - Verify 2026-12-24 on `sleep_planner_test_demo_users`: `make test-full` 0 (Go all ok, worker 283 passed, web all pass), `vet`/`lint`/`build` 0; database gates ran (verbose, no skips).
 - Build review round 1 (PR B): security 0 findings, gates-plan 0, rules 2 low. Verifier: rules #1 CONFIRMED (demo life written twice) and **fixed** in a6c4bb2 (`store.DemoLife` is the only one); rules #2 REJECTED (Style note for the demo routes). No high or medium, so no round 2. File: `plans/demo-account.impl-review-b.md`.
 - Verify rerun 2026-12-24 after a6c4bb2: `make test-full` 0 (Go all ok, worker 283 passed, web 77/77), `vet`/`lint`/`build` 0. Then push `demo-users` and open the PR to main (stacked on #42).
+- **Change 1 (2026-12-24)**, asked by the user through the top session: "disable also the settings tab if you're in demo". Plan section "Change 1", graded rounds 4 (4 medium, applied) and 5 (lows only), frozen. G20 in 767d9ed (4 reds seen failing on assertions), build f7baecd (`topLinks`, `leaveDemo`, `chooseScreen` demo branch, "Leave demo" in `App.tsx`), docs 1afdfe7. Build review: 3 lenses, 0 findings (`plans/demo-account.impl-review-c1.md`). Verify: `make test-full` 0 (run alone; two runs at once collided, `docs/gotchas.md`), `vet`/`lint`/`build` 0. Not hand-checked in a browser: the top session's preview on :5174 serves an older copy.
+- A11 ("Leave demo") is the top session's assumption, not the user's words; A12 reads "disable" as "not shown".
 - **Next:** the user reviews PR A (#42), then PR B. Merge A first.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
