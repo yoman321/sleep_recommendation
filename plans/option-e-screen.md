@@ -418,10 +418,10 @@ Plus G14–G17 fail first, then `make test-full`, `vet`, `lint` and `build` exit
 
 **Defect 1: midnight to wake.** Cause: `pickCurrent` (`web/src/lib/now.ts`) keeps night T only until its bedtime. After that it wants night T+1. The worker makes T+1 only in the morning, so `plan` is null. Then the hero, `RestOfToday` and `todayView` all show their no-plan text.
 
-- Fix in `pickCurrent`, one new step. T is today in the person's zone. First, night T's newest row before its bedtime. Else night T+1's newest row. Else, new: night T's newest row while `now` < its `wake_time_utc`. Else null. A wake that does not parse (`Date.parse` NaN) skips the new step, so the result is null, never a guess.
+- Fix in `pickCurrent`, one new step. T is today in the person's zone. First, night T's newest row before its bedtime. Else night T+1's newest row. Else, new: night T's newest row while `now` < its `wake_time_utc`. Else null. The new step runs only when both that row's bedtime and its wake parse (`Date.parse` not NaN). If either does not parse, the result is null, never a guess. So a row reaches the page with a bedtime that parses on both paths: the first step needs `now` < the bedtime, and the new step checks it.
 - Why `pickCurrent` and not the screen: `api.tonight`'s `plan` feeds the hero, `heroWarnings`, `PickedCard`, `bedChange` and `TodayCard`. A screen-only fix would need four copies of the fallback. `latest` and `previous` stay the same: `shown` is already this row.
 - T+1 still wins whenever it exists, so N1's switch at bed (00:50 → n17) holds.
-- `todayView` (`web/src/lib/focus.ts`): the `plan.night === today` line now has to be true both before and after bed. It becomes `Last night's plan is still on: in bed ${bed}, wake ${wake}. Today's workouts and naps show here with tonight's plan.` Both times use `clock(…, plan.timezone)`.
+- `todayView` (`web/src/lib/focus.ts`): the `plan.night === today` line now has to be true both before and after bed. It becomes `Last night's plan is still on: in bed ${bed}, wake ${wake}. Today's workouts and naps show here with tonight's plan.` Both times use `clock(…, plan.timezone)`. The first step never parses the wake, so `todayView` checks it. When `wake_time_utc` does not parse, the line drops the wake clause: `Last night's plan is still on: in bed ${bed}. Today's workouts and naps show here with tonight's plan.` `clock` gets only times that parse, so it never throws and never shows a made-up time.
 - Existing asserts, checked one by one against the new rule:
   - `web/tests/now.test.ts` N1 line 32 (00:30 → n16) is unchanged.
   - Line 33 (00:50 → n17) is unchanged: T+1 exists.
@@ -433,19 +433,19 @@ Plus G14–G17 fail first, then `make test-full`, `vet`, `lint` and `build` exit
 
 **Defect 2: the chip is cut off.** `.chip` sets `white-space: nowrap`, and `.dl-sleep` hides what overflows. At 1280 px the block's inner width is about 168 px, and the chip is about 230 px.
 
-- `styles.css`: `.dl-sleep .chip` gains `white-space: normal; max-width: 100%; border-radius: 10px`. The chip wraps at spaces inside the block. The 10 px radius keeps a two-line chip's text inside its shape. The colours stay, so G3 and G4 are unchanged.
+- `styles.css`: `.dl-sleep .chip` gains `white-space: normal`, and nothing else. The chip is a column flex item with `align-self: flex-start`, so it is sized to fit its content but never wider than the block's inner width. With wrapping on, it wraps at spaces inside the block. That makes `max-width` redundant. The radius is a look choice (A14). The colours stay, so G3 and G4 are unchanged.
 - The text stays as it is (`bedChip`, Design 7 wording, A3).
 
 **Defect 3: Now covers "In bed".** `.dl-now` is 22 px tall: the tag is 0.75rem × 1.5 + 2 × 2 px. It spans the line's full width, with the tag at the right. Its top is `rel·28 − 7`. At 23:50 that is 324.3, the same as `sleep.top`, so the tag sits on "In bed 23:35".
 
 - Rule: when the Now box `[now, now + 22]` overlaps any block on the line, the marker is the dot only, on the axis. The blocks are each pill `[top, top + 38]`, the wind block and the in-bed block. Overlap means `now < bottom && now + 22 > top`, compared on the rounded px that `dayline` returns. The dot spans x −6..8 px. Every block starts at x 16 px, so the dot never touches a block.
-- `dayline.ts`: export `NOW_BOX = 22`. `Dayline` gains `nowTag: boolean`, true when the box overlaps no block. `now` keeps its formula, so the G10 values 11.7, 385 and −7 are unchanged.
+- `dayline.ts`: export `NOW_BOX = 22`. `Dayline` gains `nowTag: boolean`, true when the box overlaps no block. When `now` is −7 (outside the axis, so nothing is drawn), `nowTag` is true. `now` keeps its formula, so the G10 values 11.7, 385 and −7 are unchanged.
 - `Dashboard.tsx` `RestOfToday` draws `.dl-now-line` and `.dl-now-tag` only when `d.nowTag` is true. The dot is always drawn when `d.now >= 0`, as today.
 - Why this rule: pushing the in-bed text below Now would need up to about 70 px more height. That clips the Wake row on short nights. Moving the tag left would collide with the hour labels (00:00 sits at 328). The same overlap happens over pills and the wind block, and one rule covers all of them at no extra cost.
 
 ### Invariants this keeps
 
-- A missing value stays null. A wake that does not parse gives no fallback (G14).
+- A missing value stays null. A bedtime or wake that does not parse gives no fallback (G14). The Today card leaves out a wake that does not parse (G15).
 - Plans are never overwritten. Nothing is written: `pickCurrent` only picks.
 - Times show in the person's zone, 24-hour. Plan text shows as plain text.
 - Every text/background pair stays at 4.5:1 or more: no new pair, no new literal colour (G3 and G4 unchanged).
@@ -469,18 +469,22 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
   Other asserts:
   - `[n15, n16, n17]` at 00:30 → "n17".
   - n16 with `wake_time_utc: ""` alone at 00:30 → null.
+  - n16 with `bedtime_target_utc: ""` alone at 00:30 → null.
   - `nowCard(n16.plan, 00:30)` = `{ key: "bedtime_target", text: "Time to sleep. Lights out." }`.
   - `nowDetail(n16.plan, "bedtime_target", 00:30, TZ)` = "Wake at 07:45, in 7 h 15 min."
 
   Plus the N1 data fix in Design.
-- **G15** `web/tests/focus.test.ts` line 253: the exact new string in Design. It fails today on the old one.
+- **G15** `web/tests/focus.test.ts`:
+  - Line 253: the exact new string in Design. It fails today on the old one.
+  - New assert: `todayView({ ...plan, wake_time_utc: "" }, workouts, naps, "2026-12-15")` does not throw, and deep-equals `[{ heading: null, lines: lines(["Last night's plan is still on: in bed 00:30. Today's workouts and naps show here with tonight's plan."]) }]`. It fails today on the old string.
 - **G16** new `web/tests/rest_fit.test.ts`. It reads `styles.css` (exact selector text, as `theme_css.test.ts` does), with a root of 16 px:
   - From the CSS: `:root` line-height 1.5. `.chip` font 0.75rem = 12 px, padding x 2 × 0.8em = 19.2, y 2 × 0.3em = 7.2. Its effective `white-space` is the declaration on `.dl-sleep .chip` if there is one, else `.chip`'s.
   - The narrowest inner width = min(320 − 2·28 − 52 − 16 − 2·14, (320 − 2·16) − 2·18 − 52 − 16 − 2·14) = min(168, 156) = **156**. Each number is read from the CSS: `.rest` basis 320, the `.card` clamp max 28 and min 18, the `.content` clamp min 16, `.dl` margin-left 52, `.dl-sleep` left 16 and padding-x 14. The second term is a 320 px phone.
-  - For every `bedChip(c)`, c = −1439..1439: lines = the text if `nowrap`, else a greedy wrap at floor((156 − 19.2) / 7.2) = 19 characters.
-  - Assert: max (longest line × 7.2 + 19.2) ≤ 156. Today it is 42 × 7.2 + 19.2 = 321.6, so it fails. After the fix it is 156.0, from "23 h 59 min earlier" with 3 lines at most.
-  - Assert: longest word × 12 + 19.2 = 7 × 12 + 19.2 = 103.2 ≤ 156.
-  - Guard (passes today, its own `test("guard: …")`): 20 + 2·33.6 + (3·18 + 7.2) + 21.12 + 3·4 = 181.52 ≤ 196, a 7 h block (7 × 28).
+  - All arithmetic is in integer tenths of a px, so no float lands at 156.00000000000003. The values: 72 per character (0.6em), 120 per character for the longest word (1.0em), 192 padding, 1560 limit.
+  - For every `bedChip(c)`, c = −1439..1439: lines = the text if `nowrap`, else a greedy wrap at `Math.floor((1560 − 192) / 72)` = 19 characters.
+  - Assert: max (longest line × 72 + 192) ≤ 1560. Today it is 42 × 72 + 192 = 3216, so it fails. After the fix it is 1560, from "23 h 59 min earlier" with 3 lines at most.
+  - Assert: longest word × 120 + 192 = 7 × 120 + 192 = 1032 ≤ 1560.
+  - Guard (passes today, its own `test("guard: …")`, in tenths): 200 + 2·336 + (3·180 + 72) + 212 + 3·40 = 1816 ≤ 1960, a 7 h block (7 × 280). The need line is 211.2, rounded up to 212 so the guard errs on the safe side.
 - **G17** `web/tests/dayline.test.ts`, fixture `day-plan.json`, Toronto. First the block px, which pass today: sleep {324.3, 228.7}, wind {296.3, 28}, coffee 62.3, workout 202.3, height 588.
 
   `nowTag` by time (12-15 unless stated):
@@ -497,25 +501,35 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
   | 00:30 on 12-16 | 343 | false | |
   | 03:00 on 12-16 | 413 | false | |
   | 08:30 on 12-16 | 567 | true | |
+  | 09:30 on 12-16 | −7 | true | off the axis, nothing drawn |
 
-  Then a sweep of every minute from 12:00 on 12-15 to 08:59 on 12-16: `nowTag` = no overlap of `[now, now + 22]` with any returned block. From the CSS: `.dl-now-tag` 0.75rem × 16 × 1.5 + 2 × 2 = 22 = `NOW_BOX`, and `.dl-now` left −6 plus `.dl-now-dot` width 14 = 8 < 16 (the left of `.dl-sleep` and of `.dl-pill, .dl-wind`).
+  Then a sweep of every minute from 12:00 on 12-15 to 08:59 on 12-16: `nowTag` = no overlap of `[now, now + 22]` with any returned block. The sweep skips minutes where `now` is −7. From the CSS: `.dl-now-tag` 0.75rem × 16 × 1.5 + 2 × 2 = 22 = `NOW_BOX`, and `.dl-now` left −6 plus `.dl-now-dot` width 14 = 8 < 16 (the left of `.dl-sleep` and of `.dl-pill, .dl-wind`).
+
+  The screen wiring, read as text from `web/src/ui/Dashboard.tsx` (as `focus.test.ts` reads source files):
+  - `className="dl-now-line"` and `className="dl-now-tag` each appear exactly once.
+  - Both come after the first `{d.nowTag && `.
+  - That guard comes after `className="dl-now-dot"`, so the dot stays under `d.now >= 0` alone.
+
+  This part fails today: there is no `d.nowTag`.
 
 ### Assumptions
 
 - A11 Between last night's bed and its wake, with tonight's plan not made yet, last night's plan stays shown. Tonight's plan wins as soon as it exists (Q1).
 - A12 The root font is 16 px. System sans bold averages at most 0.6em per character on the chip text: the browser check measured about 0.49em (230 px for 36 characters plus padding). No glyph is wider than 1.0em. The narrowest viewport supported is 320 px.
-- A13 Inside any block, the Now marker is the dot only. The hero ("Right now · 23:50") and the page head still show the time.
-- A14 The wrapped chip gets a 10 px radius, because the round pill shape fits one line only.
+- A13 Inside any block, the Now marker is the dot only. The hero ("Right now · 23:50") and the page head still show the time. This goes beyond the report on purpose: only the in-bed block was reported. The pills and the wind block have the same overlap, and one rule covers all of them with no special case.
+- A14 The wrapped chip keeps `.chip`'s 999 px radius. How a two-line pill looks is a look question, which the user left out of this change. Its text stays white on `#4338CA` either way (about 7.9:1).
 
 ### Out of scope
 
 - Look and feel, per the user's words: the sign-in panel's hard edge and missing sun, the "Bedtime in" head chip being faint at noon, and where the morning "Now" dot sits.
 - On a night under about 6.5 h, the in-bed block's content can be taller than the block (181.5 px with a 3-line chip; 145.5 px with no wrap, as today), so the Wake row clips. This was not reported; it goes to `BACKLOG.md`.
 - Playwright or any other browser test package (a dependency change).
+- The shape of a wrapped chip: its radius, or a different chip design (A14).
 
 ### Open questions
 
 - **Q1 (Stop and ask: it changes a rule `plans/day-plan.md` settled, Design phase 3 line 46 and gate N1, also in `docs/architecture.md` line 26).** Should `pickCurrent` keep last night's plan after its bedtime until its wake time, when tonight's plan does not exist yet, instead of returning nothing ("Tonight's plan is on its way")? **Recommended: yes**, with tonight's plan still winning as soon as it exists, so N1's own asserts keep their values. The design above is written for this answer. If the answer is no, defect 1 is not fixed, and G14 and G15 are dropped.
+  - Change 1 stays unfrozen until the user answers Q1. No Change 1 gate is committed before then. The answer is logged under `## Decisions`.
 
 ## Review round 4
 
@@ -557,3 +571,21 @@ Change 1 only. Three lenses (risk high), each cross-checked. Findings copied as 
    - invariants: DISPUTE scope #4: the wider hide rule keeps the invariants. The page head and hero still show the time (A13), so no data is dropped. I do not dispute that it exceeds the report. That is a scope call, not an invariant one.
 
 5. **Low** — Design, defect 2 and A14 (added after cross-check; SAME AS gates #4 in part). `max-width: 100%` is redundant for a wrapping flex item, and `border-radius: 10px` is a look choice, which the user ruled out of this change. Smallest fix: keep only `white-space: normal`. If the radius stays, keep it as a logged assumption and gate the declaration, as gates #4 says.
+
+## Decisions round 4
+
+- invariants #1 (medium): **Applied.** Checked: `clock` (`web/src/lib/time.ts:59`) passes `Date.parse(at)` straight to `parts`, and the before-bed step of `pickCurrent` never parses the wake. `todayView` now drops the wake clause when it does not parse. Also closed a second hole I found while checking: the new step could hand back a row whose bedtime does not parse, so that step now needs both times to parse (Design, Invariants, G14 adds a `bedtime_target_utc: ""` assert).
+- invariants #2 (low): **Applied.** Under Q1: Change 1 stays unfrozen, and no Change 1 gate is committed until the user answers. The status line stays a draft.
+- invariants #3 (low): **Applied**, same as gates #3.
+- gates #1 (medium): **Applied.** Checked: `Dashboard.tsx:306-311` draws the line and the tag whenever `d.now >= 0`, and `focus.test.ts:37` already reads source files. G17 now reads `Dashboard.tsx`: the line and tag each appear once, after `{d.nowTag && `, and the dot comes before that guard. It fails today.
+- gates #2 (low): **Applied.** G16 does all its arithmetic in integer tenths of a px (72, 120, 192, 1560), so it cannot fail on float noise. The guard rounds the 211.2 need line up to 212.
+- gates #3 (low): **Applied.** Checked: `dayline.ts:73` gives −7 past the window, and a pill pinned at 0 would overlap `[−7, 15]`. `nowTag` is true when `now` is −7. G17 adds a 09:30 row (−7, true), and the sweep skips −7.
+- gates #4 (low): **Applied** (the grader's second option, also scope #5). `max-width` and the 10 px radius are dropped from the fix, so there is nothing ungated left. A14 now keeps `.chip`'s radius as a look question, and Out of scope names it.
+- gates #5 (medium): **Applied.** G15 adds `todayView` with `wake_time_utc: ""`: no throw, and the exact string with no wake clause.
+- scope #1 (low): **Rejected.** The guard covers a risk this fix creates: wrapping makes the chip up to 2 lines (36 px) taller than today's single line. Without the guard, the fix could clip the Wake row on an ordinary 7 h night with no gate going red. Nights under 6.5 h stay in BACKLOG, as planned.
+- scope #2 (low): **Rejected.** Resolves the dispute for gates. Checking only the declarations is a shape check (`AGENTS.md`: assert numbers, not shape). The wrap sweep is the part that fails today for the right reason: 3216 > 1560 tenths. Its float weakness is fixed by gates #2. The `max-width` assert the finding proposes is moot: `max-width` is no longer in the fix.
+- scope #3 (low): **Rejected.** Both halves of the old line are wrong after bed. "Runs until its 23:35 bedtime" names a time that has passed. "Show here after that" points at that same past bedtime. Keeping either part word for word would keep a false line.
+- scope #4 (low): **Applied another way.** Resolves the dispute in favour of the gates and invariants view: the rule stays for every block. A13 now says plainly that it goes beyond the report, and why. Limiting it to the in-bed block would add a special case to `dayline.ts` and to G17, and would leave the same overlap over the pills and the wind block.
+- scope #5 (low): **Applied**, same as gates #4: only `white-space: normal` stays.
+
+Q1 hits Stop-and-ask: it changes a rule `plans/day-plan.md` settled. It stays open under Open questions for the user. Change 1 freezes only after Q1 is answered and the answer is logged here. No other finding hits a Stop-and-ask item.
