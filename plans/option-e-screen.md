@@ -421,7 +421,7 @@ Plus G14–G17 fail first, then `make test-full`, `vet`, `lint` and `build` exit
 - Fix in `pickCurrent`, one new step. T is today in the person's zone. First, night T's newest row before its bedtime. Else night T+1's newest row. Else, new: night T's newest row while `now` < its `wake_time_utc`. Else null. The new step runs only when both that row's bedtime and its wake parse (`Date.parse` not NaN). If either does not parse, the result is null, never a guess. So a row reaches the page with a bedtime that parses on both paths: the first step needs `now` < the bedtime, and the new step checks it.
 - Why `pickCurrent` and not the screen: `api.tonight`'s `plan` feeds the hero, `heroWarnings`, `PickedCard`, `bedChange` and `TodayCard`. A screen-only fix would need four copies of the fallback. `latest` and `previous` stay the same: `shown` is already this row.
 - T+1 still wins whenever it exists, so N1's switch at bed (00:50 → n17) holds.
-- `todayView` (`web/src/lib/focus.ts`): the `plan.night === today` line now has to be true both before and after bed. It becomes `Last night's plan is still on: in bed ${bed}, wake ${wake}. Today's workouts and naps show here with tonight's plan.` Both times use `clock(…, plan.timezone)`. The first step never parses the wake, so `todayView` checks it. When `wake_time_utc` does not parse, the line drops the wake clause: `Last night's plan is still on: in bed ${bed}. Today's workouts and naps show here with tonight's plan.` `clock` gets only times that parse, so it never throws and never shows a made-up time.
+- `todayView` (`web/src/lib/focus.ts`): the `plan.night === today` line now has to be true both before and after bed. The old line is `Last night's plan runs until its ${bed} bedtime. Today's workouts and naps show here after that.` (`focus.ts:318`). After bed, both of its sentences point at a bedtime that has passed. It becomes `Last night's plan is still on: in bed ${bed}, wake ${wake}. Today's workouts and naps show here with tonight's plan.` Both times use `clock(…, plan.timezone)`. The first step never parses the wake, so `todayView` checks it. When `wake_time_utc` does not parse, the line drops the wake clause: `Last night's plan is still on: in bed ${bed}. Today's workouts and naps show here with tonight's plan.` `clock` gets only times that parse, so it never throws and never shows a made-up time.
 - Existing asserts, checked one by one against the new rule:
   - `web/tests/now.test.ts` N1 line 32 (00:30 → n16) is unchanged.
   - Line 33 (00:50 → n17) is unchanged: T+1 exists.
@@ -438,7 +438,7 @@ Plus G14–G17 fail first, then `make test-full`, `vet`, `lint` and `build` exit
 
 **Defect 3: Now covers "In bed".** `.dl-now` is 22 px tall: the tag is 0.75rem × 1.5 + 2 × 2 px. It spans the line's full width, with the tag at the right. Its top is `rel·28 − 7`. At 23:50 that is 324.3, the same as `sleep.top`, so the tag sits on "In bed 23:35".
 
-- Rule: when the Now box `[now, now + 22]` overlaps any block on the line, the marker is the dot only, on the axis. The blocks are each pill `[top, top + 38]`, the wind block and the in-bed block. Overlap means `now < bottom && now + 22 > top`, compared on the rounded px that `dayline` returns. The dot spans x −6..8 px. Every block starts at x 16 px, so the dot never touches a block.
+- Rule: when the Now box `[now, now + 22]` overlaps any block on the line, the marker is the dot only, on the axis. The blocks are each pill `[top, top + 38]`, the wind block and the in-bed block. Overlap means `now < bottom && now + 22 > top`. The test runs on integer tenths of the rounded px that `dayline` returns (`Math.round(px * 10)`). So a box that only touches an edge does not overlap. One example: at 15:50, Now is 1003 tenths and the coffee pill's bottom is 623 + 380 = 1003 tenths. The dot spans x −6..8 px. Every block starts at x 16 px, so the dot never touches a block.
 - `dayline.ts`: export `NOW_BOX = 22`. `Dayline` gains `nowTag: boolean`, true when the box overlaps no block. When `now` is −7 (outside the axis, so nothing is drawn), `nowTag` is true. `now` keeps its formula, so the G10 values 11.7, 385 and −7 are unchanged.
 - `Dashboard.tsx` `RestOfToday` draws `.dl-now-line` and `.dl-now-tag` only when `d.nowTag` is true. The dot is always drawn when `d.now >= 0`, as today.
 - Why this rule: pushing the in-bed text below Now would need up to about 70 px more height. That clips the Wake row on short nights. Moving the tag left would collide with the hour labels (00:00 sits at 328). The same overlap happens over pills and the wind block, and one rule covers all of them at no extra cost.
@@ -493,6 +493,7 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
   |---|---|---|---|
   | 12:40 | 11.7 | true | |
   | 14:30 | 63 | false | coffee |
+  | 15:50 | 100.3 | true | touches the coffee pill's bottom (100.3) |
   | 16:00 | 105 | true | |
   | 19:30 | 203 | false | workout |
   | 22:00 | 273 | true | |
@@ -500,17 +501,18 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
   | 23:50 | 324.3 | false | in bed |
   | 00:30 on 12-16 | 343 | false | |
   | 03:00 on 12-16 | 413 | false | |
+  | 08:00 on 12-16 | 553 | true | touches the in-bed block's bottom (553.0) |
   | 08:30 on 12-16 | 567 | true | |
   | 09:30 on 12-16 | −7 | true | off the axis, nothing drawn |
 
-  Then a sweep of every minute from 12:00 on 12-15 to 08:59 on 12-16: `nowTag` = no overlap of `[now, now + 22]` with any returned block. The sweep skips minutes where `now` is −7. From the CSS: `.dl-now-tag` 0.75rem × 16 × 1.5 + 2 × 2 = 22 = `NOW_BOX`, and `.dl-now` left −6 plus `.dl-now-dot` width 14 = 8 < 16 (the left of `.dl-sleep` and of `.dl-pill, .dl-wind`).
+  Then a sweep of every minute from 12:00 on 12-15 to 08:59 on 12-16: `nowTag` = no overlap of `[now, now + 22]` with any returned block. The oracle compares integer tenths (`Math.round(px * 10)`), as the code does. The sweep skips minutes where `now` is −7. From the CSS: `.dl-now-tag` 0.75rem × 16 × 1.5 + 2 × 2 = 22 = `NOW_BOX`, and `.dl-now` left −6 plus `.dl-now-dot` width 14 = 8 < 16 (the left of `.dl-sleep` and of `.dl-pill, .dl-wind`).
 
   The screen wiring, read as text from `web/src/ui/Dashboard.tsx` (as `focus.test.ts` reads source files):
   - `className="dl-now-line"` and `className="dl-now-tag` each appear exactly once.
-  - Both come after the first `{d.nowTag && `.
-  - That guard comes after `className="dl-now-dot"`, so the dot stays under `d.now >= 0` alone.
+  - The text from the first `{d.nowTag && ` up to the next `</div>` holds both of them.
+  - `className="dl-now-dot"` is outside that text and comes before it, so the dot stays under `d.now >= 0` alone.
 
-  This part fails today: there is no `d.nowTag`.
+  This part fails today: there is no `d.nowTag`. It is a deliberate text check, the only way to gate the wiring without a browser. A JSX refactor of the Now marker rewrites it in the same commit, and the rewrite is logged.
 
 ### Assumptions
 
@@ -518,6 +520,7 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
 - A12 The root font is 16 px. System sans bold averages at most 0.6em per character on the chip text: the browser check measured about 0.49em (230 px for 36 characters plus padding). No glyph is wider than 1.0em. The narrowest viewport supported is 320 px.
 - A13 Inside any block, the Now marker is the dot only. The hero ("Right now · 23:50") and the page head still show the time. This goes beyond the report on purpose: only the in-bed block was reported. The pills and the wind block have the same overlap, and one rule covers all of them with no special case.
 - A14 The wrapped chip keeps `.chip`'s 999 px radius. How a two-line pill looks is a look question, which the user left out of this change. Its text stays white on `#4338CA` either way (about 7.9:1).
+- A15 The Today card leaves out a wake that does not parse, and the new `pickCurrent` step needs both times to parse. These go a little past the three reported defects on purpose. The old code had the same gap (`clock` on a bad wake), and the new line would hit it after bed. A missing value stays out; it is never guessed.
 
 ### Out of scope
 
@@ -619,3 +622,13 @@ No findings.
 3. **Low** — Design defect 1, `todayView`. The new line also rewrites the second sentence ("Today's workouts and naps show here with tonight's plan."). Decision scope #3 says both halves of the old line were wrong. The plan does not show the old line, so this cannot be checked from the plan alone. Smallest fix: quote the old string once in Design, so the reader can see that the second sentence had to change.
 
    - gates: DISPUTE scope #3: the old string is in the code (`web/src/lib/focus.ts:318`, `web/tests/focus.test.ts:253`: "Last night's plan runs until its 00:30 bedtime. Today's workouts and naps show here after that."). G15 pins the new string, so the gate is exact either way. No gate effect.
+
+## Decisions round 5
+
+- gates #1 (medium): **Applied.** I checked the numbers: at 15:50, Now is `r1(107.33 − 7)` = 100.3. The coffee bottom is 62.3 + 38, and in doubles that sum may not equal 100.3. 20:50 and 08:00 on 12-16 hit the same kind of edge. The overlap test now runs on integer tenths (`Math.round(px * 10)`), in `dayline.ts` and in the sweep oracle alike. G17 adds 15:50 (100.3, true) and 08:00 on 12-16 (553, true), to pin both edges.
+- gates #2 (low): **Applied.** The wiring check now also needs the text from the first `{d.nowTag && ` to the next `</div>` to hold the line and the tag, with the dot outside it. Before, any unrelated earlier guard would have passed.
+- scope #1 (low): **Applied** (the grader's first option). The wake-less branch stays, and A15 names it, so the pull request lists it. This resolves the invariants dispute in the same direction: the branch keeps "a missing value stays null", so it is not cut and not replaced by DASH.
+- scope #2 (low): **Applied another way.** This resolves the dispute with gates #2 for the gates lens: a text gate stays, because it is the only way without a browser to catch an unchanged screen (round 4 gates #1). The tighter form from gates #2 is used. Per this finding's second option, G17 now says it is a deliberate text check: a JSX refactor of the Now marker rewrites it in the same commit, and the rewrite is logged.
+- scope #3 (low): **Applied.** Design now quotes the old line (`focus.ts:318`) and why both of its sentences are wrong after bed. This resolves the dispute: the gates lens is right that this has no effect on any gate. Still, quoting one line lets a reader check the decision from the plan alone.
+
+Q1 stays open under Open questions for the user, and the status stays a draft. Change 1 freezes only after Q1 is answered and the answer is logged. No finding in this round hits a Stop-and-ask item.
