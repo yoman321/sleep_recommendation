@@ -112,3 +112,89 @@ Reduce Motion is held by the existing CSS rule; checked by hand, not gated (it p
 ## Out of scope
 
 Real sunrise and sunset (needs location: a privacy stop-and-ask). Gateway or worker changes, new routes. Web fonts. The OS dark-mode preference.
+
+## Review round 1
+
+Three lenses (risk high), each cross-checked. Findings copied as written; a repeat across lenses is marked `SAME AS` where the grader saw it, and disputes stay next to the finding they dispute.
+
+### invariants
+
+1. MEDIUM. Design 2 "Arc labels", Design 5 "No plan", A1. A missing value stays null. With no plan the sky uses the default 06:45 / 22:45, but the arc labels are only said to come "from the shown plan". If the labels print the defaults, the page shows a guessed wake and bed as the person's times. Fix: with no plan (or wake = bed) the arc shows no time labels, or DASH. Add a case to G6 or G10: `skyTimes(null)` also reports `fromPlan: false`, and the label function returns null for it.
+
+2. MEDIUM. Design 5 / 6, G11. A missing value stays null. `coachLine(sleptSeconds, needHours, bedChangeMin)` has strings that print "your 8 h need", but `needHours` can be null (the existing `debtLines` and G7 handle null need). G11 covers null sleep and all-unknown, not null need with known sleep. Without a rule the code can print "0 h need" or "NaN". Fix: state that null need gives the sleep part with no need ("You slept 7 h 12 min last night.") or no sentence, and add that case to G11. Same for the card's "need 8 h" text: DASH when need is null.
+
+3. MEDIUM. Goal 3, Invariants "New", G3/G4. The new invariant (every text/background pair at least 4.5:1) is only as strong as `TEXT_PAIRS`, and G4 checks it only for rules that set both `color` and `background` in one declaration block. Most text sits on an ancestor's background (a `color: var(--t-sub)` inside a `.card` or `.hero`), so a new or changed selector can use a pair that is not in the list and every gate stays green. Fix: make each `TEXT_PAIRS` entry carry its selectors as data (not only a comment), and have G4 assert that every selector in `styles.css` with a `color: var(--t-…)` appears in some entry, and that its `bg` is the entry's.
+
+4. LOW. Invariants this keeps: "Token only in `sessionStorage`; the look lives in `users.settings` through `createApi` (G5)". G5 tests `lookFrom`, `withLook` and `themeVars`, not storage or `createApi`. The keeping is held by `make lint` (it bans `localStorage` and `document.cookie`), not by G5. Fix: cite `make lint` (and `web/tests/lint_config.test.ts`) there, not G5, or add to G5 an assert that the look reaches the PUT body through a fake fetch and nothing is written to the storage double.
+
+5. LOW. Invariants this keeps, last bullet; Done when. The 4.5:1 rule is a new invariant, but the plan puts it in `docs/project.md` "Style". It is a rule that must not be dropped later, which is what "Invariants" is for. Fix: write it under "Invariants" (adding one needs no ask, AGENTS.md) and keep the lint/theme note under Style.
+
+6. LOW. Design 4, A7. `settings.look` is not checked by the gateway, so any JSON object stored as `look` (long string, object) is accepted and then shown as "time". This is safe (read side is strict) but the plan should say that `lookFrom` never throws and never renders the stored value. Fix: add one sentence, and a G5 case `{look: {a: 1}}` and `{look: null}` give `"time"`.
+
+Cross-check (round 1)
+
+SAME AS gates #4 on my #3 (selector list as data, G4 checks every `color: var(--t-…)` selector). Gates adds that gradient backgrounds name 2-3 vars; fold that in: each gradient stop is its own pair.
+
+SAME AS gates #8 on my #2 (coachLine with sleep known and need null has no stated result).
+
+7. MEDIUM. SAME AS gates #1 (in part). Design 4 and 3: "Demo users get `time`", "signed out uses the browser zone and default wake/bed" are invariants-adjacent rules (demo users have no Settings tab; the missing look reads as time) that no gate holds, because the wiring is in `App.tsx`. Fix: as gates #1, move the choice into a lib function (`themeFor`) and gate the demo and signed-out cases with numbers.
+
+DISPUTE scope #6 (partly): a gateway check for `look` would be a Go change and a new Normalize rule; the plan's "no gateway change" keeps invariants simple because the read side (`lookFrom`) is already strict. Not adding the check is right; only the explicit sentence in my #6 is needed.
+
+No violation found of: UTC and zone display, token storage, plan text as plain text, request logs, demo users (no Settings tab, never sent to a model), `ai_advice`, the five-route and `s.handle` rules, or lint bans (new files add none).
+
+### gates
+
+1. **High.** Gates, "Done when" and Design 3/4/5/7. The wiring is ungated. Nothing tests that `App.tsx` applies the vars and `color-scheme`, that signed-out and onboarding use the browser zone and the defaults, that a demo user gets `"time"`, that `LookCard` saves through `api.updateUser` with `withLook`, or that warnings show under the Coach only for tonight's plan. Goal 2 ("every screen") and Goal 4 have no gate beyond pure helpers, and they would pass with `App.tsx` unchanged. Fix: move the decision into a lib function, e.g. `themeFor(me | null, shown, now, browserZone)` returning `{ vars, scheme }`. Add G13 with numbers: signed out gives wake 6.75 and bed 22.75 and the browser zone; a demo user with `settings.look = "dark"` gives the time look; a user with `look = "dark"` gives `--t-card` = the dark card colour. Do the same for the warnings rule (`showWarnings(plan, today)`).
+
+2. **Medium.** G2. All three wake/bed pairs have a 16 h day (06:45–22:45, 05:00–21:00, 09:30–01:30), the same length as the stops' day. The `d ≠ 16` branch of `themeHour` (`x/d`, `(x−d)/(24−d)`) is never checked. A version that only shifts the clock would pass G2. G3 only checks contrast, not the mapping. Fix: add (07:30, 20:30), d = 13, and (05:30, 00:30), d = 19. Assert wake → 6.75, bed → 22.75, mid-day → 14.75, mid-night → 2.75, and `skyBody` top 22.0 / left 50 at both mid points. Also gate `low` (true at wake + 1 h and bed − 3 h, false at 12:00), which no gate covers.
+
+3. **Medium.** G5. "`themeVars("light", h, …)` equal at h = 0, 12, 18.5" passes if the stub returns `{}` or any constant. The "failing for missing behavior" check gets weak. Fix: also assert literals. Light: `--t-card` = `#FFFFFF`, `--t-page` = `settle("#FBFDFF")`. Dark: `--t-card` = `settle("#10152B")`. In both, `--t-ink` = `inkFor` of the card. Likewise, G1's "each of the 12 stops gives its own colours" must use hard-coded expected hex values, not a call to `themeAt`.
+
+4. **Medium.** G4. It only checks rules that set both `color: var(--a)` and `background: var(--b)`. Most text sits on a background set by a parent rule (hero title on the hero gradient, pills in cards). A text colour on a pair that is not in `TEXT_PAIRS` therefore escapes G3 and G4 together. Gradient backgrounds name 2–3 vars, so "has `[a, b]` in `TEXT_PAIRS`" is also undefined for them. Fix: give each `TEXT_PAIRS` entry its selector list, and have G4 assert that every `color: var(--t-…)` selector in `styles.css` appears in some entry's selectors. State the rule for gradients (each stop is a separate pair, or the 5-point sample).
+
+5. **Medium.** G7 and the "Done when" line. "Two old asserts move" is wrong. `web/tests/focus.test.ts` has five `debt(...)` section asserts (lines 280, 287, 300, 302, 305) that break once `lastNightView` returns no "Sleep debt" section. Lines 222–237 test `debtLines` with 7-night wording; the plan does not say whether `debtLines` stays. A wrong count means an unlogged edit of existing gates, which the "never relax" rule forbids. Fix: name all five asserts, say that `debtLines` and its tests stay (or go), and log it.
+
+6. **Low.** G6. The expected `{6.5, 22.75}` for `Europe/Paris` holds only in winter (UTC+1). Summer gives 7.5. No date is given. Fix: state the dates (2026-12-15) in the gate. Add a summer case so the zone is used and not a fixed offset.
+
+7. **Low.** G10. Specified rules with no gate: coffee and workout pills overlapping each other (e.g. caffeine 14:00 and workout 15:00 must be pushed apart), the wind block's 28 px minimum, "Now" after midnight and before 12:00 (the mockup sets `rel = 0` when `rel > 20`; the plan says only "−7 when outside"), and whether "Now = 11.7" is rounded or compared with a tolerance. Fix: add those cases with exact numbers. Say that "Now" is rounded to 1 decimal.
+
+8. **Low.** G11 and G12. `coachLine` with sleep known and need null has no stated result. The +20 and "same" bedtime suffixes are not gated. G12's "(+ reason text when the plan has one)" has no exact string and no named fixture, so the cutoff 14:00 and wake 06:45 cases depend on a fixture that is not named. Fix: state the null-need string or make it null, gate both suffixes, name the fixture, and assert the full detail string with a reason.
+
+4a. SAME AS invariants #3 (my #4).
+5a. DISPUTE scope #3: it says two existing asserts (lines 302, 305) change. `web/tests/focus.test.ts` has five `debt(...)` section asserts (lines 280, 287, 300, 302, 305). See my #5.
+8a. SAME AS invariants #2 (null need in `coachLine`, my #8).
+
+9. **Low.** G3. The count assertion `96·6·3·P + 1440·3·P` copies the loop, so it proves only that the loops ran. `P ≥ 24` is the real guard. Fix: drop the formula, keep `P ≥ 24` and a check that every `TEXT_PAIRS` entry has at least one selector.
+
+10. **Medium.** Seen from invariants #1. Arc labels with no plan: no gate says what they show. G6 covers `skyTimes(null)` numbers only, so labels could print the default "06:45 wake" as if it were the person's time. Fix: add to G6 that `skyTimes` returns `fromPlan: false` for null and wake = bed, and that the label function returns null (no labels) then. Gate it with exact values.
+
+11. **Low.** Seen from invariants #6 and #4. G5 has no bad-value cases for `lookFrom` (`{look:{a:1}}`, `{look:null}`, `{look:"Dark"}` must give `"time"`). It also does not check that the look reaches the PUT body through a fake fetch with nothing written to the storage double. Fix: add both to G5. The "token only in sessionStorage" line then has a gate and does not rest on `make lint` alone.
+
+### scope
+
+Findings by severity (scope lens): 0 high, 3 medium, 3 low.
+
+1. MEDIUM, "Done when" and the whole plan. The plan bundles four separable pieces: the time-of-day theme, the Look setting, the new layout and 14-night debt, and the "earlier than last night" chip with its `api.tonight` change. Together that is 6 new lib files (`sky`, `theme`, `coach`, `dayline`, plus changes to `focus`, `now`, `settings` and `api`), 12 gates, a rewrite of `styles.css`, and a move of the `tonight` read into `App.tsx`. The user asked for option E plus time-of-day colour. The plan says "Risk: high" and then builds all of it in one pull request. Smallest fix: split into two plans or pull requests. First the theme (G1–G6, `styles.css`, `App.tsx` effect). Then the layout (G7–G12, `dayline`, `coach`, debt). If it stays one plan, say why in the plan.
+
+2. MEDIUM, Design 7 and G9. `api.tonight` gains a `previous` field and the Coach gets a "15 min earlier than last night's plan" chip. The mockup shows this text, but the user did not ask for it. It adds a new return shape and a new comparison (`bedChange`), and per A3 it is often hidden. Smallest fix: drop Design 7 and G9 for now and move the chip to `BACKLOG.md` under "Found while working". Keep the Coach line from `coachLine` without the bedtime part.
+
+3. MEDIUM, Design 6 and A4. The 7-night debt becomes 14 nights. `lastNightView` stops returning "Sleep debt". `sleepDebt` and `debtLines` change, and two existing asserts in `web/tests/focus.test.ts` (lines 302 and 305) are rewritten. That is a visible product change, and the plan settles it with an assumption. AGENTS.md says "Product direction: a choice … a user would notice" goes to the user. The user picked option E, which shows 14 nights, so this is probably covered. State that link in A4. Also, editing existing gate asserts in the build commit is close to "never relax a gate". Fix: put the exact replacement asserts in the plan now, and log the change under `## Decisions`.
+
+4. LOW, Design 3 and A8. The sign-in form moves into a card and the auth hero becomes the sky. The user asked for colour by time of day, not a redesign of Auth. Smallest fix: recolour Auth and Onboarding through the tokens only, and keep their layout. Drop A8 unless a text-contrast pair forces the card.
+
+5. LOW, Design 8 and A6. The plan moves existing content behind `<details>` ("See the night" and "Every step today"). It also adds a 28 px-an-hour timeline with pixel arithmetic, including a "bed between 08:00 and 12:00 → null" branch. That is a lot of spec for a visual. Fix: keep the pixel maths as a build detail, not plan text. A smaller `dayline` would cut G10. Also state that hiding "far from usual" behind a click is intended and not a loss of content (Goal 5 says "Nothing … is lost").
+
+6. LOW, Design 4. The Look setting (3 buttons, `withLook`, `lookFrom`, G5) is not in the user's request. It is in the mockup. `Normalize` does not validate `look`, so a bad value only reads as "time", which A7 states. Smallest fix: confirm the setting is wanted, or defer it. If kept, `jsonBoolKey` already shows how the repo checks one setting key at the gateway. Choose explicitly not to add a matching check, and say why. Demo users have no Settings tab, so they get "time" only, which is fine.
+
+**Cross-check**
+
+7. MEDIUM. Gates #1 asks for a new `themeFor(...)` lib function and a G13, and gates #7 and #8 ask for more G10 cases. Invariants #1 and #2 ask for `fromPlan` and label functions. Each one adds scope on top of finding 1. Fix: take these only if the plan is split as in finding 1, and put the wiring gate (gates #1) in the theme part. Do not add `fromPlan` and label code to the layout part beyond what DASH needs.
+
+DISPUTE gates #5: the line count is right, but the fix "name all five asserts and decide `debtLines`" should also follow my finding 3. If the 7-night line goes, `debtLines` and its tests (lines 222–237) become dead code. The plan should delete them or keep them on purpose. Say which, and log it.
+
+DISPUTE invariants #5: a 4.5:1 contrast rule is a style rule, not a data or safety rule. Moving it under "Invariants" makes it a Stop-and-ask item to change later. The plan's "Style" placement is fine. Keep it there.
+
+SAME AS invariants #3 and gates #4 (both name the `TEXT_PAIRS` selector gap). Not a scope finding, no change to mine.
+
+Checked and fine: no new dependency, no gateway or worker change, no outside URL, no `localStorage`. The research sentences from the mockup are not copied. The `docs/project.md` and `docs/architecture.md` updates are in scope.
