@@ -632,3 +632,23 @@ No findings.
 - scope #3 (low): **Applied.** Design now quotes the old line (`focus.ts:318`) and why both of its sentences are wrong after bed. This resolves the dispute: the gates lens is right that this has no effect on any gate. Still, quoting one line lets a reader check the decision from the plan alone.
 
 Q1 stays open under Open questions for the user, and the status stays a draft. Change 1 freezes only after Q1 is answered and the answer is logged. No finding in this round hits a Stop-and-ask item.
+
+## Review round 6
+
+Change 1, the parts changed after round 5. Three lenses (risk high). Each checked that the round 5 fixes landed: the gates lens re-derived the G17 table in tenths (15:50: 1003 = 623 + 380; 08:00 on 12-16: 5530 = 3243 + 2287) and the Dashboard.tsx text check. No lens found anything, so there was nothing to cross-check.
+
+### invariants
+
+No findings.
+
+### gates
+
+No findings.
+
+### scope
+
+No findings.
+
+## Decisions round 6
+
+Nothing to decide. Every finding of rounds 4 to 6 is decided. Change 1 freezes as soon as Q1 is answered and the answer is logged here; until then no Change 1 gate is committed.

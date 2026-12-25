@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (option-e-screen PR open; plan change 1 graded, waiting on Q1). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
@@ -13,6 +13,8 @@ _Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older deta
 - Build review round 1 (three lenses, cross-checked, verified): 3 confirmed, all low, fixed in 718f730; 1 rejected. Detail: `plans/option-e-screen.impl-review.md`. Nothing high or medium, so no round 2.
 - Verified again on 718f730: `make test-full` (database tests ran), `vet`, `lint`, `build` all exit 0.
 - Pull request open from `option-e-screen` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section. The user checks and merges.
+- Change 1 (browser-check defects, asked through the top session 2026-12-25: "make a plan for any issues that isn't ui desing feels"): no plan after midnight until wake, the bedtime chip cut off in the in-bed block, the Now tag covering "In bed". Plan section `## Change 1` in `plans/option-e-screen.md`, gates G14 to G17, A11 to A15. Graded rounds 4 to 6 (three lenses each), all findings decided; round 6 found nothing.
+- Blocked on Q1 (Stop and ask, sent to the top session): keep last night's plan shown after its bedtime until its wake when tonight's plan is missing? It changes `pickCurrent`'s rule from `plans/day-plan.md`. Recommended yes. Do not write Change 1 gates or code until Q1 is answered and the user says to build.
 - After merge: in the main folder, restart `make web-dev` (no package change, no migration, gateway and worker unchanged).
 - Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
 
