@@ -273,19 +273,19 @@ const both = (o: ReturnType<typeof offLabels>) => {
 const FIRST = both(offLabels({}));
 const rested = (value: number | null, at: string, tz = "America/Toronto", kind = "rested_rating"): ManualLog => ({ kind, occurred_at: at, tz, value });
 const far = (texts: string[]) => ({ heading: "Far from your usual", lines: lines(texts) });
-const debt = (texts: string[]) => ({ heading: "Sleep debt", lines: lines(texts) });
 
-test("G11 the last-night card: bed and wake, far from usual, sleep debt", () => {
+// Sleep debt left this card for its own (plans/option-e-screen.md, Design 6, G7).
+test("G11 the last-night card: bed and wake, far from usual", () => {
   const v = lastNightView(detail(FIRST), G9_ROWS, [], 8, TODAY);
   assert.deepEqual(v.schedule, SCHEDULE);
-  assert.deepEqual(v.sections, [far(FOUR), debt(G9_LINES)]);
+  assert.deepEqual(v.sections, [far(FOUR)]);
 
   const withRested = lastNightView(detail(FIRST), G9_ROWS, [rested(2, "2026-12-15T12:00:00Z")], 8, TODAY);
   assert.deepEqual(withRested.sections[0], far([FOUR[0], "Rested rating 2 of 5 this morning", ...FOUR.slice(1)]));
 
   const ready = Array.from({ length: 8 }, (_, i) => night(`2026-12-${String(7 + i).padStart(2, "0")}`, { oura_readiness_score: 70 + i }, { usable_for_baseline: true }));
   const withReady = lastNightView(detail({ ...FIRST, oura_readiness_score: 60 }), ready, [], 8, TODAY);
-  assert.deepEqual(withReady.sections, [far([FOUR[0], "Readiness 60; usual 74", ...FOUR.slice(1)]), debt(["Last 7 nights: no sleep recorded yet."])]);
+  assert.deepEqual(withReady.sections, [far([FOUR[0], "Readiness 60; usual 74", ...FOUR.slice(1)])]);
 });
 
 test("G11 empty states: nothing far, no usual yet, numbers not in", () => {
@@ -295,15 +295,15 @@ test("G11 empty states: nothing far, no usual yet, numbers not in", () => {
   assert.deepEqual(farOf(both(offLabels(ALL_NULL))), far(["Last night's numbers are not in yet."]));
 });
 
-test("G11 reads not loaded: no all-clear, no debt; no night", () => {
+test("G11 reads not loaded: no all-clear; no night", () => {
   assert.deepEqual(lastNightView(detail(FIRST), null, null, 8, TODAY).sections, [far(FOUR)]);
   const calm = lastNightView(detail(both(offLabels(AT_MEDIAN))), G9_ROWS, null, 8, TODAY);
-  assert.deepEqual(calm.sections, [debt(G9_LINES)]);
+  assert.deepEqual(calm.sections, []);
   assert.deepEqual(calm.schedule, SCHEDULE);
-  assert.deepEqual(lastNightView(null, [], [], 8, TODAY), { schedule: null, sections: [debt(["Last 7 nights: no sleep recorded yet."])] });
+  assert.deepEqual(lastNightView(null, [], [], 8, TODAY), { schedule: null, sections: [] });
   assert.deepEqual(lastNightView(detail(null), null, [], 8, TODAY), { schedule: null, sections: [] });
   const noNeed = lastNightView(detail(FIRST), G9_ROWS, [], null, TODAY).sections;
-  assert.deepEqual(noNeed[noNeed.length - 1], debt(["Sleep debt shows once your first plan is made."]));
+  assert.deepEqual(noNeed, [far(FOUR)]);
 });
 
 // G12 --------------------------------------------------------------------------

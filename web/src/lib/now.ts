@@ -7,7 +7,7 @@
 import { duration } from "./format.ts";
 import { newestFirst } from "./plan.ts";
 import type { Plan, Recommendation, Why } from "./plan.ts";
-import { addDays, clock, hhmm, zonedToday } from "./time.ts";
+import { addDays, clock, hhmm, until, zonedToday } from "./time.ts";
 
 export interface StripItem {
   key: string;
@@ -207,8 +207,18 @@ export function after6pm(minutes: number): string {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
-// nowDetail is the line under the "Right now" title (plans/option-e-screen.md, Design 5).
-// stub for the option-e-screen gates
-export function nowDetail(_plan: Plan, _key: string, _now: Date, _tz: string): string {
-  return "";
+// nowDetail is the line under the "Right now" title (plans/option-e-screen.md,
+// Design 5): how long until the item, then its first reason. Once bed has
+// passed, the alarm. When the card shows what a passed item means now, the
+// next item and how long until it.
+export function nowDetail(plan: Plan, key: string, now: Date, tz: string): string {
+  const strip = dayStrip(plan, now);
+  const next = strip.find((s) => s.next);
+  if (!next) return `Wake at ${hhmm(plan.wake_time_local)}, in ${until(plan.wake_time_utc, now)}.`;
+  const item = strip.find((s) => s.key === key);
+  if (item && !item.passed) {
+    const why = whyLines(plan, key, tz)[0];
+    return `In ${until(item.utc, now)}.` + (why ? ` ${why}` : "");
+  }
+  return `Next: ${next.label} at ${next.hhmm}, in ${until(next.utc, now)}.`;
 }

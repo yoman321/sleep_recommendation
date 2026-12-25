@@ -315,8 +315,14 @@ export function createApi(o: ApiOptions): Api {
     tonight: async (me, now) => {
       const u = urls(me, now);
       const rows = await items<Recommendation>(u.tonight);
-      // previous: stub for the option-e-screen gates (always null until built).
-      if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0], previous: null };
+      // previous is the newest plan of the night before the shown one, for the
+      // "earlier than last night" chip (plans/option-e-screen.md, Design 7).
+      if (rows.length > 0) {
+        const plan = pickCurrent(rows, me.timezone, now);
+        const sorted = newestFirst(rows);
+        const shown = plan ?? sorted[0];
+        return { plan, latest: sorted[0], previous: sorted.find((r) => r.night === addDays(shown.night, -1)) ?? null };
+      }
       return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null, previous: null };
     },
     workouts: (me, now) => items<Workout>(urls(me, now).workouts),
