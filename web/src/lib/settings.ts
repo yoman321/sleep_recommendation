@@ -20,3 +20,15 @@ export function withAiAdvice(settings: Settings, on: boolean): Record<string, un
 export function adviceShown(plan: Plan, settings: Settings): Plan {
   return aiAdviceOn(settings) ? plan : { ...plan, advice: [], tips: [] };
 }
+
+// The Look setting, in users.settings.look (plans/option-e-screen.md, Design 4).
+// stub for the option-e-screen gates
+export type Look = "time" | "light" | "dark";
+
+export function lookFrom(_settings: Settings): Look {
+  return "time";
+}
+
+export function withLook(settings: Settings, _look: Look): Record<string, unknown> {
+  return { ...(settings ?? {}) };
+}

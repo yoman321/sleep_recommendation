@@ -235,7 +235,8 @@ export function restedToday(logs: ManualLog[], today: string): number | null {
 // sleep. The two are never netted: extra sleep helps some (F040, F073, F077),
 // but recovery is slow and partial (F073, F078, F079), and no finding gives a
 // payback rate. A night with no sleep recorded is not counted, never 0.
-export function sleepDebt(rows: NightRow[], today: string, needHours: number | null): { debt: number; extra: number; k: number; n: number } | null {
+// days: stub for the option-e-screen gates (ignored until built).
+export function sleepDebt(rows: NightRow[], today: string, needHours: number | null, _days = 7): { debt: number; extra: number; k: number; n: number } | null {
   if (needHours === null) return null;
   const need = Math.round(needHours * 60);
   let debt = 0;
@@ -256,7 +257,7 @@ export function sleepDebt(rows: NightRow[], today: string, needHours: number | n
   return { debt: Math.floor(round1(debt)), extra: Math.floor(round1(extra)), k, n: count };
 }
 
-export function debtLines(rows: NightRow[], today: string, needHours: number | null): string[] {
+export function debtLines(rows: NightRow[], today: string, needHours: number | null, _days = 7): string[] {
   const r = sleepDebt(rows, today, needHours);
   if (r === null || needHours === null) return ["Sleep debt shows once your first plan is made."];
   if (r.n === 0) return ["Last 7 nights: no sleep recorded yet."];
@@ -268,6 +269,12 @@ export function debtLines(rows: NightRow[], today: string, needHours: number | n
   ];
   if (r.extra > 0) out.push(`${hm(r.extra)} extra over ${r.k} night${r.k === 1 ? "" : "s"}. That helps, but making up short nights takes several nights.`);
   return out;
+}
+
+// debtCard is the 14-night sleep-debt card (plans/option-e-screen.md, Design 6).
+// stub for the option-e-screen gates
+export function debtCard(_rows: NightRow[], _today: string, _needHours: number | null): { debt: string; change: string; note: string | null; extra: string | null } {
+  return { debt: "", change: "", note: null, extra: null };
 }
 
 // The cards ----------------------------------------------------------------------

@@ -189,3 +189,9 @@ export function warningLines(plan: Plan): string[] {
   }
   return lines;
 }
+
+// heroWarnings is the warning list under the Coach (plans/option-e-screen.md, Design 5).
+// stub for the option-e-screen gates
+export function heroWarnings(_tonight: { plan: Recommendation | null; latest: Recommendation | null }): string[] {
+  return [];
+}

@@ -7,10 +7,11 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   OFF_RULES, READINESS_MIN_NIGHTS, READINESS_WINDOW_DAYS, RESTED_OFF_AT, WORST_ORDER,
-  debtLines, lastNightView, napLines, offLines, readinessUsual, restedToday, scheduleRows, sleepDebt, todayView, workoutLines,
+  debtCard, debtLines, lastNightView, napLines, offLines, readinessUsual, restedToday, scheduleRows, sleepDebt, todayView, workoutLines,
 } from "../src/lib/focus.ts";
 import type { ManualLog, NightDetail, NightRow, SleepSession, Workout } from "../src/lib/api.ts";
 import type { Plan } from "../src/lib/plan.ts";
+import { DASH } from "../src/lib/format.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "..");
@@ -326,4 +327,31 @@ test("G12 rested today: in the log's own zone, the newest, ratings only", () => 
   assert.equal(restedToday([rested(3, "2026-12-15T03:00:00Z", "-02:00")], TODAY), 3);
   assert.equal(restedToday([rested(null, "2026-12-15T12:00:00Z")], TODAY), null);
   assert.equal(restedToday([], TODAY), null);
+});
+
+// G7 (plans/option-e-screen.md, Design 6): sleep debt over 14 nights ------------
+
+// need 8 h; D−14 = 480, D−13..D−1 = 450, D = 438 minutes.
+const FOURTEEN = [
+  night("2026-12-01", { total_sleep_minutes: 480 }),
+  ...Array.from({ length: 13 }, (_, i) => night(`2026-12-${String(2 + i).padStart(2, "0")}`, { total_sleep_minutes: 450 })),
+  night(TODAY, { total_sleep_minutes: 438 }),
+];
+
+test("G7 debtCard: 14-night debt, the change since yesterday, a missing night is not 0", () => {
+  const card = debtCard(FOURTEEN, TODAY, 8);
+  assert.equal(card.debt, "7 h 12 min");
+  assert.equal(card.change, "+42 min");
+  const noLast = debtCard(FOURTEEN.filter((r) => r.day !== TODAY), TODAY, 8);
+  assert.equal(noLast.change, DASH);
+  assert.equal(noLast.note, "(13 of 14 nights recorded)");
+  const noNeed = debtCard(FOURTEEN, TODAY, null);
+  assert.equal(noNeed.debt, DASH);
+  assert.equal(noNeed.change, DASH);
+  assert.ok(debtLines(FOURTEEN, TODAY, 8, 14)[0].startsWith("Last 14 nights:"), debtLines(FOURTEEN, TODAY, 8, 14)[0]);
+});
+
+test("G7 lastNightView no longer has a Sleep debt section", () => {
+  const v = lastNightView(null, FOURTEEN, [], 8, TODAY);
+  assert.equal(v.sections.filter((s) => s.heading === "Sleep debt").length, 0);
 });

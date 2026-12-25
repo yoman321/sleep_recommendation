@@ -206,3 +206,9 @@ export function after6pm(minutes: number): string {
   const m = (18 * 60 + Math.floor(minutes + 1e-6)) % (24 * 60);
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
+
+// nowDetail is the line under the "Right now" title (plans/option-e-screen.md, Design 5).
+// stub for the option-e-screen gates
+export function nowDetail(_plan: Plan, _key: string, _now: Date, _tz: string): string {
+  return "";
+}

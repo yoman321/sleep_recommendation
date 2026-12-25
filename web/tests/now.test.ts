@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CATEGORY_LABELS, dayStrip, joins, nowCard, pickCurrent, whyLines } from "../src/lib/now.ts";
+import { CATEGORY_LABELS, dayStrip, joins, nowCard, nowDetail, pickCurrent, whyLines } from "../src/lib/now.ts";
 import { adviceShown } from "../src/lib/settings.ts";
 import type { Plan, Recommendation } from "../src/lib/plan.ts";
 
@@ -196,4 +196,29 @@ test("G9 CATEGORY_LABELS: the 8 categories", () => {
     "caffeine", "exercise", "nap", "light", "meal", "alcohol", "screens", "wind_down",
   ]);
   assert.ok(Object.values(CATEGORY_LABELS).every((l) => l.length > 0));
+});
+
+// G12 (plans/option-e-screen.md, Design 5): the line under the "Right now" title --
+
+// DETAIL_PLAN: Paris, evening 2026-12-14; caffeine 14:00, workout 19:00, wind-down
+// 21:45, bed 22:45, wake 06:45; no day items, no advice, one reason.
+const PARIS = "Europe/Paris";
+const DETAIL_PLAN: Plan = {
+  ...plan, night: "2026-12-15", timezone: PARIS, day: null, advice: [], tips: [], warnings: [],
+  caffeine_cutoff_local: "2026-12-14T14:00", caffeine_cutoff_utc: "2026-12-14T13:00:00Z",
+  workout_cutoff_local: "2026-12-14T19:00", workout_cutoff_utc: "2026-12-14T18:00:00Z",
+  wind_down_start_local: "2026-12-14T21:45", wind_down_start_utc: "2026-12-14T20:45:00Z",
+  bedtime_target_local: "2026-12-14T22:45", bedtime_target_utc: "2026-12-14T21:45:00Z",
+  wake_time_local: "2026-12-15T06:45", wake_time_utc: "2026-12-15T05:45:00Z",
+  reasons: [{ about: "caffeine_cutoff_local", source: "research", text: "Caffeine lasts hours." }],
+};
+
+test("G12 nowDetail: how long until the item, then its first reason; after bed, the alarm", () => {
+  const noon = new Date("2026-12-14T11:40:00Z"); // 12:40 Paris
+  assert.equal(nowCard(DETAIL_PLAN, noon)?.key, "caffeine_cutoff");
+  assert.equal(nowDetail(DETAIL_PLAN, "caffeine_cutoff", noon, PARIS), "In 1 h 20 min. Caffeine lasts hours.");
+  assert.equal(nowDetail({ ...DETAIL_PLAN, reasons: [] }, "caffeine_cutoff", noon, PARIS), "In 1 h 20 min.");
+  const late = new Date("2026-12-14T22:35:00Z"); // 23:35 Paris
+  assert.equal(nowCard(DETAIL_PLAN, late)?.key, "bedtime_target");
+  assert.equal(nowDetail(DETAIL_PLAN, "bedtime_target", late, PARIS), "Wake at 06:45, in 7 h 10 min.");
 });

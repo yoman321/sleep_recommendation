@@ -186,7 +186,7 @@ export interface Api {
   ouraAuthorize(): Promise<string>;
   gcalAuthorize(): Promise<string>;
   ouraRefresh(me: User): Promise<boolean>;
-  tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
+  tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null; previous: Recommendation | null }>;
   workouts(me: User, now: Date): Promise<Workout[]>;
   lastNight(me: User, now: Date): Promise<NightDetail | null>;
   recentNights(me: User, now: Date): Promise<NightRow[]>;
@@ -315,8 +315,9 @@ export function createApi(o: ApiOptions): Api {
     tonight: async (me, now) => {
       const u = urls(me, now);
       const rows = await items<Recommendation>(u.tonight);
-      if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0] };
-      return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null };
+      // previous: stub for the option-e-screen gates (always null until built).
+      if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0], previous: null };
+      return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null, previous: null };
     },
     workouts: (me, now) => items<Workout>(urls(me, now).workouts),
     lastNight: async (me, now) => {
