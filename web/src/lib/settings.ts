@@ -20,3 +20,18 @@ export function withAiAdvice(settings: Settings, on: boolean): Record<string, un
 export function adviceShown(plan: Plan, settings: Settings): Plan {
   return aiAdviceOn(settings) ? plan : { ...plan, advice: [], tips: [] };
 }
+
+// The Look setting, in users.settings.look (plans/option-e-screen.md, Design 4):
+// follows the time, always light or always dark. Only the three exact words
+// count; anything else follows the time. The stored value is never shown.
+export type Look = "time" | "light" | "dark";
+
+export function lookFrom(settings: Settings): Look {
+  const v = settings && typeof settings === "object" ? settings.look : undefined;
+  return v === "light" || v === "dark" || v === "time" ? v : "time";
+}
+
+// withLook keeps every other key: PUT /v1/users replaces settings whole.
+export function withLook(settings: Settings, look: Look): Record<string, unknown> {
+  return { ...(settings ?? {}), look };
+}

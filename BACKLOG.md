@@ -43,6 +43,10 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- Real sunrise and sunset for the sky, and following the OS dark-mode preference: both left out of `plans/option-e-screen.md` (sunrise needs a location, a privacy stop-and-ask).
+- Option E was not checked in a browser by the agent that built it (macOS refused the dev server's read of the Desktop folder). Look at the sign-in sky, the hero, the day line and the Look card at dawn, noon, dusk and midnight, on a phone width too. Out of `plans/option-e-screen.md`.
+- G4 checks that each text colour's selector is listed with the right fg, but not that the bg listed is the one really behind it in the page; a selector moved to a new parent can sit on an unlisted background. Out of `plans/option-e-screen.md`.
+
 - `isConnected`'s demo branch (`web/src/lib/demo.ts`) and its G17 case: no screen reaches them since demo users lost Settings (`plans/demo-account.md`, Change 1). Remove both if Settings stays hidden for demo users.
 
 - The page refresh (`oura.PageTypes`) still fetches `daily_activity` and `heartrate`, which the page no longer shows: drop them to save Oura calls (gateway change). Out of `plans/sleep-focus-page.md`.

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Option E: Coach and day timeline</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0C1027}
+details summary{cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 1280px; background: {{pageBg}}; font-family: Inter, system-ui, sans-serif; color: {{pageInk}}; box-sizing: border-box; padding: 40px 24px">
+<div style="max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<p style="margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: {{pageSub}}">Monday 21 December · <span style="font-variant-numeric: tabular-nums">{{clock}}</span></p>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 600; color: {{pageInk}}">{{greeting}}</h1>
+</div>
+<span style="padding: 8px 14px; border-radius: 999px; background: {{card}}; font-size: 14px; color: {{sub}}">{{chipLabel}} <strong style="color: {{ink}}">{{chipValue}}</strong></span>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<div style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section style="background: {{heroBg}}; border-radius: 28px; padding: 0 36px 36px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+<div aria-hidden="true" style="position: relative; height: 132px; margin: 0 -36px; overflow: hidden; border-bottom: 1px solid {{horizon}}">
+<sc-if value="{{stars}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; inset: 0; opacity: {{starOpacity}}">
+<span style="position: absolute; left: 8%; top: 22px; width: 3px; height: 3px; border-radius: 999px; background: #E2E8F0"></span>
+<span style="position: absolute; left: 21%; top: 64px; width: 2px; height: 2px; border-radius: 999px; background: #CBD5E1"></span>
+<span style="position: absolute; left: 34%; top: 14px; width: 2px; height: 2px; border-radius: 999px; background: #E2E8F0"></span>
+<span style="position: absolute; left: 47%; top: 88px; width: 3px; height: 3px; border-radius: 999px; background: #CBD5E1"></span>
+<span style="position: absolute; left: 61%; top: 30px; width: 2px; height: 2px; border-radius: 999px; background: #E2E8F0"></span>
+<span style="position: absolute; left: 74%; top: 72px; width: 3px; height: 3px; border-radius: 999px; background: #E2E8F0"></span>
+<span style="position: absolute; left: 86%; top: 18px; width: 2px; height: 2px; border-radius: 999px; background: #CBD5E1"></span>
+<span style="position: absolute; left: 93%; top: 96px; width: 2px; height: 2px; border-radius: 999px; background: #E2E8F0"></span>
+</div>
+</sc-if>
+<svg viewBox="0 0 100 132" preserveAspectRatio="none" style="position: absolute; left: 36px; top: 0; width: calc(100% - 72px); height: 132px">
+<path d="M0 132 Q50 -88 100 132" fill="none" stroke="{{arc}}" stroke-width="1.5" stroke-dasharray="4 6" vector-effect="non-scaling-stroke"></path>
+</svg>
+<div style="position: absolute; left: 36px; right: 36px; top: 0; bottom: 0">
+<sc-if value="{{day}}" hint-placeholder-val="{{ true }}">
+<div style="position: absolute; left: {{bodyLeft}}%; top: {{bodyTop}}px; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 999px; background: {{sunColor}}; box-shadow: 0 0 44px 14px {{sunGlow}}"></div>
+</sc-if>
+<sc-if value="{{night}}" hint-placeholder-val="{{ false }}">
+<div style="position: absolute; left: {{bodyLeft}}%; top: {{bodyTop}}px; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 999px; box-shadow: inset 12px -7px 0 0 #F1F5F9, 0 0 30px 6px rgba(226,232,240,0.22)"></div>
+</sc-if>
+</div>
+</div>
+<div style="display: flex; justify-content: space-between; gap: 12px; margin-top: -10px; font-size: 12px; color: {{arcLabel}}; font-variant-numeric: tabular-nums">
+<span>{{arcStart}}</span><span>{{arcEnd}}</span>
+</div>
+<p style="margin: 0; font-size: 14px; font-weight: 600; color: {{label}}">Right now · <span style="font-variant-numeric: tabular-nums">{{clock}}</span></p>
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 52px; line-height: 1.04; font-weight: 600; letter-spacing: -0.02em; color: {{ink}}">{{title}}</h2>
+<p style="margin: 0; font-size: 19px; line-height: 1.5; color: {{sub}}">{{detail}}</p>
+<div style="background: {{coachBg}}; border-radius: 18px; padding: 20px 22px; display: flex; flex-direction: column; gap: 6px">
+<p style="margin: 0; font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: {{coachLabel}}">Coach</p>
+<p style="margin: 0; font-size: 17px; line-height: 1.5; color: {{ink}}">You were 48 min short last night. Tonight's bedtime moves 15 min earlier, not more, so you still fall asleep fast.</p>
+</div>
+</section>
+
+<section style="background: {{card}}; border-radius: 24px; padding: 28px 32px; display: flex; flex-wrap: wrap; gap: 24px 40px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 200px">
+<p style="margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: {{sub}}">Sleep debt, last 14 nights</p>
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 44px; font-weight: 600; color: {{ink}}">3 h 20 m</p>
+<p style="margin: 0; font-size: 14px; color: {{sub}}"><span style="color: {{warn}}; font-weight: 600">+48 min</span> since yesterday</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; flex: 1 1 160px">
+<p style="margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: {{sub}}">Last night</p>
+<p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 600; color: {{ink}}">7 h 12 m</p>
+<p style="margin: 0; font-size: 14px; color: {{sub}}">23:10 to 06:52 · need 8 h</p>
+</div>
+<a href="#" style="font-size: 14px; font-weight: 600; padding: 12px 0; color: {{label}}">See the night</a>
+</section>
+
+<section style="background: {{card}}; border-radius: 24px; padding: 28px 32px; display: flex; flex-direction: column; gap: 14px; color: {{ink}}">
+<p style="margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: {{sub}}">How we picked these times</p>
+<div style="display: flex; gap: 12px; align-items: baseline"><span style="flex: none; width: 92px; font-size: 12px; font-weight: 600; padding: 3px 0; border-radius: 999px; background: {{chipHiBg}}; color: {{chipHiInk}}; text-align: center">Your nights</span><span style="font-size: 15px; line-height: 1.5">On your last 30 nights, you felt best after about 8 h asleep.</span></div>
+<div style="display: flex; gap: 12px; align-items: baseline"><span style="flex: none; width: 92px; font-size: 12px; font-weight: 600; padding: 3px 0; border-radius: 999px; background: {{chipBg}}; color: {{chipInk}}; text-align: center">Research</span><span style="font-size: 15px; line-height: 1.5">A steady wake time sets the body clock more than bedtime does.</span></div>
+<div style="display: flex; gap: 12px; align-items: baseline"><span style="flex: none; width: 92px; font-size: 12px; font-weight: 600; padding: 3px 0; border-radius: 999px; background: {{chipBg}}; color: {{chipInk}}; text-align: center">Rule</span><span style="font-size: 15px; line-height: 1.5">Bedtime moves at most 15 min a night.</span></div>
+</section>
+</div>
+
+<section aria-label="The rest of your day" style="flex: 1 1 320px; background: {{card}}; border-radius: 28px; padding: 28px 28px 32px; display: flex; flex-direction: column; gap: 16px">
+<p style="margin: 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: {{sub}}">Rest of today</p>
+<div style="position: relative; height: 560px; margin-left: 52px">
+<div style="position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: {{line}}"></div>
+<span style="position: absolute; left: -52px; top: -8px; font-size: 12px; color: {{sub}}; font-variant-numeric: tabular-nums">12:00</span>
+<span style="position: absolute; left: -52px; top: 160px; font-size: 12px; color: {{sub}}; font-variant-numeric: tabular-nums">18:00</span>
+<span style="position: absolute; left: -52px; top: 328px; font-size: 12px; color: {{sub}}; font-variant-numeric: tabular-nums">00:00</span>
+<span style="position: absolute; left: -52px; top: 496px; font-size: 12px; color: {{sub}}; font-variant-numeric: tabular-nums">06:00</span>
+
+<div style="position: absolute; left: -6px; right: 0; top: {{nowTop}}px; z-index: 2; display: flex; align-items: center; gap: 8px">
+<span style="width: 14px; height: 14px; border-radius: 999px; background: {{ink}}; flex: none; box-shadow: 0 0 0 3px {{card}}"></span>
+<span style="flex: 1; height: 2px; background: {{ink}}"></span>
+<span style="font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: {{ink}}; color: {{card}}; font-variant-numeric: tabular-nums">Now {{clock}}</span>
+</div>
+
+<div style="position: absolute; left: 16px; right: 0; top: 46px; padding: 10px 14px; border-radius: 12px; background: {{coffeeBg}}; color: {{coffeeInk}}; display: flex; justify-content: space-between; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">Last coffee</span><span style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums">14:00</span>
+</div>
+
+<div style="position: absolute; left: 16px; right: 0; top: 186px; padding: 10px 14px; border-radius: 12px; background: {{workBg}}; color: {{workInk}}; display: flex; justify-content: space-between; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">Hard workout done</span><span style="font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums">19:00</span>
+</div>
+
+<div style="position: absolute; left: 16px; right: 0; top: 273px; height: 28px; padding: 0 14px; border-radius: 12px 12px 0 0; background: {{windBg}}; color: {{windInk}}; display: flex; justify-content: space-between; align-items: center; gap: 8px">
+<span style="font-size: 14px; font-weight: 600">Wind down</span><span style="font-size: 14px; font-variant-numeric: tabular-nums">21:45</span>
+</div>
+
+<div style="position: absolute; left: 16px; right: 0; top: 301px; height: 224px; padding: 12px 14px; box-sizing: border-box; border-radius: 0 0 12px 12px; background: {{sleepBg}}; color: #FFFFFF; display: flex; flex-direction: column; justify-content: space-between">
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 600">In bed</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums">22:45</span>
+</div>
+<span style="align-self: flex-start; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(255,255,255,0.2)">15 min earlier than last night</span>
+<p style="margin: 0; font-size: 14px">8 h of sleep</p>
+<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px">
+<span style="font-size: 16px; font-weight: 600">Wake</span>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums">06:45</span>
+</div>
+</div>
+</div>
+</section>
+</div>
+
+<p style="margin: 0; font-size: 13px; color: {{footSub}}">Times are in Europe/Paris. Sample data.</p>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"clock":{"editor":"enum","default":"Slider","options":["Slider","Real clock","Play a day"],"section":"Time of day"},"hour":{"editor":"range","default":12.67,"min":0,"max":23.99,"step":0.25,"unit":"h","section":"Time of day"},"look":{"editor":"enum","default":"Follows the time","options":["Follows the time","Always light","Always dark"],"section":"Look"},"$preview":{"width":1280,"height":1280}}'>
+class Component extends DCLogic {
+  hhmm(h) {
+    const m = Math.round(((h % 24) + 24) % 24 * 60) % 1440;
+    return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  }
+  until(from, to) {
+    const m = Math.round((((to - from) % 24) + 24) % 24 * 60);
+    const h = Math.floor(m / 60), r = m % 60;
+    return h > 0 ? h + ' h ' + String(r).padStart(2, '0') + ' min' : r + ' min';
+  }
+  reduced() {
+    return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+  // Colours: hex in, hex out, mixed in plain RGB.
+  rgb(c) {
+    const n = parseInt(c.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  hex(a) {
+    return '#' + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+  }
+  mix(a, b, t) {
+    const x = this.rgb(a), y = this.rgb(b);
+    return this.hex(x.map((v, i) => v + (y[i] - v) * t));
+  }
+  lum(c) {
+    const [r, g, b] = this.rgb(c).map((v) => {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+  contrast(a, b) {
+    const x = this.lum(a), y = this.lum(b);
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+  // Pull a colour toward the ink until it reads on its background (WCAG 4.5:1).
+  readable(fg, bg, ink) {
+    let c = fg;
+    for (let i = 0; i < 10 && this.contrast(c, bg) < 4.5; i++) c = this.mix(c, ink, 0.2);
+    return this.contrast(c, bg) < 4.5 ? ink : c;
+  }
+  // Halfway between light and dark nothing reads well; push a background off the middle.
+  settle(bg) {
+    let c = bg;
+    for (let i = 0; i < 12; i++) {
+      const ink = this.inkFor(c);
+      if (this.contrast(ink, c) >= 5) break;
+      c = this.mix(c, ink === '#F8FAFC' ? '#000000' : '#FFFFFF', 0.12);
+    }
+    return c;
+  }
+  inkFor(bg) {
+    return this.contrast('#F8FAFC', bg) >= this.contrast('#12151F', bg) ? '#F8FAFC' : '#12151F';
+  }
+  // The day's colour stops: sky top, page, card, accent. Wake 06:45 is sunrise, bed 22:45 is night.
+  themeAt(h) {
+    const S = [
+      [0, '#02040C', '#070A17', '#10152B', '#A5B4FC'],
+      [4.5, '#050818', '#0A0E22', '#131A36', '#A5B4FC'],
+      [5.75, '#3B2A5E', '#1E1B40', '#2A2654', '#C4B5FD'],
+      [6.75, '#F59E7A', '#FAD3BC', '#FFF1E8', '#C2410C'],
+      [8.5, '#CFE5FB', '#EEF5FC', '#FFFFFF', '#3B5BDB'],
+      [12.5, '#E3F2FF', '#FBFDFF', '#FFFFFF', '#4F46E5'],
+      [16.5, '#FCE3BF', '#FBF3E8', '#FFFDF9', '#B45309'],
+      [19, '#F08A5D', '#F6C3A6', '#FFF0E7', '#C2410C'],
+      [20.25, '#7C4D8E', '#4F3768', '#62467C', '#FBCFE8'],
+      [21.75, '#241B47', '#1A1739', '#26224D', '#C4B5FD'],
+      [22.75, '#0A0E26', '#0C1027', '#151A36', '#A5B4FC'],
+      [24, '#02040C', '#070A17', '#10152B', '#A5B4FC'],
+    ];
+    let i = 0;
+    while (i < S.length - 2 && h >= S[i + 1][0]) i++;
+    let t = (h - S[i][0]) / (S[i + 1][0] - S[i][0]);
+    t = t * t * (3 - 2 * t);
+    const k = (j) => this.mix(S[i][j], S[i + 1][j], t);
+    return { top: this.settle(k(1)), page: this.settle(k(2)), card: this.settle(k(3)), accent: k(4) };
+  }
+  componentDidMount() {
+    this.timer = setInterval(() => this.tick(), 100);
+  }
+  componentWillUnmount() {
+    clearInterval(this.timer);
+  }
+  tick() {
+    const mode = this.props.clock ?? 'Slider';
+    const s = this.state || {};
+    if (mode === 'Play a day') {
+      // Reduce Motion: everything stays where the slider puts it.
+      if (this.reduced()) return;
+      const from = s.demoHour != null ? s.demoHour : (this.props.hour ?? 12.67);
+      this.setState({ demoHour: (from + 0.08) % 24 });
+    } else if (mode === 'Real clock') {
+      const n = new Date();
+      const h = n.getHours() + n.getMinutes() / 60;
+      if (s.liveHour !== h) this.setState({ liveHour: h });
+    } else if (s.demoHour != null) {
+      this.setState({ demoHour: null });
+    }
+  }
+  hour() {
+    const mode = this.props.clock ?? 'Slider';
+    const s = this.state || {};
+    const set = this.props.hour ?? 12.67;
+    if (mode === 'Real clock') {
+      if (s.liveHour != null) return s.liveHour;
+      const n = new Date();
+      return n.getHours() + n.getMinutes() / 60;
+    }
+    if (mode === 'Play a day' && s.demoHour != null && !this.reduced()) return s.demoHour;
+    return set;
+  }
+  renderVals() {
+    // The plan's times, in hours. A real page takes them from tonight's plan.
+    const WAKE = 6.75, LIGHT_BY = 7.75, COFFEE = 14, WORKOUT = 19, WIND = 21.75, BED = 22.75;
+    const until = (a, b) => this.until(a, b);
+    const h = this.hour();
+    const day = h >= WAKE && h < BED;
+    const night = !day;
+    // Day: the sun crosses from wake to bed. Night: the moon crosses from bed to wake.
+    const t = day ? (h - WAKE) / (BED - WAKE) : (((h - BED) % 24) + 24) % 24 / (24 - (BED - WAKE));
+    const bodyLeft = (t * 100).toFixed(2);
+    const bodyTop = (132 - 440 * t * (1 - t)).toFixed(1);
+
+    const look = this.props.look ?? 'Follows the time';
+    const th = this.themeAt(look === 'Always light' ? 12.5 : look === 'Always dark' ? 0 : h);
+    const card = th.card;
+    const ink = this.inkFor(card);
+    const dark = ink === '#F8FAFC';
+    const sub = this.readable(this.mix(ink, card, 0.32), card, ink);
+    // The header sits near the top of the page's sky; the footer on the page colour.
+    const headBg = this.settle(this.mix(th.top, th.page, 0.15));
+    const pageInk = this.inkFor(headBg);
+    const pageSub = this.readable(this.mix(pageInk, headBg, 0.32), headBg, pageInk);
+    const footInk = this.inkFor(th.page);
+    const footSub = this.readable(this.mix(footInk, th.page, 0.32), th.page, footInk);
+    const heroMid = this.settle(this.mix(th.top, card, 0.6));
+    const label = this.readable(this.readable(th.accent, card, ink), heroMid, ink);
+    const coachSolid = dark ? this.mix(card, '#FFFFFF', 0.08) : this.mix(card, th.accent, 0.08);
+    const lowSun = day && (h < WAKE + 1.5 || h > BED - 3.5);
+    const stars = dark && !(look === 'Always dark' && day);
+
+    let title, detail;
+    if (night) {
+      title = 'Sleep.';
+      detail = 'Wake at 06:45, in ' + until(h, WAKE) + '. The plan picks up again when you wake.';
+    } else if (h < LIGHT_BY) {
+      title = 'Get outside light by 07:45.';
+      detail = until(h, LIGHT_BY) + ' left. Morning light sets your body clock for a 22:45 bedtime.';
+    } else if (h < COFFEE) {
+      title = 'Last coffee by 14:00.';
+      detail = 'That is ' + until(h, COFFEE) + ' from now. Caffeine takes about 9 hours to wear off, so later cups are still in you at 22:45.';
+    } else if (h < WORKOUT) {
+      title = 'Hard workout done by 19:00.';
+      detail = until(h, WORKOUT) + ' left. A late hard workout keeps you warm and alert at bedtime.';
+    } else if (h < WIND) {
+      title = 'Wind down at 21:45.';
+      detail = 'In ' + until(h, WIND) + '. Then screens off and lights low.';
+    } else {
+      title = 'In bed by 22:45.';
+      detail = until(h, BED) + ' to go. Keep the lights low.';
+    }
+
+    let greeting = 'Good night';
+    if (h >= 5 && h < 12) greeting = 'Good morning';
+    else if (h >= 12 && h < 18) greeting = 'Good afternoon';
+    else if (h >= 18 && h < 22) greeting = 'Good evening';
+
+    // The timeline runs 12:00 to 08:00 at 28 px an hour; before noon the marker waits at the top.
+    let rel = h >= 12 ? h - 12 : h + 12;
+    if (rel > 20) rel = 0;
+
+    return {
+      day, night, bodyLeft, bodyTop, stars,
+      starOpacity: dark ? 1 : 0,
+      pageBg: 'linear-gradient(180deg, ' + th.top + ' 0px, ' + headBg + ' 84px, ' + th.page + ' 560px)',
+      pageInk, pageSub, footSub, card, ink, sub, label,
+      heroBg: 'linear-gradient(180deg, ' + th.top + ' 0px, ' + heroMid + ' 140px, ' + card + ' 300px)',
+      arcLabel: this.readable(sub, heroMid, ink),
+      arc: this.mix(ink, th.top, 0.65),
+      horizon: this.mix(ink, heroMid, 0.82),
+      sunColor: lowSun ? '#FB923C' : '#FDB813',
+      sunGlow: lowSun ? 'rgba(251,146,60,0.45)' : 'rgba(253,184,19,0.5)',
+      coachBg: coachSolid,
+      coachLabel: this.readable(th.accent, coachSolid, ink),
+      line: this.mix(ink, card, 0.86),
+      chipBg: this.mix(ink, card, 0.92),
+      chipHiBg: this.settle(this.mix(th.accent, card, 0.82)),
+      chipHiInk: this.readable(th.accent, this.settle(this.mix(th.accent, card, 0.82)), ink),
+      chipInk: this.readable(sub, this.mix(ink, card, 0.92), ink),
+      warn: this.readable(dark ? '#FCA5A5' : '#B42318', card, ink),
+      coffeeBg: this.mix('#FB923C', card, dark ? 0.8 : 0.86),
+      coffeeInk: this.readable(dark ? '#FED7AA' : '#7A3E08', this.mix('#FB923C', card, dark ? 0.8 : 0.86), ink),
+      workBg: this.mix('#14B8A6', card, dark ? 0.8 : 0.88),
+      workInk: this.readable(dark ? '#99F6E4' : '#0B5A54', this.mix('#14B8A6', card, dark ? 0.8 : 0.88), ink),
+      windBg: this.mix('#8B5CF6', card, dark ? 0.72 : 0.86),
+      windInk: this.readable(dark ? '#EDE9FE' : '#4C1D95', this.mix('#8B5CF6', card, dark ? 0.72 : 0.86), ink),
+      sleepBg: '#4338CA',
+      arcStart: day ? '06:45 wake' : '22:45 bed',
+      arcEnd: day ? '22:45 bed' : '06:45 wake',
+      clock: this.hhmm(h), title, detail, greeting,
+      chipLabel: day ? 'Bedtime in' : 'Wake in',
+      chipValue: until(h, day ? BED : WAKE),
+      nowTop: (rel * 28 - 7).toFixed(1),
+    };
+  }
+}
+</script>
+</body>
+</html>

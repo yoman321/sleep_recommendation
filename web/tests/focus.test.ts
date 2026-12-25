@@ -7,10 +7,11 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   OFF_RULES, READINESS_MIN_NIGHTS, READINESS_WINDOW_DAYS, RESTED_OFF_AT, WORST_ORDER,
-  debtLines, lastNightView, napLines, offLines, readinessUsual, restedToday, scheduleRows, sleepDebt, todayView, workoutLines,
+  debtCard, debtLines, lastNightView, napLines, offLines, readinessUsual, restedToday, scheduleRows, sleepDebt, todayView, workoutLines,
 } from "../src/lib/focus.ts";
 import type { ManualLog, NightDetail, NightRow, SleepSession, Workout } from "../src/lib/api.ts";
 import type { Plan } from "../src/lib/plan.ts";
+import { DASH } from "../src/lib/format.ts";
 
 const WEB = join(import.meta.dirname, "..");
 const ROOT = join(WEB, "..");
@@ -272,19 +273,19 @@ const both = (o: ReturnType<typeof offLabels>) => {
 const FIRST = both(offLabels({}));
 const rested = (value: number | null, at: string, tz = "America/Toronto", kind = "rested_rating"): ManualLog => ({ kind, occurred_at: at, tz, value });
 const far = (texts: string[]) => ({ heading: "Far from your usual", lines: lines(texts) });
-const debt = (texts: string[]) => ({ heading: "Sleep debt", lines: lines(texts) });
 
-test("G11 the last-night card: bed and wake, far from usual, sleep debt", () => {
+// Sleep debt left this card for its own (plans/option-e-screen.md, Design 6, G7).
+test("G11 the last-night card: bed and wake, far from usual", () => {
   const v = lastNightView(detail(FIRST), G9_ROWS, [], 8, TODAY);
   assert.deepEqual(v.schedule, SCHEDULE);
-  assert.deepEqual(v.sections, [far(FOUR), debt(G9_LINES)]);
+  assert.deepEqual(v.sections, [far(FOUR)]);
 
   const withRested = lastNightView(detail(FIRST), G9_ROWS, [rested(2, "2026-12-15T12:00:00Z")], 8, TODAY);
   assert.deepEqual(withRested.sections[0], far([FOUR[0], "Rested rating 2 of 5 this morning", ...FOUR.slice(1)]));
 
   const ready = Array.from({ length: 8 }, (_, i) => night(`2026-12-${String(7 + i).padStart(2, "0")}`, { oura_readiness_score: 70 + i }, { usable_for_baseline: true }));
   const withReady = lastNightView(detail({ ...FIRST, oura_readiness_score: 60 }), ready, [], 8, TODAY);
-  assert.deepEqual(withReady.sections, [far([FOUR[0], "Readiness 60; usual 74", ...FOUR.slice(1)]), debt(["Last 7 nights: no sleep recorded yet."])]);
+  assert.deepEqual(withReady.sections, [far([FOUR[0], "Readiness 60; usual 74", ...FOUR.slice(1)])]);
 });
 
 test("G11 empty states: nothing far, no usual yet, numbers not in", () => {
@@ -294,15 +295,15 @@ test("G11 empty states: nothing far, no usual yet, numbers not in", () => {
   assert.deepEqual(farOf(both(offLabels(ALL_NULL))), far(["Last night's numbers are not in yet."]));
 });
 
-test("G11 reads not loaded: no all-clear, no debt; no night", () => {
+test("G11 reads not loaded: no all-clear; no night", () => {
   assert.deepEqual(lastNightView(detail(FIRST), null, null, 8, TODAY).sections, [far(FOUR)]);
   const calm = lastNightView(detail(both(offLabels(AT_MEDIAN))), G9_ROWS, null, 8, TODAY);
-  assert.deepEqual(calm.sections, [debt(G9_LINES)]);
+  assert.deepEqual(calm.sections, []);
   assert.deepEqual(calm.schedule, SCHEDULE);
-  assert.deepEqual(lastNightView(null, [], [], 8, TODAY), { schedule: null, sections: [debt(["Last 7 nights: no sleep recorded yet."])] });
+  assert.deepEqual(lastNightView(null, [], [], 8, TODAY), { schedule: null, sections: [] });
   assert.deepEqual(lastNightView(detail(null), null, [], 8, TODAY), { schedule: null, sections: [] });
   const noNeed = lastNightView(detail(FIRST), G9_ROWS, [], null, TODAY).sections;
-  assert.deepEqual(noNeed[noNeed.length - 1], debt(["Sleep debt shows once your first plan is made."]));
+  assert.deepEqual(noNeed, [far(FOUR)]);
 });
 
 // G12 --------------------------------------------------------------------------
@@ -326,4 +327,31 @@ test("G12 rested today: in the log's own zone, the newest, ratings only", () => 
   assert.equal(restedToday([rested(3, "2026-12-15T03:00:00Z", "-02:00")], TODAY), 3);
   assert.equal(restedToday([rested(null, "2026-12-15T12:00:00Z")], TODAY), null);
   assert.equal(restedToday([], TODAY), null);
+});
+
+// G7 (plans/option-e-screen.md, Design 6): sleep debt over 14 nights ------------
+
+// need 8 h; D−14 = 480, D−13..D−1 = 450, D = 438 minutes.
+const FOURTEEN = [
+  night("2026-12-01", { total_sleep_minutes: 480 }),
+  ...Array.from({ length: 13 }, (_, i) => night(`2026-12-${String(2 + i).padStart(2, "0")}`, { total_sleep_minutes: 450 })),
+  night(TODAY, { total_sleep_minutes: 438 }),
+];
+
+test("G7 debtCard: 14-night debt, the change since yesterday, a missing night is not 0", () => {
+  const card = debtCard(FOURTEEN, TODAY, 8);
+  assert.equal(card.debt, "7 h 12 min");
+  assert.equal(card.change, "+42 min");
+  const noLast = debtCard(FOURTEEN.filter((r) => r.day !== TODAY), TODAY, 8);
+  assert.equal(noLast.change, DASH);
+  assert.equal(noLast.note, "(13 of 14 nights recorded)");
+  const noNeed = debtCard(FOURTEEN, TODAY, null);
+  assert.equal(noNeed.debt, DASH);
+  assert.equal(noNeed.change, DASH);
+  assert.ok(debtLines(FOURTEEN, TODAY, 8, 14)[0].startsWith("Last 14 nights:"), debtLines(FOURTEEN, TODAY, 8, 14)[0]);
+});
+
+test("G7 lastNightView no longer has a Sleep debt section", () => {
+  const v = lastNightView(null, FOURTEEN, [], 8, TODAY);
+  assert.equal(v.sections.filter((s) => s.heading === "Sleep debt").length, 0);
 });

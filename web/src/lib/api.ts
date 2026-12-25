@@ -186,7 +186,7 @@ export interface Api {
   ouraAuthorize(): Promise<string>;
   gcalAuthorize(): Promise<string>;
   ouraRefresh(me: User): Promise<boolean>;
-  tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null }>;
+  tonight(me: User, now: Date): Promise<{ plan: Recommendation | null; latest: Recommendation | null; previous: Recommendation | null }>;
   workouts(me: User, now: Date): Promise<Workout[]>;
   lastNight(me: User, now: Date): Promise<NightDetail | null>;
   recentNights(me: User, now: Date): Promise<NightRow[]>;
@@ -315,8 +315,15 @@ export function createApi(o: ApiOptions): Api {
     tonight: async (me, now) => {
       const u = urls(me, now);
       const rows = await items<Recommendation>(u.tonight);
-      if (rows.length > 0) return { plan: pickCurrent(rows, me.timezone, now), latest: newestFirst(rows)[0] };
-      return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null };
+      // previous is the newest plan of the night before the shown one, for the
+      // "earlier than last night" chip (plans/option-e-screen.md, Design 7).
+      if (rows.length > 0) {
+        const plan = pickCurrent(rows, me.timezone, now);
+        const sorted = newestFirst(rows);
+        const shown = plan ?? sorted[0];
+        return { plan, latest: sorted[0], previous: sorted.find((r) => r.night === addDays(shown.night, -1)) ?? null };
+      }
+      return { plan: null, latest: (await items<Recommendation>(u.latest))[0] ?? null, previous: null };
     },
     workouts: (me, now) => items<Workout>(urls(me, now).workouts),
     lastNight: async (me, now) => {

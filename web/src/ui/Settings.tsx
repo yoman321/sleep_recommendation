@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import type { Api, Connection, LoginInfo, User } from "../lib/api.ts";
 import { isConnected } from "../lib/demo.ts";
 import { checkSleep } from "../lib/onboarding.ts";
-import { aiAdviceOn, withAiAdvice } from "../lib/settings.ts";
+import { aiAdviceOn, lookFrom, withAiAdvice, withLook } from "../lib/settings.ts";
+import type { Look } from "../lib/settings.ts";
 import { Field, Notice, ZoneField, fieldOf, message, useSubmit } from "./common.tsx";
 import { Calendar, Ring } from "./Icons.tsx";
 
@@ -27,6 +28,7 @@ export function Settings({ api, me, setMe, onLoggedOut }: { api: Api; me: User; 
           <OuraCard api={api} me={me} />
           <GcalCard api={api} me={me} />
           <AiAdviceCard api={api} me={me} setMe={setMe} />
+          <LookCard api={api} me={me} setMe={setMe} />
         </div>
       </div>
     </div>
@@ -220,5 +222,51 @@ function AiAdviceCard({ api, me, setMe }: { api: Api; me: User; setMe: (u: User)
         {on ? "Turn off" : "Turn on"}
       </button>
     </form>
+  );
+}
+
+const LOOKS: [Look, string][] = [
+  ["time", "Follows the time"],
+  ["light", "Always light"],
+  ["dark", "Always dark"],
+];
+
+// LookCard is how the app is coloured (plans/option-e-screen.md, Design 4),
+// saved in users.settings.look through the API, never in the browser.
+function LookCard({ api, me, setMe }: { api: Api; me: User; setMe: (u: User) => void }) {
+  const look = lookFrom(me.settings);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const choose = async (next: Look) => {
+    if (busy || next === look) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setMe(await api.updateUser(me, { settings: withLook(me.settings, next) }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card">
+      <h2>Look</h2>
+      <p>
+        {look === "time"
+          ? "The colours follow your day: sunrise at your wake time, bright at noon, sunset before bed, dark at night."
+          : look === "light"
+            ? "Always light, whatever the time."
+            : "Always dark, whatever the time."}
+      </p>
+      {error != null && <Notice kind="error">{message(error)}</Notice>}
+      <div className="look-buttons" role="group" aria-label="Look">
+        {LOOKS.map(([value, label]) => (
+          <button key={value} type="button" className={value === look ? "btn btn-primary" : "btn btn-ghost"} aria-pressed={value === look} disabled={busy} onClick={() => choose(value)}>
+            {label}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

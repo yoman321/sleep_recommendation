@@ -231,18 +231,21 @@ export function restedToday(logs: ManualLog[], today: string): number | null {
 
 // Sleep debt ---------------------------------------------------------------------
 
-// sleepDebt adds up the last 7 nights' shortfalls and, apart, their extra
+// sleepDebt adds up the last `days` nights' shortfalls and, apart, their extra
 // sleep. The two are never netted: extra sleep helps some (F040, F073, F077),
 // but recovery is slow and partial (F073, F078, F079), and no finding gives a
 // payback rate. A night with no sleep recorded is not counted, never 0.
-export function sleepDebt(rows: NightRow[], today: string, needHours: number | null): { debt: number; extra: number; k: number; n: number } | null {
+// The page asks for 14 nights (plans/option-e-screen.md, Design 6); the 7
+// default is kept on purpose for the older G9 asserts: do not remove it or
+// flip it to 14.
+export function sleepDebt(rows: NightRow[], today: string, needHours: number | null, days = 7): { debt: number; extra: number; k: number; n: number } | null {
   if (needHours === null) return null;
   const need = Math.round(needHours * 60);
   let debt = 0;
   let extra = 0;
   let k = 0;
   let count = 0;
-  for (let i = -6; i <= 0; i++) {
+  for (let i = -(days - 1); i <= 0; i++) {
     const day = addDays(today, i);
     const row = rows.find((r) => r.day === day);
     const sleep = row ? num(obj(row.labels).total_sleep_minutes) : null;
@@ -256,18 +259,43 @@ export function sleepDebt(rows: NightRow[], today: string, needHours: number | n
   return { debt: Math.floor(round1(debt)), extra: Math.floor(round1(extra)), k, n: count };
 }
 
-export function debtLines(rows: NightRow[], today: string, needHours: number | null): string[] {
-  const r = sleepDebt(rows, today, needHours);
+export function debtLines(rows: NightRow[], today: string, needHours: number | null, days = 7): string[] {
+  const r = sleepDebt(rows, today, needHours, days);
   if (r === null || needHours === null) return ["Sleep debt shows once your first plan is made."];
-  if (r.n === 0) return ["Last 7 nights: no sleep recorded yet."];
+  if (r.n === 0) return [`Last ${days} nights: no sleep recorded yet.`];
   const need = hm(Math.round(needHours * 60));
   const out = [
     r.debt > 0
-      ? `Last 7 nights: ${hm(r.debt)} short of your ${need} need${r.n < 7 ? ` (${r.n} of 7 nights recorded)` : ""}.`
-      : `Last 7 nights: you met your ${need} need each night recorded.`,
+      ? `Last ${days} nights: ${hm(r.debt)} short of your ${need} need${r.n < days ? ` (${r.n} of ${days} nights recorded)` : ""}.`
+      : `Last ${days} nights: you met your ${need} need each night recorded.`,
   ];
   if (r.extra > 0) out.push(`${hm(r.extra)} extra over ${r.k} night${r.k === 1 ? "" : "s"}. That helps, but making up short nights takes several nights.`);
   return out;
+}
+
+// debtCard is the 14-night sleep-debt card (plans/option-e-screen.md, Design
+// 6). change is today's 14-night debt minus yesterday's, both with today's
+// need; with no sleep for last night it is a dash, since the window would only
+// lose a night. No night recorded, or no need, is a dash, never 0.
+export const DEBT_DAYS = 14;
+
+export function debtCard(rows: NightRow[], today: string, needHours: number | null): { debt: string; change: string; note: string | null; extra: string | null } {
+  const now = sleepDebt(rows, today, needHours, DEBT_DAYS);
+  if (now === null || now.n === 0) return { debt: DASH, change: DASH, note: null, extra: null };
+  const lastRow = rows.find((r) => r.day === today);
+  const lastKnown = lastRow ? num(obj(lastRow.labels).total_sleep_minutes) !== null : false;
+  const before = sleepDebt(rows, addDays(today, -1), needHours, DEBT_DAYS);
+  let change = DASH;
+  if (lastKnown && before !== null && before.n > 0) {
+    const d = now.debt - before.debt;
+    change = d > 0 ? `+${hm(d)}` : d < 0 ? `−${hm(-d)}` : "no change";
+  }
+  return {
+    debt: hm(now.debt),
+    change,
+    note: now.n < DEBT_DAYS ? `(${now.n} of ${DEBT_DAYS} nights recorded)` : null,
+    extra: debtLines(rows, today, needHours, DEBT_DAYS)[1] ?? null,
+  };
 }
 
 // The cards ----------------------------------------------------------------------
@@ -293,8 +321,9 @@ export function todayView(plan: Plan | null, workouts: Workout[], naps: SleepSes
 }
 
 // lastNightView is the rest of the "How you slept" card. rows or logs null
-// means that read failed or is loading: then no all-clear is claimed.
-export function lastNightView(detail: NightDetail | null, rows: NightRow[] | null, logs: ManualLog[] | null, needHours: number | null, today: string): { schedule: ScheduleRow[] | null; sections: Section[] } {
+// means that read failed or is loading: then no all-clear is claimed. Sleep
+// debt has its own card now (debtCard); the need is no longer read here.
+export function lastNightView(detail: NightDetail | null, rows: NightRow[] | null, logs: ManualLog[] | null, _needHours: number | null, today: string): { schedule: ScheduleRow[] | null; sections: Section[] } {
   const labels = detail?.night.labels ?? null;
   const sections: Section[] = [];
   if (labels) {
@@ -306,6 +335,5 @@ export function lastNightView(detail: NightDetail | null, rows: NightRow[] | nul
       sections.push({ heading: "Far from your usual", lines: plain([line]) });
     }
   }
-  if (rows !== null) sections.push({ heading: "Sleep debt", lines: plain(debtLines(rows, today, needHours)) });
   return { schedule: labels ? scheduleRows(labels) : null, sections };
 }

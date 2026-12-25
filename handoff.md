@@ -1,22 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-24 (demo-account PR B built on `demo-users`; PR A open as #42). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: demo-account PR B `demo-users` (branch `demo-users`, from `demo-account-copy` a5145c8; plan `plans/demo-account.md`, risk high, frozen 2026-12-21)
+## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
-- Asked by the user, 2026-12-20; direction changed on 2026-12-21. Every answer is quoted on the plan's status lines. Shape: a "Try the demo" button on the sign-in page; each click makes a fresh demo user (`users.is_demo`) filled from `demo/snapshot.jsonl`, on the same gateway and page. Oura and Google connect/refresh for a demo user wait 1.5 s and call nothing. Never sent to a model; copied advice shows. Deleted after 24 h; only demo users are deleted by time. At most 20 live.
-- **PR A `demo-snapshot`** (branch `demo-account-copy`, PR #42): open for review. PR B is stacked on it: merge A first, then retarget or rebase B on main.
-- **PR B** (this branch). Gates G8-G17, G19 in c2494eb (migration 0011, `User.IsDemo`, stubs); each seen failing on missing behavior (plan, "PR B gate notes"). G8 and `TestConfigEnvCleared` are guards and passed. Build: 0d3820b (gateway and worker), e2ede93 (web), then docs.
-- Gate notes logged in the plan: the G14 pair uses sync for "no 200" (a failed refresh answers 200 `{"refreshed":false}` today); G13/G15 use PR A's shared `demotest.ScratchDB`; G16's fake is `ClaudePlanner` on `FakeBatchClient`; `loadDemo` gets a good-file pair.
-- Two existing tests moved to the new spec in the build commit, not the gates commit: the `/v1/me` key lists (`TestMeLogin`, the email-auth keys test) now include `is_demo`.
-- Test database for this branch: `sleep_planner_test_demo_users` (it has migration 0011; other branches lack it, `docs/gotchas.md`).
-- The build session never runs `make demo-snapshot` on `sleep_planner`. The user runs it once, after PR A merges.
-- Verify 2026-12-24 on `sleep_planner_test_demo_users`: `make test-full` 0 (Go all ok, worker 283 passed, web all pass), `vet`/`lint`/`build` 0; database gates ran (verbose, no skips).
-- Build review round 1 (PR B): security 0 findings, gates-plan 0, rules 2 low. Verifier: rules #1 CONFIRMED (demo life written twice) and **fixed** in a6c4bb2 (`store.DemoLife` is the only one); rules #2 REJECTED (Style note for the demo routes). No high or medium, so no round 2. File: `plans/demo-account.impl-review-b.md`.
-- Verify rerun 2026-12-24 after a6c4bb2: `make test-full` 0 (Go all ok, worker 283 passed, web 77/77), `vet`/`lint`/`build` 0. Then push `demo-users` and open the PR to main (stacked on #42).
-- **Change 1 (2026-12-24)**, asked by the user through the top session: "disable also the settings tab if you're in demo". Plan section "Change 1", graded rounds 4 (4 medium, applied) and 5 (lows only), frozen. G20 in 767d9ed (4 reds seen failing on assertions), build f7baecd (`topLinks`, `leaveDemo`, `chooseScreen` demo branch, "Leave demo" in `App.tsx`), docs 1afdfe7. Build review: 3 lenses, 0 findings (`plans/demo-account.impl-review-c1.md`). Verify: `make test-full` 0 (run alone; two runs at once collided, `docs/gotchas.md`), `vet`/`lint`/`build` 0. Not hand-checked in a browser: the top session's preview on :5174 serves an older copy.
-- A11 ("Leave demo") is the top session's assumption, not the user's words; A12 reads "disable" as "not shown".
-- **Next:** the user reviews PR A (#42), then PR B. Merge A first.
+- Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
+- Plan: three grading rounds, all findings decided, frozen in 653b8ba.
+- Gates G1–G13 committed red in dc79d22 (23 gate tests failed on values; red lines in the top session's notes folder, `option-e-screen-gates-red.txt`).
+- Built: lib in 4fb1005 (theme, sky, coach, dayline, 14-night debt card, Look setting, previous plan); screen, stylesheet and Settings Look card in 41e7805. Small build choices: plan `## Build notes`.
+- Verified 2026-12-25 on `sleep_planner_test`: `make test-full` (Go all ok with database tests, worker 283 passed, web 105 pass); `vet`, `lint`, `build` exit 0.
+- Not checked in a browser: macOS refused the dev server's read of the Desktop folder (BACKLOG).
+- Build review round 1 (three lenses, cross-checked, verified): 3 confirmed, all low, fixed in 718f730; 1 rejected. Detail: `plans/option-e-screen.impl-review.md`. Nothing high or medium, so no round 2.
+- Verified again on 718f730: `make test-full` (database tests ran), `vet`, `lint`, `build` all exit 0.
+- Pull request open from `option-e-screen` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section. The user checks and merges.
+- After merge: in the main folder, restart `make web-dev` (no package change, no migration, gateway and worker unchanged).
+- Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
+
+## Done: demo-account (PRs #42 and #43, merged; main at 4d59f26)
+
+- Detail: `git show 4d59f26:handoff.md`, `plans/demo-account.md`. After merge: `make demo-snapshot` once (user), `make migrate` (0011), restart gateway and worker.
 
 ## Done: fix-flaky-second-runner (PR #41, merged as 5a92c39)
 

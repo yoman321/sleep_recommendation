@@ -235,6 +235,24 @@ test("N4 tonight is the current plan: last night's before its bed, else tonight'
   assert.equal(got.plan?.id, "n16");
 });
 
+// G9 (plans/option-e-screen.md, Design 7): last night's plan next to tonight's ---
+
+test("G9 tonight: previous is the newest plan of the night before the shown one", async () => {
+  const row = (id: string, night: string, bed: string, created: string) => ({
+    id, night, plan: { bedtime_target_utc: bed }, confidence: "low", explanation: "x", explanation_source: "template", created_at: created,
+  });
+  // NOW is 12:00 in Toronto on 12-15: last night's bed (night 12-15) has passed, so tonight (12-16) shows.
+  const d1 = row("d-old", "2026-12-15", "2026-12-15T04:30:00Z", "2026-12-14T10:00:00Z");
+  const d2 = row("d-new", "2026-12-15", "2026-12-15T04:15:00Z", "2026-12-14T12:00:00Z");
+  const t = row("t", "2026-12-16", "2026-12-16T04:15:00Z", "2026-12-15T10:00:00Z");
+  const both = setup([{ status: 200, body: { items: [d1, t, d2] } }]);
+  const got = await both.api.tonight(me, NOW);
+  assert.equal(got.plan?.id, "t");
+  assert.equal(got.previous?.id, "d-new");
+  const only = setup([{ status: 200, body: { items: [t] } }]);
+  assert.equal((await only.api.tonight(me, NOW)).previous, null);
+});
+
 test("N4 gcalAuthorize: one Bearer GET, the authorize URL back", async () => {
   const { api, calls } = setup([{ status: 200, body: { authorize_url: "http://127.0.0.1:9999/fake-google-allow?x=1" } }]);
   assert.equal(await api.gcalAuthorize(), "http://127.0.0.1:9999/fake-google-allow?x=1");
