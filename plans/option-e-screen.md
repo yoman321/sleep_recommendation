@@ -8,16 +8,18 @@ _Status: draft 2026-12-25. Risk: high._ Asked by the user, 2026-12-25: "go with 
 2. Every screen (sign-in, onboarding, dashboard, settings) is coloured by the time of day, following the person's own wake and bed, not real sunrise. Why: the user asked; sunrise needs a location we do not store.
 3. Every text stays readable at every minute, in every look. Why: colours move all day; one bad minute is unreadable text.
 4. A Look setting: Follows the time / Always light / Always dark. Why: in the design.
-5. Nothing the page shows today is lost; the page still shows only what can change sleep. Why: `plans/sleep-focus-page.md`.
+5. Nothing the page shows today is removed: some of it moves one click away, behind `<details>`, on purpose. The page still shows only what can change sleep. Why: `plans/sleep-focus-page.md`.
 
-**Done when** G1–G12 pass after failing first, `make test-full`, `vet`, `lint`, `build` exit 0, and `docs/architecture.md` (Web app) and `docs/project.md` (Style) say how the theme works.
+**Done when** G1–G13 pass after failing first, `make test-full`, `vet`, `lint`, `build` exit 0, and `docs/architecture.md` (Web app) and `docs/project.md` (Style) say how the theme works.
+
+One plan, one pull request: the user asked for option E and the colours in one request. Both rewrite the same `styles.css` and `Dashboard.tsx`, so a theme-only pull request would recolour the old layout just for the next one to replace it.
 
 ## Design
 
 ### 1. Plan times, and no plan
 
 - Shown plan = `tonight.plan ?? tonight.latest` (as `TonightCard` today). Its times come from `*_utc`, shown with `clock(…, me.timezone)` (person's zone, 24-hour).
-- New `web/src/lib/sky.ts`: `skyTimes(row: Recommendation | null, tz)` → `{ wake, bed }` in hours from `wake_time_utc`/`bedtime_target_utc`. No plan, or wake = bed → `DEFAULT_WAKE = 6.75`, `DEFAULT_BED = 22.75` (the hours the mockup's stops are tuned for). `hourIn(tz, now)` is the clock in hours.
+- New `web/src/lib/sky.ts`: `skyTimes(row: Recommendation | null, tz)` → `{ wake, bed, fromPlan }` in hours from `wake_time_utc`/`bedtime_target_utc`. No plan, or wake = bed → `DEFAULT_WAKE = 6.75`, `DEFAULT_BED = 22.75` (the hours the mockup's stops are tuned for), `fromPlan: false`. `hourIn(tz, now)` is the clock in hours.
 - The `tonight` read moves from `Dashboard.tsx` to `App.tsx` (same `readDeps("tonight", …)`), run only on the dashboard and settings screens, and is passed to `Dashboard` as a prop. One read feeds the theme and the page. `useLoad`/`useNow` move to `web/src/ui/common.tsx`.
 
 ### 2. Colours follow wake and bed
@@ -26,35 +28,37 @@ _Status: draft 2026-12-25. Risk: high._ Asked by the user, 2026-12-25: "go with 
 - `themeHour(h, wake, bed)` in `sky.ts` warps the clock onto the stops' 06:45/22:45 day. Day length `d = (bed − wake) mod 24`, `x = (h − wake) mod 24`. Day (`x < d`): `t = x/d`, hour `6.75 + 16t`. Night: `t = (x − d)/(24 − d)`, hour `(22.75 + 8t) mod 24`. So wake is always sunrise and bed always night, for any times, bed after midnight included. The same `t` places the sun or moon: `skyBody(h, wake, bed)` → `{ kind: "sun"|"moon", left: t×100 (%), top: 132 − 440·t·(1−t) (px), low }` (`low` = sun within 1.5 h of wake or 3.5 h of bed).
 - `themeVars(look, h, wake, bed)` → every colour token as a CSS variable (`--t-page`, `--t-card`, `--t-ink`, `--t-sub`, `--t-label`, …), derived as in the mockup's `renderVals`. Additions for the real page: `badBg`/`badInk` (error notices), `heroMid` mixed toward `card` until `ink` reads on it, `footInk` (text on the bare page).
 - Because colours depend only on the warped hour, checking every minute of it covers every wake/bed (G3).
-- Arc labels: day "06:45 wake" / "22:45 bed", night swapped, from the shown plan (A2).
+- Arc labels: `arcLabels(times, kind)` in `sky.ts` → day `["06:45 wake", "22:45 bed"]`, night swapped, from the shown plan (A2). `fromPlan: false` → null: no labels, so a default time never shows as the person's.
 
 ### 3. One place, every screen
 
-- `App.tsx` runs one effect: `document.documentElement.style.setProperty` for each `themeVars` entry, plus `color-scheme` light or dark. All screens (Auth, Onboarding, loading, Settings, dashboard) inherit it.
-- Signed out or onboarding: browser zone (`browserZone()`), default wake/bed (A1).
-- `styles.css`: every text colour and every background that text sits on is a `var(--t-…)`. Fixed colours remain only for decoration with no text (`.stars`, sun, moon, skeleton) and the in-bed block (`#4338CA`, white text; its pairs are in the list). `TEXT_PAIRS` in `theme.ts` lists every text/background pair the page uses, each with its CSS selectors in a comment. The auth form sits in a `card`; the auth hero becomes the sky (`top`→`heroMid`) (A8). Passed items lose `opacity`; they use `sub` and line-through (A9).
+- Every choice sits in one lib function: `themeFor(me: User | null, shown: Recommendation | null, now, browserTz)` in `theme.ts` → `{ vars, scheme, wake, bed, fromPlan, look }`. Signed in (onboarding included): `me.timezone`, look `lookFrom(me.settings)`, except a demo user (`me.is_demo`) always gets `"time"`. Signed out: `browserTz` (`browserZone()`), look `"time"`. No shown plan: default wake/bed (A1).
+- `App.tsx` only applies it, in one effect: `document.documentElement.style.setProperty` for each `vars` entry, plus `color-scheme` = `scheme`. All screens (Auth, Onboarding, loading, Settings, dashboard) inherit it.
+- `styles.css`: every text colour and every background that text sits on is a `var(--t-…)`. Fixed colours remain only for decoration with no text (`.stars`, sun, moon, skeleton) and the in-bed block (`#4338CA`, white text; its pairs are in the list).
+- `TEXT_PAIRS` in `theme.ts` is data: `{ fg, bg, selectors: string[] }[]`, one entry per text/background pair the page uses. A gradient background is one entry per stop (`top`, `heroMid`, `card`), and G3 also samples the `heroMid`→`card` mix at 5 points. G4 holds every CSS selector that sets `color: var(--t-…)` to some entry.
+- Auth and Onboarding keep their layout and are recoloured only: the auth panel's text uses page pairs (`footInk`, `footSub`, new `pageLabel` = `readable(accent, page, footInk)` for links, on `page`); the auth hero's fixed navy gradient becomes the sky (`top`→`heroMid`, text `heroInk` = `inkFor(heroMid)`) (A8). Passed items lose `opacity`; they use `sub` and line-through (A9).
 - Colours step once a minute (`useNow(60_000)`, the mockup's rate). A 1 s `transition` on colours and the sun is removed by the existing `prefers-reduced-motion` rule (`animation`/`transition: none !important`), so Reduce Motion gets no animation.
 
 ### 4. Look setting
 
-- `settings.ts`: `lookFrom(settings)` → `"time" | "light" | "dark"`; missing or anything else is `"time"`. `withLook(settings, look)` keeps every other key (PUT replaces settings whole, as `withAiAdvice`). Light = `themeAt(12.5)`, dark = `themeAt(0)`, as the mockup.
+- `settings.ts`: `lookFrom(settings)` → `"time" | "light" | "dark"`; missing or anything else (a string not exactly one of the three, null, an object) is `"time"`. It never throws, and the stored value itself is never shown. `withLook(settings, look)` keeps every other key (PUT replaces settings whole, as `withAiAdvice`). Light = `themeAt(12.5)`, dark = `themeAt(0)`, as the mockup.
 - `Settings.tsx`: a `LookCard` with three buttons (`aria-pressed`), saved through `api.updateUser`. Never `localStorage` or a cookie.
-- Gateway: `UserInput.Normalize` runs `jsonObject` (any object) and `jsonBoolKey` for `ai_advice` only, so `look` passes. No gateway change (A7).
-- Demo users have no Settings tab: they get `"time"`. Nothing else changes for them.
+- Gateway: `UserInput.Normalize` runs `jsonObject` (any object) and `jsonBoolKey` for `ai_advice` only, so `look` passes. No gateway check is added, on purpose: a bad value has no effect beyond "time" (the read side is strict), and a Go rule would add a second copy of the three names (A7).
+- Demo users have no Settings tab: `themeFor` gives them `"time"` whatever their settings hold (G13). Nothing else changes for them.
 
 ### 5. Hero: right now, Coach
 
 - Title: `nowCard(plan, now).text` (existing, advice text included). New `nowDetail(plan, key, now, tz)` in `now.ts`: "In 1 h 20 min." for an item ahead, then the first `whyLines` line if any; after bed, "Wake at 06:45, in 7 h 10 min." The mockup's research sentences are not copied (A10). "Why now" details stay.
 - No plan: the sky (defaults) and "Your first plan is on its way" (today's text).
-- New `web/src/lib/coach.ts`: `coachLine(sleptSeconds, needHours, bedChangeMin)`, code-made only: "You were 48 min short of your 8 h need last night." / "…slept 20 min more than…" / "You met your 8 h need last night." / "No sleep recorded for last night yet.", then " Tonight's bedtime is 15 min earlier than last night's plan." when known. Nothing known → null, no Coach box. Plan text shows as plain text only.
-- Warnings (`warningLines`) show under the Coach when the plan is tonight's.
+- New `web/src/lib/coach.ts`: `coachLine(sleptSeconds, needHours, bedChangeMin)`, code-made only: "You were 48 min short of your 8 h need last night." / "…slept 20 min more than…" / "You met your 8 h need last night." / "No sleep recorded for last night yet."; need null with sleep known → "You slept 7 h 12 min last night."; then " Tonight's bedtime is 15 min earlier than last night's plan." / "…20 min later than…" / " Tonight's bedtime is the same as last night's plan." when known. Nothing known → null, no Coach box. Plan text shows as plain text only.
+- Warnings show under the Coach: `heroWarnings(tonight, settings)` in `plan.ts` = `warningLines(plan)` when `tonight.plan` is not null, else `[]` (today's `isTonight` rule, now gated).
 
 ### 6. Sleep debt, 14 nights
 
-- `focus.ts`: `sleepDebt(rows, today, need, days = 7)` gains `days`; same rules (shortfall and extra never netted, a missing night not counted). New `debtCard(rows, today, need)` → `{ debt, change, note, extra }` strings for `days = 14`: `change` = debt(today) − debt(today − 1), both with today's need, as "+42 min" / "−12 min" / "no change"; DASH when last night (today) has no sleep, since then the window only loses a night. `note` = "(13 of 14 nights recorded)" when short. `extra` = the extra-sleep line over 14 nights.
+- `focus.ts`: `sleepDebt(rows, today, need, days = 7)` and `debtLines(rows, today, need, days = 7)` gain `days` ("Last ${days} nights", "of ${days}"); same rules (shortfall and extra never netted, a missing night not counted). The default keeps the existing G9 asserts (`web/tests/focus.test.ts` lines 222–237) unchanged and passing. New `debtCard(rows, today, need)` → `{ debt, change, note, extra }` strings for `days = 14`: `change` = debt(today) − debt(today − 1), both with today's need, as "+42 min" / "−12 min" / "no change"; DASH when last night (today) has no sleep, since then the window only loses a night. `note` = "(13 of 14 nights recorded)" when short. `extra` = `debtLines(…, 14)[1]` when there is one.
 - `recentNights` already reads D−28..D: enough for D−14..D. No new route, no worker change.
-- The 7-night line goes: `lastNightView` no longer returns a "Sleep debt" section (A4).
-- The card's "Last night": `duration(main_sleep.total_sleep_seconds)`, "23:10 to 06:52 · need 8 h" (`clock` in `me.timezone`); DASH for each missing part.
+- The 7-night line goes: `lastNightView` no longer returns a "Sleep debt" section (A4). Five existing asserts in `web/tests/focus.test.ts` move to the new spec in the build commit: line 280 → `[far(FOUR)]`; 287 → `[far([FOUR[0], "Readiness 60; usual 74", ...FOUR.slice(1)])]`; 300 → `[]`; 302 → `{ schedule: null, sections: [] }`; 305 → `noNeed` deep-equals `[far(FOUR)]`. Line 298 is unchanged.
+- The card's "Last night": `duration(main_sleep.total_sleep_seconds)`, "23:10 to 06:52 · need 8 h" (`clock` in `me.timezone`); DASH for each missing part, need included ("need —").
 
 ### 7. "15 min earlier than last night"
 
@@ -63,14 +67,14 @@ _Status: draft 2026-12-25. Risk: high._ Asked by the user, 2026-12-25: "go with 
 
 ### 8. Rest of today, and kept content
 
-- New `web/src/lib/dayline.ts`: `dayline(plan, now, tz)` → px for a window from 12:00 to `ceil(wake + 1 h)`, 28 px an hour; hour labels every 6 h at `k·168 − 8`; coffee and workout pills at `hours·28 − 10`, 38 px tall, pushed so none overlaps (min 4 px gap above the wind block), an item before 12:00 pinned at 0; wind block from wind-down to bed (min 28 px); sleep block bed to wake; "Now" at `rel·28 − 7`, `rel` = hours since 12:00, −7 when outside the window. Bed between 08:00 and 12:00 → null: the list only.
+- New `web/src/lib/dayline.ts`: `dayline(plan, now, tz)` → px for a window from 12:00 to `ceil(wake + 1 h)`, 28 px an hour; hour labels every 6 h at `k·168 − 8`; coffee and workout pills at `hours·28 − 10`, 38 px tall; a later pill starts at least 4 px below the one before, and a pill ends at least 4 px above the wind block (pushed up if needed); an item before 12:00 pinned at 0; wind block from wind-down to bed, at least 28 px (it then starts 28 px above bed); sleep block bed to wake; "Now" at `rel·28 − 7`, `rel` = hours since 12:00, −7 when past the window's end (the morning before 12:00). Every px is rounded to 1 decimal. Bed between 08:00 and 12:00 → null: the list only.
 - Under the axis, `<details>` "Every step today" lists `dayStrip` (day items and advice), so the morning items stay (A6).
-- Kept, placed in option E (A6): the confidence chip, explanation, tips, reasons with chips (Your nights / Research / Rule) and "Latest plan, night of…" in "How we picked these times"; `TodayCard` (workouts, naps) under it; `LastNightCard` stats, bed-and-wake table and "far from usual" behind "See the night" (native `<details>`); "Times are in …" as the footer.
+- Kept, placed in option E (A6): the confidence chip, explanation, tips, reasons with chips (Your nights / Research / Rule) and "Latest plan, night of…" in "How we picked these times"; `TodayCard` (workouts, naps) under it; `LastNightCard` stats, bed-and-wake table and "far from usual" behind "See the night" (native `<details>`: one click away, on purpose, as the design shows); "Times are in …" as the footer.
 
 ## Invariants this keeps
 
 - A missing value stays null: DASH, no line, or no chip; never 0 (G7, G11).
-- Token only in `sessionStorage`; the look lives in `users.settings` through `createApi` (G5).
+- Token only in `sessionStorage`; the look lives in `users.settings` through `createApi` (G5: the PUT body, and no storage write; `make lint` and `web/tests/lint_config.test.ts` ban `localStorage` and cookies).
 - Plan and model text show as plain text only.
 - Times in the person's zone, 24-hour.
 - The page shows only what can change sleep; no data is dropped (Design 8).
@@ -81,31 +85,32 @@ _Status: draft 2026-12-25. Risk: high._ Asked by the user, 2026-12-25: "go with 
 
 Each new lib file starts as a stub in the gates commit, so gates fail on numbers, not imports. All unit, `node --test`.
 
-- **G1** `web/tests/theme.test.ts`: `mix("#000000","#FFFFFF",0.5)` = `#808080`; `contrast("#FFFFFF","#000000")` = 21; `contrast("#767676","#FFFFFF")` = 4.54 (2 dp); `inkFor("#FFFFFF")` = `#12151F`, `inkFor("#000000")` = `#F8FAFC`; `readable` result ≥ 4.5 on 3 sample pairs; each of the 12 `themeAt` stops gives its own colours (after `settle`) at its hour.
-- **G2** `web/tests/sky.test.ts`: `themeHour` = 6.75 at wake, 22.75 at bed, 14.75 mid-day, 2.75 mid-night, for (06:45, 22:45), (05:00, 21:00), (09:30, 01:30). `skyBody` at those mid points: left 50.00 %, top 22.0 px; at wake: sun, left 0, top 132.
-- **G3** `web/tests/theme.test.ts`: min WCAG ratio ≥ 4.5 over every `TEXT_PAIRS` pair (heroMid→card gradient at 5 points) × 3 looks × (a) every 15 min of the day for wake/bed (06:45, 22:45), (05:00, 21:00), (09:30, 01:30), (07:30, 20:30), (05:30, 00:30), (14:00, 06:00); (b) every minute of the warped hour (1440). Asserts the check count = 96·6·3·P + 1440·3·P and P ≥ 24.
-- **G4** `web/tests/theme_css.test.ts` reads `styles.css`: 0 `color`/`background` declarations with a literal colour outside the allow-list (`.stars`, `.sky-sun`, `.sky-moon`, `.skeleton`, `.dl-sleep`); 0 `opacity` below 1 outside `:disabled` and `.stars`; every rule setting both `color: var(--a)` and `background: var(--b)` has `[a, b]` in `TEXT_PAIRS`; every `--t-` name used is a `themeVars` key.
-- **G5** `web/tests/settings.test.ts`: `lookFrom` of `undefined`, `{}`, `{look:"x"}` = `"time"`, `{look:"dark"}` = `"dark"`; `withLook({ai_advice:false, onboarding_step:"done"}, "light")` deep-equals the 3 keys; `themeVars("light", h, …)` equal at h = 0, 12, 18.5; same for dark.
-- **G6** `web/tests/sky.test.ts`: `skyTimes(null)` = {6.75, 22.75}; a plan with wake 05:30Z, bed 21:45Z in `Europe/Paris` → {6.5, 22.75}; wake = bed → defaults.
-- **G7** `web/tests/focus.test.ts`: need 8 h, D−14 = 480, D−13..D−1 = 450, D = 438 min → debt "7 h 12 min", change "+42 min"; D missing → change DASH, note "(13 of 14 nights recorded)"; need null → DASH; `lastNightView` returns 0 "Sleep debt" sections (two old asserts move to this spec in the build commit, logged).
-- **G8** `web/tests/coach.test.ts`: `bedChange` 23:00 → 22:45 = −15; 23:50 → 00:10 = +20; no previous → null; the three chip texts.
+- **G1** `web/tests/theme.test.ts`: `mix("#000000","#FFFFFF",0.5)` = `#808080`; `contrast("#FFFFFF","#000000")` = 21; `contrast("#767676","#FFFFFF")` = 4.54 (2 dp); `inkFor("#FFFFFF")` = `#12151F`, `inkFor("#000000")` = `#F8FAFC`; `readable` result ≥ 4.5 on 3 sample pairs; each of the 12 `themeAt` stops gives, at its hour, hex values written as literals in the test (computed once by the mockup's own script, the reference, never by our port); among them 12.5 → page `#FBFDFF`, card `#FFFFFF`, and 0 → page `#070A17`, card `#10152B`.
+- **G2** `web/tests/sky.test.ts`: `themeHour` = 6.75 at wake, 22.75 at bed, 14.75 mid-day, 2.75 mid-night, for (06:45, 22:45), (05:00, 21:00), (09:30, 01:30), (07:30, 20:30) (day 13 h: mid-day 14:00, mid-night 02:00) and (05:30, 00:30) (day 19 h: mid-day 15:00, mid-night 03:00). `skyBody` at every mid point: left 50.00 %, top 22.0 px; at wake: sun, left 0, top 132. For (06:45, 22:45): `low` true at 07:45 and 19:45, false at 12:00.
+- **G3** `web/tests/theme.test.ts`: min WCAG ratio ≥ 4.5 over every `TEXT_PAIRS` entry (plus the `heroMid`→`card` mix at 5 points) × 3 looks × (a) every 15 min of the day for wake/bed (06:45, 22:45), (05:00, 21:00), (09:30, 01:30), (07:30, 20:30), (05:30, 00:30), (14:00, 06:00); (b) every minute of the warped hour (1440). Also: P ≥ 24 entries, each with at least 1 selector.
+- **G4** `web/tests/theme_css.test.ts` reads `styles.css`: 0 `color`/`background` declarations with a literal colour outside the allow-list (`.stars`, `.sky-sun`, `.sky-moon`, `.skeleton`, `.dl-sleep`); 0 `opacity` below 1 outside `:disabled` and `.stars`; 0 selectors setting `color: var(--t-…)` that are in no `TEXT_PAIRS` entry's `selectors`, and each such entry's `fg` is that token; every `--t-` name used is a `themeVars` key.
+- **G5** `web/tests/settings.test.ts`: `lookFrom` of `undefined`, `{}`, `{look:"x"}`, `{look:null}`, `{look:{a:1}}`, `{look:"Dark"}` = `"time"`; `{look:"dark"}` = `"dark"`, `{look:"light"}` = `"light"`. `withLook({ai_advice:false, onboarding_step:"done"}, "light")` deep-equals the 3 keys. `themeVars("light", h, …)` at h = 0, 12, 18.5: `--t-card` `#FFFFFF`, `--t-page` `#FBFDFF`, `--t-ink` `#12151F`; dark: `--t-card` `#10152B`, `--t-page` `#070A17`, `--t-ink` `#F8FAFC`. Fake fetch: `api.updateUser(me, { settings: withLook(me.settings, "dark") })` sends 1 PUT whose body `settings` deep-equals `{ ai_advice: false, onboarding_step: "done", look: "dark" }`; the storage double gets 0 `setItem` calls.
+- **G6** `web/tests/sky.test.ts`: `skyTimes(null)` = {6.75, 22.75, fromPlan: false}; a plan on 2026-12-15 with wake 05:30Z, bed 21:45Z in `Europe/Paris` → {6.5, 22.75, true}; the same UTC times on 2026-07-15 → {7.5, 23.75, true}; wake = bed → defaults, false. `arcLabels` → `["06:45 wake", "22:45 bed"]` by day, swapped by night, null when `fromPlan` is false.
+- **G7** `web/tests/focus.test.ts`: need 8 h, D−14 = 480, D−13..D−1 = 450, D = 438 min → debt "7 h 12 min", change "+42 min"; D missing → change DASH, note "(13 of 14 nights recorded)"; need null → DASH; `debtLines(…, 14)` starts "Last 14 nights:". `lastNightView` returns 0 "Sleep debt" sections; the five asserts named in Design 6 move to this spec in the build commit, logged.
+- **G8** `web/tests/coach.test.ts`: `bedChange` 23:00 → 22:45 = −15; 23:50 → 00:10 = +20; 23:00 → 23:00 = 0; no previous → null; the three chip texts.
 - **G9** `web/tests/api.test.ts`: fake fetch with rows for D (2 rows) and D+1 → `previous` = newest D row; only D+1 rows → null.
-- **G10** `web/tests/dayline.test.ts`: mockup times → coffee 46, workout 186, wind 273/28, sleep 301/224, height 560, labels [−8, 160, 328, 496], Now at 12:40 = 11.7; workout 21:15 → top 231; wake 10:00 → height 644; caffeine 11:00 → top 0; bed 09:00 → null.
-- **G11** `web/tests/coach.test.ts`: `coachLine` for 432/500/480 min and null sleep, with and without −15, gives the exact strings above; all unknown → null.
-- **G12** `web/tests/now.test.ts`: `nowDetail` at 12:40 before a 14:00 cutoff = "In 1 h 20 min." (+ reason text when the plan has one); at 23:35 after a 22:45 bed, wake 06:45 = "Wake at 06:45, in 7 h 10 min."
+- **G10** `web/tests/dayline.test.ts`: mockup times → coffee 46, workout 186, wind 273/28, sleep 301/224, height 560, labels [−8, 160, 328, 496], Now at 12:40 = 11.7, at 02:00 = 385.0, at 09:00 = −7; workout 21:15 → top 231; caffeine 14:00 with workout 15:00 → 46 and 88; wind-down 22:30, bed 22:45 → wind 273/28; wake 10:00 → height 644; caffeine 11:00 → top 0; bed 09:00 → null.
+- **G11** `web/tests/coach.test.ts`: `coachLine` for 432/500/480 min and null sleep, each with no change, −15, +20 and 0, gives the exact strings in Design 5; 432 min with need null → "You slept 7 h 12 min last night."; all unknown → null.
+- **G12** `web/tests/now.test.ts`, fixture `DETAIL_PLAN`: night 2026-12-15, `Europe/Paris`, caffeine 14:00, workout 19:00, wind 21:45, bed 22:45 (all 2026-12-14), wake 06:45, no day items, no advice, one reason `{about: "caffeine_cutoff_local", source: "research", text: "Caffeine lasts hours."}`. At 12:40: "In 1 h 20 min. Caffeine lasts hours."; with no reason: "In 1 h 20 min."; at 23:35: "Wake at 06:45, in 7 h 10 min."
+- **G13** `web/tests/theme.test.ts`: at 2026-12-15T03:30:00Z (12:30 in `Asia/Tokyo`, warped 12.5 with defaults): `themeFor(null, null, now, "Asia/Tokyo")` → wake 6.75, bed 22.75, fromPlan false, look "time", `--t-card` `#FFFFFF`, scheme "light". A user in `Asia/Tokyo` with `look: "dark"` → look "dark", `--t-card` `#10152B`, scheme "dark"; the same user with `is_demo: true` → look "time", `--t-card` `#FFFFFF`. `heroWarnings`: `tonight.plan` with `warnings: ["bedtime_already_passed"]` → `["Your bedtime has passed. Head to bed when you can."]`; `plan` null and the same row as `latest` → `[]`.
 
 Reduce Motion is held by the existing CSS rule; checked by hand, not gated (it passes today).
 
 ## Assumptions
 
-- A1 Signed out, onboarding, or no plan: default wake 06:45, bed 22:45; signed out uses the browser's zone.
+- A1 Signed out, onboarding, or no plan: default wake 06:45, bed 22:45 for the colours and the sun, with no arc labels; signed out uses the browser's zone.
 - A2 The sun follows the shown plan's wake and bed, and the arc labels show those times. On the day, that wake may be tomorrow's alarm, not this morning's.
 - A3 "Last night" in the chip means last night's planned bedtime, worded "than last night's plan". Hidden when that plan is not in the read (after midnight, before last night's bed).
-- A4 The 14-night debt replaces the 7-night line; the extra-sleep line stays, over 14 nights.
+- A4 The 14-night debt replaces the 7-night line; the extra-sleep line stays, over 14 nights. This follows the user's choice of option E, whose debt card shows 14 nights.
 - A5 The Coach is code-made; the plan's explanation stays in "How we picked these times".
-- A6 All current content is kept, placed as in Design 8.
+- A6 All current content is kept, placed as in Design 8; "far from usual" and the last-night stats are one click away behind "See the night".
 - A7 `settings.look` is not checked by the gateway; a bad value reads as "time".
-- A8 The sign-in form moves into a card; its hero becomes the sky.
+- A8 Sign-in and onboarding keep their layout; only colours change. The sign-in hero's fixed navy gradient becomes the sky.
 - A9 Passed items are no longer faded with opacity (it breaks 4.5:1).
 - A10 Health claims in the mockup's detail text are not copied.
 
@@ -198,3 +203,37 @@ DISPUTE invariants #5: a 4.5:1 contrast rule is a style rule, not a data or safe
 SAME AS invariants #3 and gates #4 (both name the `TEXT_PAIRS` selector gap). Not a scope finding, no change to mine.
 
 Checked and fine: no new dependency, no gateway or worker change, no outside URL, no `localStorage`. The research sentences from the mockup are not copied. The `docs/project.md` and `docs/architecture.md` updates are in scope.
+
+## Decisions round 1
+
+- invariants #1 (medium): **Applied.** `skyTimes` returns `fromPlan`; `arcLabels` returns null when it is false (Design 2, A1, G6).
+- invariants #2 (medium): **Applied.** Need null with sleep known → "You slept 7 h 12 min last night."; the card prints "need —" (Design 5, 6, G11).
+- invariants #3 (medium): **Applied.** `TEXT_PAIRS` entries carry `selectors`; G4 fails on any `color: var(--t-…)` selector in no entry; a gradient is one entry per stop (Design 3, G3, G4). Ancestor backgrounds cannot be read from CSS alone, so G4 holds selector coverage and `fg`; `bg` stays reviewed in the entry.
+- invariants #4 (low): **Applied.** The line cites G5 (PUT body, 0 storage writes) and `make lint` / `lint_config.test.ts`.
+- invariants #5 (low): **Rejected.** Resolves the DISPUTE with scope: the rule stays in Style. Under Invariants, any later tweak would become a Stop-and-ask item the user never asked for.
+- invariants #6 (low): **Applied.** `lookFrom` never throws and never shows the stored value; G5 adds `{look:null}`, `{look:{a:1}}`, `{look:"Dark"}`.
+- invariants #7 (medium): **Applied** with gates #1: `themeFor` holds the demo and signed-out rules, gated in G13.
+- invariants DISPUTE of scope #6: **Resolved: no gateway check**, with the reason now in Design 4.
+- gates #1 (high): **Applied.** `themeFor` in `theme.ts` and `heroWarnings` in `plan.ts`; `App.tsx` only applies the result; G13 has exact values. LookCard's save is gated through `createApi` in G5. Onboarding now uses `me.timezone`, since `me` exists there.
+- gates #2 (medium): **Applied.** G2 adds day lengths 13 h and 19 h, and `low` at 07:45, 19:45 (true) and 12:00 (false).
+- gates #3 (medium): **Applied.** G5 and G13 assert literal hex; G1's stop values are literals from the mockup's own script, never from our port.
+- gates #4 (medium): **Applied**, same as invariants #3.
+- gates #5 (medium): **Applied.** Checked: `web/tests/focus.test.ts` has five `debt(...)` section asserts (lines 280, 287, 300, 302, 305). Design 6 names each replacement. `debtLines` stays with `days = 7` as the default, so lines 222–237 stay unchanged.
+- gates #6 (low): **Applied.** G6 dates 2026-12-15 (6.5) and a summer case 2026-07-15 (7.5, 23.75).
+- gates #7 (low): **Applied.** G10 adds pills 14:00/15:00 → 46/88, a 15-min wind-down → 273/28, Now at 02:00 = 385.0 and at 09:00 = −7; px rounded to 1 decimal.
+- gates #8 (low): **Applied.** G11 adds null need and the +20 and same-time suffixes; G12 names fixture `DETAIL_PLAN` and the full string with a reason.
+- gates #9 (low): **Applied.** The count formula is dropped; P ≥ 24 and ≥ 1 selector per entry are kept.
+- gates #10 (medium): **Applied**, same as invariants #1.
+- gates #11 (low): **Applied.** Bad-value cases and the PUT body/storage check are in G5.
+- gates DISPUTE of scope #3: **Resolved for gates.** Five asserts, not two (checked in the file).
+- scope #1 (medium): **Applied another way.** Kept as one plan; the reason is now under "Done when": the user asked for both in one request, and both rewrite `styles.css` and `Dashboard.tsx`.
+- scope #2 (medium): **Rejected.** The brief asked for a build-or-drop call. The data is already in the `tonight` read (no new route), the cost is one field and one pure function (G8, G9), and the chip is in the design the user picked.
+- scope #3 (medium): **Applied.** A4 now links to the user's choice of option E; the exact replacement asserts are in Design 6.
+- scope #4 (low): **Applied.** The auth form stays where it is; Auth and Onboarding are recoloured through tokens (`pageLabel`, `heroInk`); A8 rewritten.
+- scope #5 (low): **Applied another way.** The px rules stay in the plan, because G10 asserts them and the gates lens asked for more of them. Goal 5 and A6 now say "one click away, on purpose".
+- scope #6 (low): **Rejected** (no deferral): the brief asked to settle the Look setting, and it is in the chosen design. The choice not to add a gateway check is stated, with its reason, in Design 4.
+- scope #7 (medium): **Rejected.** The plan is not split (scope #1). `themeFor` and `fromPlan` are what make the demo, signed-out and missing-value rules hold, and each is a few lines.
+- scope DISPUTE of gates #5: **Resolved.** `debtLines` is kept on purpose: the debt card uses `debtLines(…, 14)`, so it is not dead code.
+- scope DISPUTE of invariants #5: **Resolved: kept in Style** (invariants #5 rejected).
+
+No finding hits a Stop-and-ask item.
