@@ -1,18 +1,22 @@
 // The page: picks a screen, holds who is signed in. The token lives in this
 // tab's sessionStorage only, so closing the tab signs out.
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useReducer, useState } from "react";
 import { createApi } from "../lib/api.ts";
 import type { User } from "../lib/api.ts";
 import { gcalReturn, ouraReturn, stepFrom } from "../lib/onboarding.ts";
 import { leaveDemo } from "../lib/demo.ts";
 import { chooseScreen, topLinks } from "../lib/screens.ts";
+import { readDeps } from "../lib/reads.ts";
+import { themeFor } from "../lib/theme.ts";
+import { zonedToday } from "../lib/time.ts";
 import { API_BASE } from "../config.ts";
 import { Forgot, Login, Reset, Signup, Verify } from "./Auth.tsx";
 import type { Pending } from "./Auth.tsx";
 import { Dashboard } from "./Dashboard.tsx";
+import type { Tonight } from "./Dashboard.tsx";
 import { Onboarding, OURA_WORDS } from "./Onboarding.tsx";
 import { GCAL_WORDS, Settings } from "./Settings.tsx";
-import { Notice, message } from "./common.tsx";
+import { Notice, browserZone, message, useLoad, useNow } from "./common.tsx";
 import { Gear, Moon } from "./Icons.tsx";
 
 let signedOut = () => {};
@@ -69,6 +73,27 @@ export function App() {
   };
 
   const screen = chooseScreen({ hasToken, me, hash });
+
+  // The colours follow the time of day on every screen (plans/option-e-screen.md,
+  // Design 3). Tonight's plan is read here, on the screens that have one, so one
+  // read feeds the colours and the dashboard. themeFor makes every choice;
+  // this only applies it, before paint, once a minute.
+  const now = useNow(60_000);
+  const planScreen = me !== null && (screen === "dashboard" || screen === "settings");
+  const day = me ? zonedToday(me.timezone, now) : "";
+  const tonight = useLoad<Tonight | null>(
+    () => (planScreen && me ? api.tonight(me, new Date()) : Promise.resolve(null)),
+    [planScreen, ...readDeps("tonight", me?.id ?? "", day, 0)],
+  );
+  const shown = tonight.data ? (tonight.data.plan ?? tonight.data.latest) : null;
+  const theme = themeFor(hasToken ? me : null, planScreen ? shown : null, now, browserZone());
+  const themeKey = theme.scheme + JSON.stringify(theme.vars);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(theme.vars)) root.style.setProperty(k, v);
+    root.style.colorScheme = theme.scheme;
+    root.dataset.scheme = theme.scheme;
+  }, [themeKey]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [screen]);
@@ -134,7 +159,11 @@ export function App() {
         </div>
       )}
       <main className="content">
-        {screen === "settings" ? <Settings api={api} me={me} setMe={setMe} onLoggedOut={() => signedOut()} /> : <Dashboard api={api} me={me} />}
+        {screen === "settings" ? (
+          <Settings api={api} me={me} setMe={setMe} onLoggedOut={() => signedOut()} />
+        ) : (
+          <Dashboard api={api} me={me} now={now} tonight={{ ...tonight, data: tonight.data ?? null, loading: tonight.loading || (tonight.data === null && tonight.error == null) }} />
+        )}
       </main>
     </div>
   );

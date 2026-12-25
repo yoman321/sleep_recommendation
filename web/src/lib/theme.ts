@@ -138,13 +138,17 @@ export function themeVars(look: Look, h: number, wake: number, bed: number): Rec
   for (let i = 0; i < 10 && contrast(ink, heroMid) < 5; i++) heroMid = mix(heroMid, card, 0.25);
   if (contrast(ink, heroMid) < 4.5) heroMid = card;
   const heroInk = inkFor(heroMid);
-  const heroSub = readable(mix(heroInk, heroMid, 0.32), heroMid, heroInk);
+  // Checked on the card too: G3 samples every heroMid pair down to the card.
+  const heroSub = readable(readable(mix(heroInk, heroMid, 0.32), heroMid, heroInk), card, heroInk);
   const label = readable(readable(accent, card, ink), heroMid, ink);
-  const coachBg = dark ? mix(card, "#FFFFFF", 0.08) : mix(card, accent, 0.08);
-  const chipBg = mix(ink, card, 0.92);
+  // settle: at dusk a lifted card lands mid-tone, where no ink reads.
+  const coachBg = settle(dark ? mix(card, "#FFFFFF", 0.08) : mix(card, accent, 0.08));
+  const chipBg = settle(mix(ink, card, 0.92));
   const chipHiBg = settle(mix(accent, card, 0.82));
   const btnBg = settle(accent);
-  const tint = (base: string, darkT: number, lightT: number) => mix(base, card, dark ? darkT : lightT);
+  // A tint near a mid-tone card can land mid-tone itself: settle it, and read
+  // it with its own ink.
+  const tint = (base: string, darkT: number, lightT: number) => settle(mix(base, card, dark ? darkT : lightT));
   const coffeeBg = tint("#FB923C", 0.8, 0.86);
   const workBg = tint("#14B8A6", 0.8, 0.88);
   const windBg = tint("#8B5CF6", 0.72, 0.86);
@@ -158,16 +162,16 @@ export function themeVars(look: Look, h: number, wake: number, bed: number): Rec
     horizon: mix(ink, heroMid, 0.82),
     line: mix(ink, card, 0.86),
     pageLine: mix(footInk, page, 0.86),
-    coachBg, coachLabel: readable(accent, coachBg, ink), coachInk: readable(ink, coachBg, ink),
-    chipBg, chipInk: readable(sub, chipBg, ink), chipStrong: readable(ink, chipBg, ink),
+    coachBg, coachLabel: readable(accent, coachBg, inkFor(coachBg)), coachInk: readable(ink, coachBg, inkFor(coachBg)),
+    chipBg, chipInk: readable(sub, chipBg, inkFor(chipBg)), chipStrong: readable(ink, chipBg, inkFor(chipBg)),
     chipHiBg, chipHiInk: readable(accent, chipHiBg, inkFor(chipHiBg)),
     btnBg, btnInk: inkFor(btnBg),
     warn: readable(dark ? "#FCA5A5" : "#B42318", card, ink),
-    coffeeBg, coffeeInk: readable(dark ? "#FED7AA" : "#7A3E08", coffeeBg, ink),
-    workBg, workInk: readable(dark ? "#99F6E4" : "#0B5A54", workBg, ink),
-    windBg, windInk: readable(dark ? "#EDE9FE" : "#4C1D95", windBg, ink),
-    badBg, badInk: readable(dark ? "#FECACA" : "#9F1D1D", badBg, ink),
-    okBg, okInk: readable(dark ? "#A7F3D0" : "#065F46", okBg, ink),
+    coffeeBg, coffeeInk: readable(dark ? "#FED7AA" : "#7A3E08", coffeeBg, inkFor(coffeeBg)),
+    workBg, workInk: readable(dark ? "#99F6E4" : "#0B5A54", workBg, inkFor(workBg)),
+    windBg, windInk: readable(dark ? "#EDE9FE" : "#4C1D95", windBg, inkFor(windBg)),
+    badBg, badInk: readable(dark ? "#FECACA" : "#9F1D1D", badBg, inkFor(badBg)),
+    okBg, okInk: readable(dark ? "#A7F3D0" : "#065F46", okBg, inkFor(okBg)),
   };
   const vars: Record<string, string> = {};
   for (const [k, v] of Object.entries(t)) vars["--t-" + k] = v;
@@ -194,4 +198,42 @@ export function themeFor(me: User | null, shown: Recommendation | null, now: Dat
 }
 
 // TEXT_PAIRS is every text/background pair styles.css paints (G3, G4).
-export const TEXT_PAIRS: TextPair[] = [];
+// Selectors are written as in styles.css; an entry's bgSelector is the rule
+// that paints its bg. Text inside a rule with no colour of its own inherits
+// its parent's pair.
+const PAGE = ":root";
+export const TEXT_PAIRS: TextPair[] = [
+  // The bare page: top bar, sign-in panel, onboarding head, footer.
+  { fg: "footInk", bg: "page", selectors: [":root", ".topbar", ".step-now"], bgSelector: PAGE },
+  { fg: "footSub", bg: "page", selectors: [".auth-panel .muted", ".auth-panel .lead", ".auth-panel .field-hint", ".auth-links", ".steps li", ".topbar-links a", ".topbar-links button", ".loading > p", ".dash-head .eyebrow", ".dash-foot"], bgSelector: PAGE },
+  { fg: "pageLabel", bg: "page", selectors: [".auth-links a"], bgSelector: PAGE },
+  // Cards.
+  { fg: "ink", bg: "card", selectors: [".card", ".field input", ".field select", ".step-dot", ".head-chip strong", ".stat-icon"], bgSelector: ".card" },
+  { fg: "sub", bg: "card", selectors: ["h3", ".muted", ".lead", ".eyebrow", ".field-hint", ".head-chip", ".dl-label", ".schedule th", ".facts dt"], bgSelector: ".card" },
+  { fg: "label", bg: "card", selectors: ["a", ".see-night summary", ".steps-all summary"], bgSelector: ".card" },
+  { fg: "warn", bg: "card", selectors: [".debt-up"], bgSelector: ".card" },
+  { fg: "btnInk", bg: "btnBg", selectors: [".btn-primary", ".step-now .step-dot", ".ob-done-icon", '.topbar-links a[aria-current="page"]', ".strip li.next"], bgSelector: ".btn-primary" },
+  { fg: "badInk", bg: "badBg", selectors: [".notice-error", ".hero-warnings li", ".focus-lines li.warn"], bgSelector: ".notice-error" },
+  { fg: "okInk", bg: "okBg", selectors: [".notice-ok", ".step-done .step-dot"], bgSelector: ".notice-ok" },
+  { fg: "chipStrong", bg: "chipBg", selectors: [".notice-info", ".chip", ".ob-points li", ".src", ".strip li", ".stat", ".focus-lines li"], bgSelector: ".chip" },
+  { fg: "chipInk", bg: "chipBg", selectors: [".strip li.passed", ".stat-label"], bgSelector: ".chip" },
+  { fg: "chipHiInk", bg: "chipHiBg", selectors: [".src-your_nights"], bgSelector: ".src-your_nights" },
+  // The sign-in sky. Its text sits at the bottom, where the sky has faded to
+  // heroMid (styles.css .auth-hero), never on the raw top colour.
+  { fg: "heroInk", bg: "heroMid", selectors: [".auth-hero"], bgSelector: ".auth-hero" },
+  { fg: "heroSub", bg: "heroMid", selectors: [".auth-hero-text p"], bgSelector: ".auth-hero" },
+  // The "Right now" card: sky, then card.
+  { fg: "ink", bg: "heroMid", selectors: [".hero"], bgSelector: ".hero" },
+  { fg: "arcLabel", bg: "heroMid", selectors: [".arc-labels", ".hero-detail", ".hero-why ul"], bgSelector: ".hero" },
+  { fg: "label", bg: "heroMid", selectors: [".hero-label", ".hero-why summary"], bgSelector: ".hero" },
+  { fg: "coachInk", bg: "coachBg", selectors: [".coach", ".tips"], bgSelector: ".coach" },
+  { fg: "coachLabel", bg: "coachBg", selectors: [".coach-label", ".tips h3"], bgSelector: ".coach" },
+  // Rest of today.
+  { fg: "card", bg: "ink", selectors: [".dl-now-tag"], bgSelector: ".dl-now-tag" },
+  { fg: "coffeeInk", bg: "coffeeBg", selectors: [".dl-coffee"], bgSelector: ".dl-coffee" },
+  { fg: "workInk", bg: "workBg", selectors: [".dl-work"], bgSelector: ".dl-work" },
+  { fg: "windInk", bg: "windBg", selectors: [".dl-wind"], bgSelector: ".dl-wind" },
+  // The in-bed block is the same blue at every hour.
+  { fg: "#FFFFFF", bg: "#4338CA", selectors: [".dl-sleep"], bgSelector: ".dl-sleep" },
+  { fg: "#FFFFFF", bg: "#6960D5", selectors: [".dl-sleep .chip"], bgSelector: ".dl-sleep .chip" },
+];
