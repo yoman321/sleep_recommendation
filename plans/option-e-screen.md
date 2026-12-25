@@ -319,3 +319,56 @@ No scope objection: invariants #1 (small `themeFor` branch, fixes a real wrong-z
 - scope DISPUTE of gates #6: **Resolved: kept as a guard, not a gate** (see gates #6).
 
 No finding hits a Stop-and-ask item.
+
+## Review round 3
+
+Changed parts of round 2 only, three lenses (risk high), each cross-checked. Findings copied as written.
+
+### invariants
+
+Checked the round 2 fixes against the plan text and `Onboarding.tsx:76-77`, `onboarding.ts` (`stepFrom`), `styles.css`. Landed: onboarding zone guess (Design 3, A1, G13 both cases; `stepFrom` and `browserZone` exist), null-bedtime rule (Design 7, G8), `heroWarnings(tonight)` with no `settings` (Design 5), in-bed entries in G3, `bgSelector` per entry (Design 3, G4).
+
+1. LOW. SAME AS gates #2. Design 3 `themeFor`, G4. The chip entry (`#FFFFFF` on `mix("#4338CA","#FFFFFF",0.2)`) has a `bgSelector` that is the chip's own rule, because the chip paints `rgba(255,255,255,0.2)` itself. G4's allow-list names only `.dl-sleep`, so the chip's rule is either flagged as a stray literal colour, or the allow-list is read as "any descendant of `.dl-sleep`", which G4 cannot know from CSS. Fix: name the chip's selector (for example `.dl-sleep .chip`) in the allow-list and in that entry's `bgSelector`.
+
+2. LOW. Design 3 `themeFor`, A1. The onboarding rule treats `me.timezone === "UTC"` as unset until step `done`. A person who really lives in UTC and picks it in the profile step still gets the browser's zone for colours until onboarding ends. Colours then show the wrong clock for that person for a few minutes. No data is stored wrongly. Fix: say so in A1 (accepted edge), or stop using the guess once the profile step is past (`stepFrom` is later than `"profile"`).
+
+Cross-check (round 3)
+
+3. LOW. Seen from scope #1. The "UTC means unset" rule is now in `Onboarding.tsx:77` and in `themeFor`, with nothing tying them. Combined with my #2, a later change to one leaves the colours on a different clock than the form. Fix as scope #1: a comment in `themeFor` naming `Profile`, and one line in Design 3 saying the two are a pair.
+
+No DISPUTE. gates #1 (G5 storage double cannot be built from `MemStore` in `api.test.ts`) bears on the "token only in sessionStorage" invariant: as written the 0-`setItem` assert has no buildable gate, so I agree with its fix. scope #2 (guard cannot fail first) does not touch an invariant.
+
+### gates
+
+**Review round 3, lens gates**
+
+Checked: each Decisions round 2 gate fix landed in the plan text (stubs for new exports in existing files; "4 px below the bottom of the one before"; `bgSelector` in G3/G4; the two in-bed entries; counter reset after `setup()`; `""` bedtime in G8; the G13 onboarding cases; the reduced-motion guard; `heroWarnings(tonight)`; the `days = 7` note). Numbers rechecked against `plans/option-e-screen.mockup.html` (`themeAt`, `settle`, `inkFor`, `renderVals`) and the code: G13 (03:30Z is 12:30 in Tokyo, warp is the identity with defaults, themeAt(12.5) card `#FFFFFF`, themeAt(3.5) is dark, themeAt(0) card `#10152B`), G5 (ink `#12151F` / `#F8FAFC`, `settle` leaves `#FBFDFF` and `#070A17` unchanged), G10 (46, 88 = 46+38+4, 231 = 273−4−38, 273/28, 301/224, 560, 644, 385.0, 11.7, −7), G3 (`#FFFFFF` on `#4338CA` 7.9; on the chip mix `#69 60 D5` about 4.96, so "about 5.0" is right), G7 (432 min, +42). All right. The stubs make each changed gate fail on a value, not on an import. The reduced-motion guard is named a guard, not a gate (it passes today), which is allowed.
+
+1. LOW. G5, last sentence ("a counting storage double (the test's `MemStore` plus a `setItem` counter, reset to 0 after `setup()`)"). G5 lives in `web/tests/settings.test.ts`, but `MemStore` and `setup()` are local to `web/tests/api.test.ts` (lines 13 and 35, not exported), and `setup()` builds its own `MemStore` with no way to pass one in. Importing `api.test.ts` would re-run its tests. As written the test cannot be built as described. Fix: put the PUT-body and 0-`setItem` assert in `api.test.ts`, using a `MemStore` subclass with a counter that `setup()` is given or that the test resets after calling it, or say the test makes its own counting store and calls `createApi` directly (then the reset is not needed).
+
+2. LOW. Design 3 (`TEXT_PAIRS`, in-bed entries) and G4. The chip entry's `bgSelector` is a rule for the chip, but the G4 allow-list names only `.dl-sleep`, and the plan says the chip is "inside `.dl-sleep`'s allow-list". If the allow-list matches the selector text exactly, the chip rule's `rgba(255,255,255,0.2)` is flagged as a literal outside the list, or the chip is never checked. Fix: say the allow-list matches `.dl-sleep` and any selector that starts with `.dl-sleep ` (descendants), and that the chip entry's `bgSelector` is that descendant selector (named in the entry).
+
+3. LOW. G4 guard (from scope #2). The guard passes today inside a gate that "must fail first". Fix: it is its own `test("guard: ...")`, so fail-first is read per test.
+
+Cross-check (round 3)
+
+SAME AS invariants #1 on my #2 (chip selector in the allow-list and `bgSelector`).
+SAME AS scope #2 on my #3 (guard is one assert exempt from fail-first; I add that it must be a separate named test).
+No finding of mine from invariants #2 (the UTC-resident edge is product wording, not a gate) or scope #1 (not a gate; a comment only).
+No DISPUTE.
+
+Findings: 0 high, 0 medium, 3 low.
+
+### scope
+
+Checked each round-2 decision that touched scope against the plan text and code. Landed: `heroWarnings(tonight)` with no `settings` (Design 5); "Built." replaced by the null-bedtime rule (Design 7); `days = 7` kept on purpose, with the do-not-remove note (Design 6); stubs for new exports in existing files (Gates intro); "4 px below the bottom" (Design 8); `bgSelector` per entry (Design 3, G4); in-bed entries (G3); counter reset after `setup()` (G5). The reduced-motion rule exists at `web/src/styles.css:249`. `stepFrom` exists (`web/src/lib/onboarding.ts:16`). `Onboarding.tsx:77` has the same `"UTC"` guess the plan copies. No Stop-and-ask item is hit and no new dependency or gateway change appears.
+
+1. LOW. Design 3 `themeFor` UTC exception. The rule `me.timezone === "UTC"` now lives in two places (`web/src/ui/Onboarding.tsx:77` and the new `theme.ts`). The plan says "the same guess" but nothing keeps the two together. Smallest fix: do not edit `Onboarding.tsx` (that would be a drive-by); add one line to Design 3 that the two are a pair, and a short comment in `themeFor` naming `Onboarding.tsx` `Profile`.
+
+2. LOW. G4 "Guard, not a gate". The guard (reduced-motion block exists) sits inside G4's test file and G4's text, but "Done when" says G1-G13 pass after failing first. The guard cannot fail first. Smallest fix: say in "Done when" or G4 that the guard is the one assert in G4 exempt from the fail-first check, or put it in its own `test(...)` named `guard:`, so the failing-first run is read per test, not per gate.
+
+Cross-check (round 3): read the invariants and gates files.
+
+3. LOW. Seen from gates #1: G5 needs a counting store, and `MemStore` and `setup()` are local to `web/tests/api.test.ts`. The smallest fix for scope is the gates one: the test builds its own tiny counting store and calls `createApi` directly. Do not export `MemStore` or edit `api.test.ts` helpers for this (a drive-by).
+
+No scope objection to gates #2 and invariants #1 (the chip's allow-list entry; naming the selector is wording only, same hole). No scope objection to invariants #2 (an accepted edge in A1 is enough; do not add logic).
