@@ -6,7 +6,8 @@ _Last updated: 2026-12-25 (option-e-screen started). Older detail: `git show 5a9
 
 - Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
 - Plan draft e0ff51d. Round 1 (three lenses, cross-checked) merged into the plan in c7bbb4c; decided in 5360c34 (19 applied, 2 another way, 4 rejected; one high: `themeFor` + G13).
-- Round 2 running on the changed parts: invariants `adbeb9177480f8992`, gates `a7ffa8354b95e85ba`, scope `a8faa0002403affe3`. The round 1 planner is `a95c1b3d18a5b206c`.
+- Round 2 merged (c-commit after 5360c34), decided in a6a3443 (14 applied, 1 another way; mediums: onboarding "UTC" zone in `themeFor`, stubs for new exports in existing files).
+- Round 3 (last) running: invariants `adc14109b3a176478`, gates `a4325e9dfff5219af`, scope `af2c8e4db967f9401`. Planner `a95c1b3d18a5b206c`.
 - Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
 
 ## Done: demo-account (PRs #42 and #43, merged; main at 4d59f26)
