@@ -386,3 +386,15 @@ No scope objection to gates #2 and invariants #1 (the chip's allow-list entry; n
 - scope #3 (low): **Applied**, same as gates #1.
 
 No finding hits a Stop-and-ask item. No round leaves a high or medium open, so the plan is frozen.
+
+## Build notes
+
+Small choices made while building, inside the frozen plan:
+
+- `coach.ts`: the chip text function is named `bedChip` (the plan named only its three texts).
+- `dayline.ts`: a wake at or after 12:00 also gives null (no line), like a bed in [08:00, 12:00): the line starts at 12:00 and could not show the morning.
+- `nowDetail` (`now.ts`): when the next item is a plain step, the line is "Next: <label> at HH:MM, in X." (the plan gave the wake and in-progress texts only).
+- The old `focus.test.ts` asserts on the sleep-debt section moved to the new spec in the lib commit, as Design 6 says (debt left `lastNightView` for `debtCard`); none was relaxed.
+- `theme.ts`, to pass G3 at every minute: `heroSub` is also pulled to read on the card (G3 samples heroMid pairs down to the card); `coachBg`, `chipBg` and the five tints go through `settle`, and their inks are read against their own `inkFor`, because at dusk a mid-tone card lifted by 8% lands where no ink reads (worst before the fix: 4.28:1 at 19:56).
+- The sign-in sky's text sits at the bottom, where the gradient has reached heroMid (30% on a phone, 55% wider); TEXT_PAIRS lists heroInk and heroSub on heroMid only. heroInk on the raw top colour was 2.94:1 at dawn, so no text is placed there.
+

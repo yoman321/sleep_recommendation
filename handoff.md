@@ -1,13 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-25 (option-e-screen started). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (option-e-screen built and verified; build review next). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
 - Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
-- Plan draft e0ff51d. Round 1 (three lenses, cross-checked) merged into the plan in c7bbb4c; decided in 5360c34 (19 applied, 2 another way, 4 rejected; one high: `themeFor` + G13).
-- Round 2 merged (c-commit after 5360c34), decided in a6a3443 (14 applied, 1 another way; mediums: onboarding "UTC" zone in `themeFor`, stubs for new exports in existing files).
-- Round 3 (last) running: invariants `adc14109b3a176478`, gates `a4325e9dfff5219af`, scope `af2c8e4db967f9401`. Planner `a95c1b3d18a5b206c`.
+- Plan: three grading rounds, all findings decided, frozen in 653b8ba.
+- Gates G1–G13 committed red in dc79d22 (23 gate tests failed on values; red lines in the top session's notes folder, `option-e-screen-gates-red.txt`).
+- Built: lib in 4fb1005 (theme, sky, coach, dayline, 14-night debt card, Look setting, previous plan); screen, stylesheet and Settings Look card in 41e7805. Small build choices: plan `## Build notes`.
+- Verified 2026-12-25 on `sleep_planner_test`: `make test-full` (Go all ok with database tests, worker 283 passed, web 105 pass); `vet`, `lint`, `build` exit 0.
+- Not checked in a browser: macOS refused the dev server's read of the Desktop folder (BACKLOG).
+- Next: build review (three lenses, cross-check, verifiers) into `plans/option-e-screen.impl-review.md`, decide and fix, then push the branch and open the PR. Auto-merge off: `docs/project.md` has no `## Auto-merge` section.
+- After merge: in the main folder, `make web-setup` is not needed (no package change); restart `make web-dev`.
 - Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
 
 ## Done: demo-account (PRs #42 and #43, merged; main at 4d59f26)
