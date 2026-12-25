@@ -237,3 +237,63 @@ Checked and fine: no new dependency, no gateway or worker change, no outside URL
 - scope DISPUTE of invariants #5: **Resolved: kept in Style** (invariants #5 rejected).
 
 No finding hits a Stop-and-ask item.
+
+## Review round 2
+
+Changed parts only, three lenses (risk high), each cross-checked. Findings copied as written; `SAME AS` and `DISPUTE` marks are the graders'.
+
+### invariants
+
+Checked: each round-1 invariants decision (1, 2, 3, 4, 6, 7 applied; 5 rejected) against the plan text. All applied ones landed (fromPlan and arcLabels null in Design 2 and G6; null need in Design 5, 6 and G11; `TEXT_PAIRS` selectors in Design 3 and G4; G5 PUT body and storage double; `lookFrom` never throws, G5 bad values; `themeFor` and G13). Decision 5 (4.5:1 rule stays in Style) is accepted: G3 holds it, and the reason given is sound.
+
+1. MEDIUM. Design 3 `themeFor`, A1, G13. Onboarding uses `me.timezone`, but a new user's zone is the placeholder `"UTC"` until the profile step saves (`web/src/ui/Onboarding.tsx:77` treats `"UTC"` as unset and falls back to `browserZone()`). So during onboarding the colours and sun follow the UTC clock, not the person's. That is the wrong time of day for most people, and it breaks "Times in the person's zone". G13 has no onboarding case. Fix: in `themeFor`, use `browserTz` when `me` is null or `me.timezone` is `"UTC"` and onboarding is not done; add a G13 case (user `timezone: "UTC"`, onboarding step not `done`, browser zone `Asia/Tokyo`, 03:30Z → warped 12.5, `--t-card` `#FFFFFF`).
+
+2. LOW. Design 7, G8. A missing value stays null. `bedChange` gives null for "no previous", but a previous or shown row whose `bedtime_target_utc` is null is not stated or gated; it could compute against 0 or NaN and print a chip. Fix: say that a null bedtime on either row gives null (no chip), and add that case to G8.
+
+4. LOW. SAME AS gates #4 (seen after reading it). The new 4.5:1 invariant has a hole: `.dl-sleep` is on G4's literal allow-list, so nothing makes sure its pairs (white on `#4338CA`, the chip on `rgba(255,255,255,0.2)`) are in `TEXT_PAIRS`. Fix as gates #4: G3 asserts an entry `#FFFFFF` on `#4338CA` exists.
+
+Cross-check (round 2): SAME AS gates #3 in part (G4 does not hold `bg`; a selector under a wrong `bg` entry passes), which weakens the same 4.5:1 invariant as my round-1 #3; take its `bgSelector` fix. No DISPUTE: gates #1, #2, #5, #6 and scope #1, #2 do not touch my invariants and are right (scope #2: the stray "Built." is in Design 7).
+
+3. LOW. Design 5, `heroWarnings(tonight, settings)`. The signature takes `settings`, but the rule and G13 do not use it. An unused parameter invites a later gate on `ai_advice` that the rule does not state (warnings are code-made and show with advice off, `Dashboard.tsx:205`). Fix: drop `settings`, or say warnings do not depend on it.
+
+### gates
+
+Round 1 gate fixes checked in the plan text: `themeFor`/G13, G2 day lengths 13 h and 19 h, G5/G13 literal hex, `TEXT_PAIRS` selectors (G3/G4), five focus asserts named (lines 280, 287, 300, 302, 305; line 298 and 222-237 unchanged: checked in `web/tests/focus.test.ts`), G6 dates, G10 extra cases, G11/G12 strings, G3 formula dropped, G5 bad values and PUT body. All landed.
+
+Numbers checked and right: G1 (`mix` 127.5 rounds to 80; 4.54; `inkFor`; 12.5 and 0 stops from the mockup's `themeAt`), G2 (all five mid points, top 132 - 440/4 = 22.0, `low` at 07:45 and 19:45), G6 (Paris +1 / +2), G7 (432 min, +42, 13 of 14), G8, G9, G10 (46, 186, 273/28, 301/224, 560, labels, Now 11.7 / 385.0 / -7, 231, 46 and 88, 644), G12 (80 min, 7 h 10 min), G13 (03:30Z is 12:30 in Tokyo; warp is the identity with defaults).
+
+1. MEDIUM. Gates intro ("Each new lib file starts as a stub"). The stub rule covers new files only. G5, G7, G12, G13, G9 also import new exports from existing files: `lookFrom`/`withLook` (`settings.ts`), `debtCard` and the `days` parameter (`focus.ts`), `nowDetail` (`now.ts`), `heroWarnings` (`plan.ts`), `previous` on `api.tonight` (`api.ts`). A named import that does not exist is a link error, so the whole file fails, including the old tests in `focus.test.ts`, `now.test.ts`, `settings.test.ts`. That is "fails for a missing import", which `AGENTS.md` (Tests first) forbids as the failure reason. Fix: say that the gates commit also adds a stub for each new export in existing files (returns null/`[]`/the old behaviour), and that `sleepDebt`/`debtLines` get the `days` parameter ignored in the stub so G7 fails on numbers.
+
+2. LOW. G10 and Design 8: "a later pill starts at least 4 px below the one before". Read as start-to-start, caffeine 14:00 and workout 15:00 give 50, not 88. G10's 88 only holds if the 4 px is measured from the earlier pill's bottom (46 + 38 + 4). Fix: write "4 px below the bottom of the one before".
+
+3. LOW. G4 and Design 3. G4 holds selector coverage and `fg` but not `bg` (Decisions round 1 says so). A selector listed under a wrong `bg` entry passes G3 and G4 and can be unreadable. Smallest fix: each `TEXT_PAIRS` entry also names its `bgSelector` (the ancestor that paints `bg`), and G4 asserts that selector's rule in `styles.css` sets `background` to `var(--t-<bg>)` (for gradients, the stops' vars).
+
+4. LOW. Design 3 vs G4. The text says the in-bed block's pairs are in `TEXT_PAIRS`, but G4 only covers `color: var(--t-…)` selectors, and `.dl-sleep` is on the literal allow-list, so nothing makes sure its pairs (white on `#4338CA`, the chip on `rgba(255,255,255,0.2)`) are listed. Fix: G3 asserts that an entry with `fg` `#FFFFFF` on `#4338CA` exists (ratio 8.6), and say the chip's background is inside `.dl-sleep`'s allow-list.
+
+5. LOW. G5 storage check. The existing `MemStore` in `web/tests/api.test.ts` has no call counter and `setup()` itself calls `setItem` for the token. "0 `setItem` calls" needs a counting double that is reset after setup. Fix: say "0 `setItem` calls after setup (counter reset)".
+
+7. MEDIUM. G13 has no onboarding case (seen from invariants #1). `themeFor` uses `me.timezone` during onboarding, but a new user holds the placeholder `"UTC"` (`web/src/ui/Onboarding.tsx` treats it as unset). Without a gate the colours follow the UTC clock and every gate stays green. SAME AS invariants #1. Fix: as invariants #1, with the G13 case user `timezone: "UTC"`, step not `done`, browser zone `Asia/Tokyo`, 03:30Z gives `--t-card` `#FFFFFF`.
+
+8. LOW. G8 has no null-bedtime case (seen from invariants #2). SAME AS invariants #2. Fix: a row with null `bedtime_target_utc` on either side gives null.
+
+No DISPUTE on invariants #3 or on scope #1, #2: they do not touch a gate.
+
+6. LOW. Reduce Motion (line 102). The new 1 s `transition` is only safe while the rule at `styles.css` line 249 stays. Checked by hand only. Fix: one assert in `theme_css.test.ts` that `styles.css` contains `prefers-reduced-motion` with `transition: none !important`.
+
+### scope
+
+Checked each round 1 decision against the plan text and the code. All landed: one-plan reason under "Done when", the five `focus.test.ts` asserts (lines 280, 287, 300, 302, 305, each replacement matches what `lastNightView` will return), A4 link to option E, Auth and Onboarding recoloured only (A8), "one click away, on purpose" in Goal 5 and A6, no gateway check with its reason in Design 4. The reduced-motion rule the plan relies on exists (`styles.css` line 249). No new Stop-and-ask item.
+
+1. LOW. Design 6, `sleepDebt`/`debtLines` `days = 7` default. After "Last 7 nights" leaves the page, the 7-night path has no caller but the old G9 asserts (lines 222-237). The plan calls `debtLines` "not dead code" because the card uses it with 14, but the 7 default is kept only so old tests pass. Smallest fix: say so in Design 6 ("default kept for G9, unchanged on purpose"), so a later reader does not remove it or flip the default to 14 and rewrite G9.
+
+2. LOW. Design 7, last line: the stray word "Built." after "(A3)" is left over text. Fix: delete it.
+
+Cross-check (round 2)
+
+3. LOW. SAME AS invariants #3. `heroWarnings(tonight, settings)` takes a `settings` it does not use: an unneeded parameter. Fix: drop it.
+
+DISPUTE gates #3: a `bgSelector` per `TEXT_PAIRS` entry and a G4 parse of ancestor backgrounds is new test machinery, and round 1 already decided `bg` stays reviewed by hand (Decisions, invariants #3). The plan has 13 gates and a CSS-parsing test already. Keep the decision.
+
+DISPUTE gates #6: a gate for a rule that "passes today" is the thing AGENTS.md calls not a gate, and the plan states it is checked by hand. Not needed; one line in the PR checklist is enough.
+
+No scope objection: invariants #1 (small `themeFor` branch, fixes a real wrong-zone case), gates #1 (stubs in the gates commit, no product scope), gates #2, #4, #5 (wording only).
