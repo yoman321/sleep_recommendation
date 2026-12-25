@@ -141,6 +141,7 @@ function Hero({ tonight, plan, now, tz, body, labels, coach }: {
           <path d="M0 132 Q50 -88 100 132" fill="none" stroke="var(--t-arc)" strokeWidth="1.5" strokeDasharray="4 6" vectorEffect="non-scaling-stroke" />
         </svg>
         <div className="sky-track">
+          {/* The low sun's orange is decoration with no text, like .sky-sun's own literal (docs/project.md, Style). */}
           <div className={body.kind === "sun" ? "sky-sun" : "sky-moon"}
             style={{ left: body.left.toFixed(2) + "%", top: body.top.toFixed(1) + "px", ...(low ? { background: "#FB923C", boxShadow: "0 0 44px 14px rgba(251,146,60,0.45)" } : {}) }} />
         </div>

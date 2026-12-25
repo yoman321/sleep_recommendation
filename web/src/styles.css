@@ -140,10 +140,12 @@ a:hover { text-decoration: underline; }
 .dash-left { flex: 999 1 520px; min-width: 0; display: grid; gap: 20px; }
 .dash-foot { margin: 24px 0 0; font-size: 0.85rem; color: var(--t-footSub); }
 
-/* The "Right now" card: a sky that fades into the card. */
+/* The "Right now" card: a sky that fades into the card. The sky box is
+   132 px, the heroMid stop is at 132 px, so all hero text sits on heroMid
+   or on the heroMid-to-card fade (TEXT_PAIRS heroMid entries), never on top. */
 .hero {
   position: relative; overflow: hidden; border-radius: 28px; padding: 0 clamp(20px, 3vw, 36px) clamp(20px, 3vw, 36px);
-  background: linear-gradient(180deg, var(--t-top) 0px, var(--t-heroMid) 140px, var(--t-card) 300px);
+  background: linear-gradient(180deg, var(--t-top) 0px, var(--t-heroMid) 132px, var(--t-card) 300px);
   color: var(--t-ink); box-shadow: var(--shadow);
 }
 .sky { position: relative; height: 132px; margin: 0 calc(-1 * clamp(20px, 3vw, 36px)); overflow: hidden; border-bottom: 1px solid var(--t-horizon); }

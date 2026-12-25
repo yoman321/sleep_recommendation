@@ -398,3 +398,4 @@ Small choices made while building, inside the frozen plan:
 - `theme.ts`, to pass G3 at every minute: `heroSub` is also pulled to read on the card (G3 samples heroMid pairs down to the card); `coachBg`, `chipBg` and the five tints go through `settle`, and their inks are read against their own `inkFor`, because at dusk a mid-tone card lifted by 8% lands where no ink reads (worst before the fix: 4.28:1 at 19:56).
 - The sign-in sky's text sits at the bottom, where the gradient has reached heroMid (30% on a phone, 55% wider); TEXT_PAIRS lists heroInk and heroSub on heroMid only. heroInk on the raw top colour was 2.94:1 at dawn, so no text is placed there.
 
+- Build review round 1 (`plans/option-e-screen.impl-review.md`): the `.hero` heroMid stop moved from 140 px to 132 px (the sky box's bottom), so no hero text sits above heroMid; the low sun's inline orange is named in `docs/project.md` Style as decoration.
