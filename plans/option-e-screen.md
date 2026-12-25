@@ -589,3 +589,33 @@ Change 1 only. Three lenses (risk high), each cross-checked. Findings copied as 
 - scope #5 (low): **Applied**, same as gates #4: only `white-space: normal` stays.
 
 Q1 hits Stop-and-ask: it changes a rule `plans/day-plan.md` settled. It stays open under Open questions for the user. Change 1 freezes only after Q1 is answered and the answer is logged here. No other finding hits a Stop-and-ask item.
+
+## Review round 5
+
+Change 1, the parts changed after round 4. Three lenses (risk high), each cross-checked. Every round 4 fix was checked and landed (invariants and gates lenses re-derived the numbers). Findings copied as written; disputes sit under the finding they dispute.
+
+### invariants
+
+No findings.
+
+### gates
+
+1. **medium** — Gates, G17 sweep. The sweep compares `now` with block edges in floats, and some minutes land exactly on an edge, where "no overlap" is the right answer. Examples: 15:50 gives now 100.3 and the coffee bottom is 62.3 + 38; 20:50 gives 240.3 and the workout bottom is 202.3 + 38; 08:00 on 12-16 gives 553.0 and the sleep bottom is 324.3 + 228.7. `now < bottom` on doubles can read true there when the decimals say equal, so a correct fix can fail the gate (the same float trap round 4 closed for G16). Smallest fix: say in G17 and in the `dayline.ts` rule that the overlap test runs on integer tenths (`Math.round(px * 10)`), in both the code and the sweep oracle. Add 15:50 (`nowTag` true) as a table row to pin the edge.
+
+2. **low** — Gates, G17 screen wiring. "Both come after the first `{d.nowTag && `" is an order check only. An unrelated earlier `{d.nowTag && …}` (or one wrapping the dot) satisfies it. Smallest fix: also assert that the text from the first `{d.nowTag && ` up to the next `</div>` holds both `dl-now-line` and `dl-now-tag`, and that `className="dl-now-dot"` is outside it.
+
+   - scope: SAME AS gates #2 (topic); DISPUTE gates #2 (fix direction): a stricter text check makes it more brittle, and the "guard outside the dot" rule is already pinned by the order check.
+
+### scope
+
+1. **Low** — Design defect 1, `todayView` wake-less branch, and G15 second assert. The round-4 fix added a second string variant and a gate for a wake that does not parse. That path is only reachable if the first step of `pickCurrent` returns a row before bed with a bad wake. This is a hole the old code had too (`clock` on a bad wake). It goes past the three reported defects. Smallest fix: keep it, since it is a few lines and stops a throw in the new line, but log it as an assumption (A15) so the PR names it. Or drop the clause and show `DASH` for the wake, which is one string, not two.
+
+   - invariants: scope #1: DISPUTE scope #1 (in part): the wake-less branch is not extra. It enforces "a missing value stays null; never fill it with a guess", and without it `clock` on a bad wake throws in the Today card. Keep it. Naming it as an assumption in the plan is fine and does not conflict.
+
+2. **Low** — Gates, G17 screen-wiring text asserts ("each appears exactly once", "comes after the first `{d.nowTag && `", "dot before the guard"). These pin JSX layout, not behavior. A harmless reformat (a `d.nowTag ? … : null`, or a small helper component) fails the gate. Smallest fix: assert only that `Dashboard.tsx` contains `d.nowTag` and that `dl-now-tag` is not outside it, or say in the plan that the gate is a deliberate text check to be rewritten if the JSX is refactored.
+
+   - gates: DISPUTE scope #2: without a text gate on `Dashboard.tsx`, G17 can pass with `nowTag` computed and the screen unchanged (round 4 gates #1, medium). A text check is the only no-browser way to gate the wiring. Rewriting it after a JSX refactor is a fair cost. My #2 below tightens the check and does not loosen it. Keep a text gate, and add one line to the plan that it is a deliberate text check.
+
+3. **Low** — Design defect 1, `todayView`. The new line also rewrites the second sentence ("Today's workouts and naps show here with tonight's plan."). Decision scope #3 says both halves of the old line were wrong. The plan does not show the old line, so this cannot be checked from the plan alone. Smallest fix: quote the old string once in Design, so the reader can see that the second sentence had to change.
+
+   - gates: DISPUTE scope #3: the old string is in the code (`web/src/lib/focus.ts:318`, `web/tests/focus.test.ts:253`: "Last night's plan runs until its 00:30 bedtime. Today's workouts and naps show here after that."). G15 pins the new string, so the gate is exact either way. No gate effect.
