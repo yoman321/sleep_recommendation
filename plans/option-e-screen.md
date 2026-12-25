@@ -516,3 +516,44 @@ The gates commit adds the stub `nowTag: true` (and `NOW_BOX`) to `dayline.ts`, s
 ### Open questions
 
 - **Q1 (Stop and ask: it changes a rule `plans/day-plan.md` settled, Design phase 3 line 46 and gate N1, also in `docs/architecture.md` line 26).** Should `pickCurrent` keep last night's plan after its bedtime until its wake time, when tonight's plan does not exist yet, instead of returning nothing ("Tonight's plan is on its way")? **Recommended: yes**, with tonight's plan still winning as soon as it exists, so N1's own asserts keep their values. The design above is written for this answer. If the answer is no, defect 1 is not fixed, and G14 and G15 are dropped.
+
+## Review round 4
+
+Change 1 only. Three lenses (risk high), each cross-checked. Findings copied as written; a repeat is kept once and marked; disputes sit under the finding they dispute.
+
+### invariants
+
+1. **medium** — Design, defect 1, `todayView` text. The new line calls `clock(plan.wake_time_utc, plan.timezone)`. In the before-bed path `pickCurrent` returns the row without ever parsing `wake_time_utc`. `clock` (`web/src/lib/time.ts` line 59) passes `Date.parse(at)` straight to `Intl`, so a missing or unparseable wake gives NaN. That either throws a RangeError in the Today card or shows a made-up time. This breaks "a missing value stays null; never fill it with a guess". The plan guards the wake only inside the new `pickCurrent` step (G14). Smallest fix: when the wake does not parse, `todayView` leaves out the wake clause (`Last night's plan is still on: in bed 00:30.`) or shows DASH. Add one G15 assert for it.
+
+2. **low** — Q1 and Goal 1 / G14 / G15. Q1 is a Stop-and-ask item (product direction, and it changes a rule `plans/day-plan.md` settled). The Goal, Design and Gates are written as if the answer were already yes. This is fine as a draft, but the plan must not freeze, and no gate may be committed, until the user answers. Smallest fix: add a line under Q1, "Plan stays unfrozen until answered", and log the answer under `## Decisions`.
+
+3. low. SAME AS gates #3 (kept there).
+
+### gates
+
+1. **Medium.** Gates, G17 and Defect 3. G17 tests only `dayline().nowTag`. Nothing checks that `RestOfToday` in `web/src/ui/Dashboard.tsx` uses it. Today the `.dl-now-line` and `.dl-now-tag` spans (lines 308-310) are drawn whenever `d.now >= 0`. An implementer can add `nowTag` to `dayline.ts`, pass G17 and leave the screen unchanged, and the defect stays. The plan says "no browser in the tests", so this needs a text gate. Smallest fix: add to G17 a read of `Dashboard.tsx` (the repo already does this in `focus.test.ts` and `theme_css.test.ts`). Assert that `dl-now-tag` and `dl-now-line` appear only inside a `d.nowTag &&` guard, and that `dl-now-dot` stays under `d.now >= 0` alone. It fails today.
+
+2. **Low.** G16 float comparisons. "Longest line x 7.2 + 19.2 <= 156" is an equality case: 19 x 7.2 + 19.2 is exactly 156.0 on paper. In doubles it can land at 156.00000000000003 and fail after a correct fix. `floor((156 - 19.2) / 7.2)` can likewise give 18 instead of 19. Smallest fix: do the arithmetic in tenths of a px as integers (72 per char, 192 padding, 1560 limit), or compare with a 1e-9 tolerance and compute the wrap width with `Math.floor(x + 1e-9)`.
+
+3. **Low.** G17 and Design 3: `nowTag` is unspecified when `d.now` is -7 (now outside the axis, as in G10's 09:00 case). A pill pinned at top 0 can overlap [-7, 15], so `nowTag` would read false, but nothing is drawn. The sweep starts at 12:00 and the table has no such row. Smallest fix: state that `nowTag` is meaningful only when `now >= 0`, and have the gate skip it for -7 (or fix it to true).
+
+4. **Low.** G16 and A14: the 10 px radius and `max-width: 100%` are in the CSS fix but not gated. Only the effective `white-space` and the width model are. A dropped radius would pass. Smallest fix: either assert the two declarations on `.dl-sleep .chip` in G16, or drop them from the plan as untested decoration (`max-width` is redundant for a `flex-start` flex item that wraps).
+
+5. **Medium** (from invariants #1). G15 covers only the happy string. No gate covers `todayView` with a wake that does not parse, where `clock` gets NaN. The fix there (leave out the wake clause or show DASH) needs its own G15 assert, with `wake_time_utc: ""`, that expects no throw and no invented time. It fails today only once the new string exists, so it must be written against the new design. SAME AS invariants #1 for the plan defect; this is its gate.
+
+### scope
+
+1. **Low** — Gates, G16 guard. The "guard" test (181.52 ≤ 196, a 7 h block) passes today and guards a case nobody reported. The plan's own Out of scope says nobody reported short-night clipping. Smallest fix: drop the guard. Log the short-night case in BACKLOG.md only.
+
+2. **Low** — Gates, G16. The gate re-derives layout from CSS: the 156 px width from five CSS values, a greedy wrap model, and 2879 chip values. The fix is one CSS line. A smaller gate would assert that `.dl-sleep .chip` sets `white-space: normal` and `max-width: 100%`, then check the longest word (103.2) against 156. The wrap simulation is the part that goes beyond the task. Smallest fix: cut the greedy-wrap sweep. Keep the CSS-declaration assert and the longest-word assert.
+
+   - gates: DISPUTE scope #2: asserting only `white-space: normal` and `max-width: 100%` is a shape check. AGENTS.md says to assert the invariant (the chip fits, in px), not the shape. The wrap sweep is what fails today for the right reason (321.6 > 156). Keep it. Finding 2 above (integer tenths) is the smaller fix for its fragility.
+
+3. **Low** — Design, defect 1, `todayView`. The new string adds a sentence ("Today's workouts and naps show here with tonight's plan.") that the old string may already carry. The change is only needed to make the first half true after bed. Smallest fix: change only the part that is now wrong, and keep the rest of the old text word for word. The G15 string then changes less.
+
+4. **Low** — Design, defect 3 and A13. Hiding the line and the time tag whenever the box overlaps any block (pills, wind, in-bed) is a bigger behavior change than the reported case, which is the in-bed block only. The pill and wind overlaps were not reported. The plan says it chose one rule to cover them, so it is a deliberate extension. Smallest fix: either say in the plan that this goes beyond the report and log it as an assumption, or limit the rule to the in-bed block. Limiting it makes the G17 table smaller (the coffee, workout and wind rows become true).
+
+   - gates: DISPUTE scope #4: it does not make the gate smaller in a way that helps. G17's sweep already covers every block with one oracle, and the rule is one loop in `dayline.ts`. Limiting it to the in-bed block adds a special case to both code and gate. Keep the rule and log it as an assumption (A13 already does).
+   - invariants: DISPUTE scope #4: the wider hide rule keeps the invariants. The page head and hero still show the time (A13), so no data is dropped. I do not dispute that it exceeds the report. That is a scope call, not an invariant one.
+
+5. **Low** — Design, defect 2 and A14 (added after cross-check; SAME AS gates #4 in part). `max-width: 100%` is redundant for a wrapping flex item, and `border-radius: 10px` is a look choice, which the user ruled out of this change. Smallest fix: keep only `white-space: normal`. If the radius stays, keep it as a logged assumption and gate the declaration, as gates #4 says.
