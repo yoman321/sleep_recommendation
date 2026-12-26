@@ -87,6 +87,14 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 - `prompt-test-9` = `advice-time-fixes` (prompt-9) plus `scripts/prompt_size_test.py` with `--effort off,low,medium,high` (`off` = thinking disabled). The user's speed question: a call is ~80 s, ~95% thinking at effort `high`; they want ~10 s. Paid run not done yet: `run --paid --variants A --runs 5 --effort off,low` (see `plans/prompt-size-test.md` on that branch).
 - `prompt-test-8` has the real prompt-8 results (LLM plan kept 5/5, advice kept 22 of 24). `prompt-size-test` is the older copy on prompt-7.
 
+## Auto-merge (branch `auto-merge`, plan `plans/auto-merge.md`, risk normal)
+
+- Asked by the user, 2026-12-26: "I want to allow auto merge for this project, set it up", then "Rules plus CI. Add the rules and GitHub tests, then require those tests before any merge". They chose to build it next to PR 45, so shared files get only new, separate lines.
+- Built: the GitHub job `checks` (`.github/workflows/ci.yml`), `## Auto-merge` in `docs/project.md`, a README line. Plan: three grading rounds, every finding applied.
+- The user runs, in the worktree: `cp /home/dev/agent-kit/AGENTS.md AGENTS.md` (agents are denied that file). Until that line is on `main`, auto-merge stays off.
+- GitHub settings, in this order: the job green on the pull request, the proof pull request, the ruleset "main needs checks", then `allow_auto_merge`. How to undo them: `docs/project.md`, "Auto-merge".
+- After PR 45: add `Auto-merge` to the "read this file by heading" line in `docs/project.md`. PR 45 needs `origin/main` merged in once, or `checks` never starts on it.
+
 ## Decisions still in force
 
 - Default model `claude-haiku-5-5`, effort `high`, `max_tokens` 32000 (`plans/llm-prompt-3.md`).
