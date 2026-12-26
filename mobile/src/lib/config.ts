@@ -16,6 +16,6 @@ export function baseCheck(v: string | undefined): BaseCheck {
   if (HTTPS.test(v) || LOCAL.test(v)) return { ok: true, base: v };
   return {
     ok: false,
-    message: "EXPO_PUBLIC_API_URL must be an https:// origin with no path, like https://sleep.example.org, or http:// on this device only, like http://127.0.0.1:8090.",
+    message: "EXPO_PUBLIC_API_URL must be an https:// address with no path, or an http:// address on this device only (host 127.0.0.1, localhost or [::1], with a port if needed).",
   };
 }

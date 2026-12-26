@@ -4,7 +4,7 @@ export
 
 COMPOSE := docker compose -f deploy/compose.yaml
 
-.PHONY: help setup web-setup web-dev worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin demo-snapshot run test test-unit test-full test-one smoke up down logs build fmt vet lint
+.PHONY: help setup web-setup web-dev mobile-setup mobile-dev worker-setup worker-run worker-once db-up db-down db-reset migrate migrate-down admin demo-snapshot run test test-unit test-full test-one smoke up down logs build fmt vet lint
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*## "}{printf "  %-13s %s\n", $$1, $$2}'
@@ -14,6 +14,7 @@ setup: ## Make .env from .env.example if missing, download Go modules, make the 
 	cd gateway && go mod download
 	$(MAKE) worker-setup
 	$(MAKE) web-setup
+	$(MAKE) mobile-setup
 
 # The web app (plans/web-app.md): its logic tests run under Node's own runner.
 WEB_TEST := cd web && node --test 'tests/*.test.ts'
@@ -23,6 +24,16 @@ web-setup: ## Install the web app's packages from web/package-lock.json
 
 web-dev: ## Run the web app on http://localhost:5173 (VITE_API_URL picks the gateway; default http://127.0.0.1:8080)
 	cd web && node_modules/.bin/vite
+
+# The phone app (plans/mobile-app.md): Expo, Node 26+. Its logic tests run
+# under Node's own runner, like web's; it imports web/src/lib, never copies it.
+MOBILE_TEST := cd mobile && node --test 'tests/*.test.ts'
+
+mobile-setup: ## Install the phone app's packages from mobile/package-lock.json
+	cd mobile && npm ci --no-fund --no-audit
+
+mobile-dev: ## Run Metro for the phone app on 127.0.0.1:8091 (EXPO_PUBLIC_API_URL picks the gateway; default http://127.0.0.1:8090)
+	cd mobile && node_modules/.bin/expo start --localhost --port 8091
 
 # The Python worker (plans/oura-nights.md). Its own venv; wheels only, never a build from source.
 PY := worker/.venv/bin/python
@@ -75,6 +86,7 @@ test-unit: ## Fast: unit tests only, no database
 	cd gateway && TEST_DATABASE_URL= go test -count=1 ./...
 	cd worker && TEST_DATABASE_URL= .venv/bin/python -m pytest -q
 	$(WEB_TEST)
+	$(MOBILE_TEST)
 
 test-full: ## Unit and database tests. Fails if TEST_DATABASE_URL is not set
 	@[ -n "$(TEST_DATABASE_URL)" ] || { echo "TEST_DATABASE_URL is not set, so database tests would skip. See .env.example."; exit 1; }
@@ -82,19 +94,22 @@ test-full: ## Unit and database tests. Fails if TEST_DATABASE_URL is not set
 	cd gateway && DATABASE_URL="$(TEST_DATABASE_URL)" go run ./cmd/gateway migrate
 	cd worker && DATABASE_URL="$(TEST_DATABASE_URL)" .venv/bin/python -m pytest -q
 	$(WEB_TEST)
+	$(MOBILE_TEST)
 
 test-one: ## One test, verbose, no cache: make test-one RUN=TestCRUD [PKG=./internal/api]
 	@[ -n "$(RUN)" ] || { echo "usage: make test-one RUN=TestName [PKG=./internal/api]"; exit 1; }
 	cd gateway && go test -count=1 -v -run '$(RUN)' $(or $(PKG),./...)
 
-vet: ## Typecheck: go vet (compiles the tests too); byte-compile the worker; tsc over the web app
+vet: ## Typecheck: go vet (compiles the tests too); byte-compile the worker; tsc over the web app and the phone app
 	cd gateway && go vet ./...
 	$(PY) -m compileall -q worker/sleepworker worker/tests
 	cd web && node_modules/.bin/tsc --noEmit -p .
+	cd mobile && node_modules/.bin/tsc --noEmit -p .
 
-lint: ## Fail if any Go file is not gofmt-formatted, or the web app has a banned call or outside URL
+lint: ## Fail if any Go file is not gofmt-formatted, or the web or phone app has a banned call or outside URL
 	@cd gateway && out=$$(gofmt -l .); [ -z "$$out" ] || { echo "not gofmt-formatted:"; echo "$$out"; exit 1; }
 	@node web/scripts/lint.ts
+	@node mobile/scripts/lint.ts
 
 fmt: ## gofmt
 	cd gateway && gofmt -w .

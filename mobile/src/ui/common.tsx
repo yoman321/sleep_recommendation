@@ -121,7 +121,7 @@ export function Notice({ kind, children }: { kind: "error" | "ok" | "info"; chil
   );
 }
 
-export function Button(props: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean; secondary?: boolean }) {
+export function Button(props: { title: string; onPress: () => void; busy?: boolean; disabled?: boolean; secondary?: boolean; selected?: boolean }) {
   const p = usePalette();
   const off = props.disabled || props.busy;
   // A disabled button looks like a chip: still readable, clearly not the main action.
@@ -129,7 +129,7 @@ export function Button(props: { title: string; onPress: () => void; busy?: boole
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: !!off, busy: !!props.busy }}
+      accessibilityState={{ disabled: !!off, busy: !!props.busy, selected: props.selected }}
       onPress={off ? undefined : props.onPress}
       style={[s.button, { backgroundColor: quiet ? p.chipBg : p.btnBg }]}
     >

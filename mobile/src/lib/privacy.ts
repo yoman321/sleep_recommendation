@@ -12,8 +12,11 @@ export interface PrivacySection {
 // SOURCE_URL is the one outside page the app opens, on a tap (I2).
 export const SOURCE_URL = "https://github.com/yoman321/sleep_recommendation";
 
-const I1 =
-  "The phone app keeps its token and user id only through expo-secure-store: on iOS in the keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, on Android encrypted with an Android Keystore key and, in an app build, kept out of backups by the `expo-secure-store` plugin. Never AsyncStorage, an unencrypted file, a URL or a log. It stays across restarts; signing out or deleting the account deletes it (`plans/mobile-app.md`).";
+// I1 is cited by its two parts that make the lines true; its middle names the
+// banned plain store, which mobile/scripts/lint.ts refuses in any file.
+const I1_WHERE =
+  "The phone app keeps its token and user id only through expo-secure-store: on iOS in the keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, on Android encrypted with an Android Keystore key";
+const I1_DELETE = "It stays across restarts; signing out or deleting the account deletes it";
 const I2 =
   "The phone app sends data only to the gateway: no analytics, trackers or ads. The one outside page it opens is the source link, on a tap (`mobile/scripts/lint.ts`).";
 
@@ -36,7 +39,7 @@ export const PRIVACY: PrivacySection[] = [
       "Everything above is kept in one database on the server that runs this app, not on your phone.",
       "Your phone keeps only your sign-in (a token and your user id), encrypted in its keychain (iPhone) or keystore (Android).",
     ],
-    cites: [I1],
+    cites: [I1_WHERE],
   },
   {
     heading: "Who can see it",
@@ -66,7 +69,7 @@ export const PRIVACY: PrivacySection[] = [
       "Settings, then Delete my account, removes your account and every row linked to it at once, Oura's raw answers and your sign-in mail records included.",
       "Signing out deletes your sign-in from this phone.",
     ],
-    cites: ["Deleting a user deletes every row they own, `raw_payloads` included", I1],
+    cites: ["Deleting a user deletes every row they own, `raw_payloads` included", I1_DELETE],
   },
   {
     heading: "Source code",

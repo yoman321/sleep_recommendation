@@ -62,7 +62,7 @@ function Root() {
 function Frame(props: { palette: Record<string, string>; scheme: "light" | "dark"; children: ReactNode }) {
   return (
     <PaletteContext.Provider value={props.palette}>
-      <StatusBar barStyle={props.scheme === "dark" ? "light-content" : "dark-content"} backgroundColor={props.palette.page} />
+      <StatusBar barStyle={props.scheme === "dark" ? "light-content" : "dark-content"} />
       <SafeAreaView style={{ flex: 1, backgroundColor: props.palette.page }}>{props.children}</SafeAreaView>
     </PaletteContext.Provider>
   );

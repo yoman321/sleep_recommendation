@@ -43,6 +43,14 @@ Work not yet started. Roughly in build-plan order.
 
 ## Found while working
 
+- Phone app (`plans/mobile-app.md`), after merge: on a phone in Expo Go, once public-api's HTTPS URL exists, check sign-in, the demo, that dashboard times match the web page's, that Privacy opens from sign-in and Settings, and that Delete my account ends on sign-in. Also check Hermes runs web's `Intl` time code (`formatToParts` with `timeZone`, `hourCycle: "h23"`); if not, `web/src/lib/time.ts` needs a change.
+- Phone app: build the free Android APK (EAS free tier or a local Gradle build) and host it on GitHub Releases; host the web app at a public link for iPhone users (needs public-api).
+- Phone app: connect Oura and Google Calendar from the phone (needs the gateway's callbacks reachable from a phone; I2 would then name those pages).
+- Move `message` (`web/src/ui/common.tsx`) and `greeting` (`web/src/ui/Dashboard.tsx`) into `web/src/lib`, so the phone imports them instead of keeping checked copies.
+- Delete my account on the web page (`api.deleteUser` exists; only the phone uses it).
+- `make build` could also export the phone bundle (`expo export`).
+- Push notifications for bedtime (phone).
+
 - Real sunrise and sunset for the sky, and following the OS dark-mode preference: both left out of `plans/option-e-screen.md` (sunrise needs a location, a privacy stop-and-ask).
 - Option E was not checked in a browser by the agent that built it (macOS refused the dev server's read of the Desktop folder). Look at the sign-in sky, the hero, the day line and the Look card at dawn, noon, dusk and midnight, on a phone width too. Out of `plans/option-e-screen.md`.
 - G4 checks that each text colour's selector is listed with the right fg, but not that the bg listed is the one really behind it in the page; a selector moved to a new parent can sit on an unlisted background. Out of `plans/option-e-screen.md`.
