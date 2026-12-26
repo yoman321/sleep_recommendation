@@ -1,20 +1,17 @@
 # Handoff
 
-_Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (mobile-app planning). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
+## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
-- Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
-- Plan: three grading rounds, all findings decided, frozen in 653b8ba.
-- Gates G1–G13 committed red in dc79d22 (23 gate tests failed on values; red lines in the top session's notes folder, `option-e-screen-gates-red.txt`).
-- Built: lib in 4fb1005 (theme, sky, coach, dayline, 14-night debt card, Look setting, previous plan); screen, stylesheet and Settings Look card in 41e7805. Small build choices: plan `## Build notes`.
-- Verified 2026-12-25 on `sleep_planner_test`: `make test-full` (Go all ok with database tests, worker 283 passed, web 105 pass); `vet`, `lint`, `build` exit 0.
-- Not checked in a browser: macOS refused the dev server's read of the Desktop folder (BACKLOG).
-- Build review round 1 (three lenses, cross-checked, verified): 3 confirmed, all low, fixed in 718f730; 1 rejected. Detail: `plans/option-e-screen.impl-review.md`. Nothing high or medium, so no round 2.
-- Verified again on 718f730: `make test-full` (database tests ran), `vet`, `lint`, `build` all exit 0.
-- Pull request open from `option-e-screen` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section. The user checks and merges.
-- After merge: in the main folder, restart `make web-dev` (no package change, no migration, gateway and worker unchanged).
-- Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
+- Asked by the user, 2026-12-25, through the top session: "build the phone app ... reacdt-native". Chose React Native (Expo) over a web app. Runs next to the `public-api` session (gateway HTTPS), which owns the gateway and deploy files.
+- User answers, 2026-12-25: packages approved (expo 58.1.5, react 19.3.0, react-native 0.88.2, expo-secure-store 58.0.4, react-native-safe-area-context 5.11.1; dev typescript 7.0.2, @types/react 19.3.4). Token in the phone keychain through expo-secure-store, kept until sign-out (new invariant). Add "Delete my account" (approves one `deleteUser` method in `web/src/lib/api.ts`) and a Privacy screen. Others get the app free: an Android APK later, iPhone users the web app from a link (no paid Apple account).
+- This server has no Node or Go. Tools run in Docker: `node:26-bookworm`, `golang:1.25-bookworm`, `postgres:16-alpine`.
+- Step: plan drafted, grading round 1 next.
+
+## Done: option-e-screen (PR #44, merged as eecc301)
+
+- Option E main screen, colours by time of day. Detail: `git show 3dc25b7:handoff.md`, `plans/option-e-screen.md`. After merge: restart `make web-dev`.
 
 ## Done: demo-account (PRs #42 and #43, merged; main at 4d59f26)
 
