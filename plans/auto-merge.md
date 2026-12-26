@@ -1,6 +1,6 @@
 # Auto-merge: the rules, a GitHub check, and a main branch that needs it
 
-_Status: draft 2026-12-26. Risk: normal._
+_Status: frozen 2026-12-26. Risk: normal._
 
 Asked by the user, 2026-12-26: "I want to allow auto merge for this project, set it up", then "Rules plus CI. Add the rules and GitHub tests, then require those tests before any merge". That approves the `AGENTS.md` line and the two GitHub settings below. They were also told that every file in `db/migrations/` waits for them, and chose to build this before PR 45 (`mobile-app`).
 
@@ -83,21 +83,28 @@ Undo (also in `docs/project.md`): `gh api -X PATCH repos/yoman321/sleep_recommen
 
 **`docs/project.md`**: a new `## Auto-merge` section just before `## Agents and skills`: the kit's intro, then two lines on the check (name, what it runs, no bypass, a branch opened before `ci.yml` needs `main` merged in, the undo). Then the list. Bullets hold only real paths in backticks, so G6 can check them:
 
-- Anything that can charge, or changes what is sent to a model: `worker/sleepworker/`, `worker/rules/`, `data/research/`.
-- Deploy, Docker, CI, server config: `.github/`, `deploy/`, `gateway/Dockerfile`, `worker/Dockerfile`, `.dockerignore`.
-- Auth, sessions, tokens, keys, who can reach the API, or anything that could leak user data:
-  - gateway: `gateway/cmd/gateway/`, `gateway/internal/api/`, `gateway/internal/auth/`, `gateway/internal/cli/`, `gateway/internal/demo/`, `gateway/internal/mail/`, `gateway/internal/providers/`, `gateway/internal/store/`;
-  - web: `web/index.html`, `web/src/config.ts`, `web/src/lib/api.ts`, `web/src/lib/demo.ts`, `web/src/lib/screens.ts`, `web/src/lib/settings.ts`, `web/src/ui/App.tsx`, `web/src/ui/Auth.tsx`, `web/src/ui/Onboarding.tsx`, `web/src/ui/Settings.tsx`;
-  - `.gitignore`, which keeps the secrets file and the health-data snapshot out of this public repo.
+- All of `gateway/`: auth, tokens, keys, who can reach the API, and every read, write and delete of user data.
+- All of `worker/`, plus `data/research/` and `docs/label-spec.md`, which it loads: anything that can charge, changes what is sent to a model, or rewrites stored nights. Its tests too: their fakes keep the paid client out.
+- Deploy, Docker, CI, server config: `.github/`, `deploy/`, `.dockerignore`.
+- The web app's token, sign-in, settings and page shell: `web/index.html`, `web/src/main.tsx`, `web/src/config.ts`, `web/src/lib/api.ts`, `web/src/lib/demo.ts`, `web/src/lib/onboarding.ts`, `web/src/lib/screens.ts`, `web/src/lib/settings.ts`, `web/src/ui/App.tsx`, `web/src/ui/Auth.tsx`, `web/src/ui/Onboarding.tsx`, `web/src/ui/Settings.tsx`, `web/src/ui/common.tsx`.
+- Other ways to leak or delete user data: `scripts/` (runs with every setting of the secrets file), and `.gitignore`, which keeps that file and the health-data snapshot out of this public repo.
 - The phone app (not on `main` yet, so in plain words with no path): its token storage, sign-in, account and settings code, lint script, TypeScript and app config, and package files.
-- Any migration, or code that runs them: `db/migrations/`, `gateway/internal/db/`. Any new delete of stored data.
-- Dependencies: `gateway/go.mod`, `gateway/go.sum`, `worker/requirements.txt`, `web/package.json`, `web/package-lock.json`, or any new package file.
-- The check itself: `Makefile`, `.env.example`, `worker/pytest.ini`, `worker/tests/conftest.py`, `web/scripts/lint.ts`, `web/tsconfig.json`, `web/vite.config.ts`; any test deleted, skipped or loosened.
-- The rules: `AGENTS.md`, `CLAUDE.md`, `.claude/`, and the Commands, Invariants and Auto-merge sections of `docs/project.md`.
+- Any migration: `db/migrations/`. Any new delete of stored data.
+- Dependencies: `web/package.json`, `web/package-lock.json`, or any new package file (Go's and Python's are under the folders above).
+- The check itself: `Makefile`, `.env.example`, `web/scripts/lint.ts`, `web/tsconfig.json`, `web/vite.config.ts`, `web/src/node-shims.d.ts`, `web/src/vite-env.d.ts`, or any new type-declaration file; any test deleted, skipped or loosened.
+- The rules: `AGENTS.md`, `CLAUDE.md`, `.claude/`, and in `docs/project.md` the Commands, Style, Invariants, Auto-merge, and Agents and skills sections and the Paid calls line.
 
 `Makefile` and the check's config are listed because a pull request runs its own copy of them: it could turn its own check green.
 
-**What is left to auto-merge**, for the user to judge (the pull request body says it too): the web dashboard's look and wording (`web/src/ui/Dashboard.tsx`, `common.tsx`, `Icons.tsx`, `web/src/styles.css`), the web display logic in the rest of `web/src/lib/`, the Oura field mapping (`gateway/internal/normalize/`), `scripts/`, the phone app's other screens, docs, plans, and added tests outside the listed folders. Every worker change and nearly every gateway change waits. Wide on purpose: when in doubt a path waits, and removing a line later is the user's call.
+**What is left to auto-merge**, for the user to judge (the pull request body says it too):
+
+- the web dashboard: `web/src/ui/Dashboard.tsx`, `web/src/ui/Icons.tsx`, `web/src/styles.css`;
+- its display logic, in `web/src/lib/`: `coach.ts`, `dayline.ts`, `focus.ts`, `format.ts`, `now.ts`, `plan.ts`, `reads.ts`, `sky.ts`, `theme.ts`, `time.ts`;
+- tests added in `web/tests/`;
+- docs: `README.md`, `BACKLOG.md`, `handoff.md`, `LICENSE`, `AGENTS_template.md`, `docs/architecture.md`, `docs/gotchas.md`, the other parts of `docs/project.md`, and `plans/`;
+- once it lands, the parts of the phone app its bullet does not name.
+
+So every gateway, worker and database change waits. Wide on purpose: when in doubt a path waits, and removing a line later is the user's call.
 
 **`AGENTS.md`**: only the last sentence of the Boundaries line changes, to the kit's text (kit `AGENTS.md` line 40). No agent writes this file by any route: `AGENTS.md` line 7 forbids it and `.claude/settings.json` denies it. The user runs this in the worktree, and the session commits the result (that line is the only difference today; G7 checks):
 
@@ -128,7 +135,7 @@ Shell checks, no new test file. This plan's frozen commit is the gates commit. R
 - **G3, a skip turns it red.** Branch `ci-proof` from `auto-merge`, plus one skipped test each in `gateway/internal/normalize/ci_proof_test.go`, `worker/tests/test_ci_proof.py` and `web/tests/ci_proof.test.ts`. Pull request to `main`, titled "DO NOT MERGE: CI proof". `checks` is `failure`, at step "no test skipped", and that step prints three kinds of match: `--- SKIP:`, `1 skipped` and `skipped 1`. Wait for the run to end before the next push.
 - **G4, a failing test turns it red.** Second commit there: `t.Fatal` in place of the Go test's `t.Skip`. `checks` is `failure`, at the test-full step.
 - **G5, red cannot merge.** `gh pr view <proof> --json mergeStateStatus`: `UNSTABLE` before the ruleset (it could merge), `BLOCKED` after. This feature's pull request reads `CLEAN` under the same rule, so the check is what blocks. (`UNKNOWN` means GitHub is still working it out: read again.) `gh api $R/rules/branches/main --jq length`: 0 before, 1 after. The ruleset's `bypass_actors` has length 0. `gh api $R --jq .allow_auto_merge`: `false` before, `true` after step c.
-- **G6, the list is real.** `grep -c '^## Auto-merge$' docs/project.md`: 0 before, 1 after. Every backticked path in the section's bullets exists in the tree: 0 missing.
+- **G6, the list is real.** `grep -c '^## Auto-merge$' docs/project.md`: 0 before, 1 after. Every backticked path in the section's bullets exists in the tree: 0 missing. And nothing is forgotten: `git ls-files` minus those paths, `plans/` and `web/tests/` leaves exactly the 20 files named under "What is left" (`docs/project.md` is not one: it is listed for some sections).
 - **G7, the merge line.** `diff AGENTS.md /home/dev/agent-kit/AGENTS.md | grep -c '^[<>]'`: 2 before, 0 after.
 
 Never try to merge the proof pull request and never turn on auto-merge for it: if the rule were broken, that would land on `main`. After G5: `gh pr close <proof> --delete-branch`, then check that `git ls-remote origin ci-proof` prints nothing and `main`'s SHA has not moved because of it. The closed pull request stays in GitHub's list.
@@ -171,3 +178,35 @@ No decision is open. One action needs the user's hand: the `cp` for the `AGENTS.
 4. **Applied.** A phone app bullet goes in now, in plain words with no path. The `handoff.md` note keeps only the heading line.
 5. **Applied.** The proof skips one test in each of Go, pytest and Node, and G3 wants all three matches. Checked in the installed source: pytest 9.2.0 prints `1 skipped`, Node 26.15 prints `skipped 1`. pytest can also print `1 subtests skipped`, which the old pattern missed, so it is widened.
 6. **Applied.** The merge check runs on the final commit after a fresh fetch, with its exit code in the pull request.
+
+## Review round 2
+
+1. **Medium.** Design 3, "What is left to auto-merge", `gateway/internal/normalize/`. It is not only field mapping: it decides which stored rows are deleted or rewritten. `OuraSleep` returns `deleted` for `type=deleted`, `providers/oura/sync.go` then removes the typed row (`case typedDeleted`), and every other document is upserted over the stored values. A wrong edit here deletes or blanks the person's health data on the next sync, and would auto-merge (`AGENTS.md`, Stop and ask: data loss). Smallest fix: add `gateway/internal/normalize/` to the list and drop it from the "left" sentence.
+
+2. **Medium.** Design 3, "What is left to auto-merge", `scripts/`. `scripts/smoke.sh` makes a user and a Bearer token, keeps the token out of the process list, and deletes a user in whatever database `DATABASE_URL` names. `make smoke` runs it with all of `.env` exported (`Makefile` lines 2-3), so SMTP, OAuth and model keys are in its environment. An edit can print or send them, or delete the wrong rows, with no check running it in CI. Smallest fix: add `scripts/` to the list and drop it from the "left" sentence.
+
+3. **Low.** Design 3, the auth and leak bullet, web files. `web/src/lib/onboarding.ts` is left to auto-merge, but `withStep` builds the whole `settings` object that `PUT` replaces (`Onboarding.tsx` line 18). If it drops `ai_advice: false`, the missing key means on, and the person's data goes to a model. Decision 2 meant to list the files that handle the AI switch. Smallest fix: add `web/src/lib/onboarding.ts`.
+
+4. **Low.** Design 3, "The check itself". `web/tsconfig.json` includes `src`, so `web/src/node-shims.d.ts` and `web/src/vite-env.d.ts` are read by `make vet`. A loose declaration there can turn a type error green, and neither file is listed. Smallest fix: add both paths to that bullet.
+
+## Decisions round 2
+
+1. **Applied another way.** The claim holds. With `normalize/` added, every gateway file waits, so one `gateway/` line replaces the folder list. A new gateway folder is then covered too.
+2. **Applied.** `scripts/` is on the list.
+3. **Applied.** `web/src/lib/onboarding.ts` is on the list.
+4. **Applied.** Both files are listed, plus any new type-declaration file, since `web/tsconfig.json` also reads `tests` and `scripts`.
+
+Also, a pass over every file no bullet covered. Added: the rest of `worker/` (its tests' fakes keep the paid client out), `docs/label-spec.md` (the worker loads it at start), `web/src/main.tsx` (the page's entry point), and the Paid calls line and Agents section of `docs/project.md`. "What is left" now names every remaining file, and G6 checks that against `git ls-files`.
+
+## Review round 3
+
+1. **Medium.** Design 3, "What is left to auto-merge", `web/src/ui/common.tsx`. It is sign-in code. `Field` is the input that every password and emailed code is typed into (`Auth.tsx` lines 65, 108, 142, 190-191, `Settings.tsx` lines 114-115), `useSubmit` runs each sign-in, sign-up, reset and password change, and `message` writes their errors. An edit here sees every password, or can show it as plain text (`type={props.type ?? "text"}`), and would auto-merge (`AGENTS.md`, Stop and ask: login, leaks). Smallest fix: add `web/src/ui/common.tsx` to the web sign-in bullet, drop it from the "left" sentence, and make G6's count 20.
+
+2. **Low.** Design 3, "The rules" bullet, `docs/project.md`. Its Style section is left to auto-merge ("the other parts"), but it holds security rules that agents build by: tables with secrets are never mounted, token routes go through `s.handle` where the owner is checked, per-IP limits go through `s.limited`, and `make lint` refuses `localStorage`. A docs-only pull request could loosen one and merge unseen. Smallest fix: add Style to the listed sections.
+
+## Decisions round 3
+
+1. **Applied.** `web/src/ui/common.tsx` is on the list; G6 counts 20 files.
+2. **Applied.** Style joins the listed sections of `docs/project.md`.
+
+Last round. Both fixes only add to the list. Nothing is open, so the plan is frozen.
