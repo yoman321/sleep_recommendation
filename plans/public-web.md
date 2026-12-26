@@ -188,3 +188,35 @@ Each claim was checked against the code. 10 applied, 3 applied another way, 0 re
 2. **Applied.** D6's EC2 list has every bullet. Where the edge runs is the EC2 task's choice; the list names the invariant it meets.
    - DISPUTE gates #6: accepted.
 3. **Applied.** D6 names the four `BACKLOG.md` edits.
+
+## Review round 2
+
+### invariants
+
+No findings.
+
+Round 1 fixes checked in the plan text, all present:
+
+- invariants #1 (D6: pull request body shows the CSP and the `apiBase` change), #2 (D6: 127.0.0.1 only, `HTTP_ADDR`, ports 80 and 443).
+- gates #1 to #8 (G5, G8, B2, G6, G7, Gates header, B1).
+- scope #1 (D3, G6, G7, old A3 gone), #2 (D6 EC2 list), #3 (D6 `BACKLOG.md` edits).
+
+U1, U2 and U3 under Open questions match the recorded answers.
+
+Cross-check:
+
+DISPUTE gates #1: the problem is real (`screens.ts` line 13 shows onboarding unless the step is `done`, and the page reads its token from `sessionStorage`), but the smallest fix is wrong. There is no PATCH; the route is `PUT /v1/users/{userID}` (`server.go` line 327), and it replaces the row. A body holding only `settings` sets `timezone` to `UTC` (`store/users.go` `Normalize`), which undoes the `America/Toronto` setup the same bullet needs, and leaves `display_name` empty. Fix: `PUT` the user with `display_name`, `timezone` `America/Toronto` and `settings` `{"onboarding_step":"done"}`. The `sessionStorage` init script stands.
+
+### gates
+
+1. **major**: B2, third bullet. It cannot pass as written, even after the work is done. A user from `gateway user create` has no `settings.onboarding_step`, so `stepFrom` gives `welcome` (`web/src/lib/onboarding.ts`) and `chooseScreen` shows onboarding (`web/src/lib/screens.ts`). `App.tsx` returns `<Onboarding>` before the dashboard and the banner, so there is no day line and no `/?oura=connected` banner. A CLI token also does not sign the browser in: the page reads it only from `sessionStorage`, and no screen takes a pasted token. Smallest fix: in the bullet, first mark onboarding done with `PUT /v1/users/{userID}` and the CLI token (`server.go` has no PATCH for users). PUT replaces the row, so send `display_name`, `"timezone":"America/Toronto"` (left out, it becomes UTC) and `"settings":{"onboarding_step":"done"}`. Then put the token and user id into `sessionStorage` (`TOKEN_KEY`, `USER_KEY`) with a Playwright init script before the page loads.
+
+### scope
+
+No findings. Checked only the parts changed in `5361f4b..807cc78`. The round 1 fixes for this lens landed, and the code claims in those parts hold.
+
+Cross-check:
+
+DISPUTE gates #1: the finding holds (`chooseScreen` in `web/src/lib/screens.ts` shows onboarding unless `stepFrom` is `done`; the page reads its token only from `sessionStorage`), but its fix does not run. There is no `PATCH`: the route is `PUT /v1/users/{userID}` (`gateway/internal/api/server.go` line 327). `PUT` takes a whole `UserInput`, and `Normalize()` turns a missing `timezone` into `UTC` (`gateway/internal/store/users.go` lines 38-39), so a body with only `settings` would lose the Toronto zone that B2 needs. Fix: `GET` the user, then `PUT` it back with `display_name`, `timezone`, `prep_minutes`, `default_sleep_need_minutes` and `settings.onboarding_step: "done"`. The `sessionStorage` part of the gates fix stands.
+
+Nothing to dispute in the invariants file.
