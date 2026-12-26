@@ -10,7 +10,7 @@ _Last updated: 2026-12-26 (phone-section-tabs built and verified, in build revie
 - Gates G1–G5 committed red in 447eda1 (17 new tests failed on values). Built: lib (tabs.ts, dayline nowTag), CSS/HTML/theme/icon, screen. Build notes in the plan.
 - Verified 2026-12-26 in Docker (`sleepplanner-dev`, own Postgres `tabs-testdb` on 127.0.0.1:55434): `make test-full` 0 (Go all ok, no skips; worker 283; web 122; phone 48), `vet`, `lint`, `build` 0.
 - Browser check (headless Chromium, Playwright image, fake gateway on 127.0.0.1:5180, harness in the session scratch area): 360x800, 390x844, 430x932, 844x390: no sideways or page scroll on any tab, tabs 56 px tall, bar on screen, tag clear. 1280x800: old layout, no bar.
-- Build review round 1 (three lenses): security a2e7a2b41db4a3daa, gates-plan aa40933f5a714f685, rules ae9afaa2b10d826f3.
+- Build review round 1 (three lenses, cross-checked, verified): 2 confirmed, both low, both fixed (BACKLOG line; PR body note). Detail: `plans/phone-section-tabs.impl-review.md`. No round 2.
 - Auto-merge: off. The diff edits `web/index.html` (on the `## Auto-merge` list) and a Stop-and-ask (product direction) came up.
 - After merge: restart `make web-dev` in the main folder. No package, migration, gateway or worker change.
 
