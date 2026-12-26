@@ -150,13 +150,13 @@ A `feature` pull request turns on GitHub auto-merge by itself (`feature` skill, 
 - Deploy, Docker, CI, server config: `.github/`, `deploy/`, `.dockerignore`.
 - The web app's token, sign-in, settings and page shell: `web/index.html`, `web/src/main.tsx`, `web/src/config.ts`, `web/src/lib/api.ts`, `web/src/lib/demo.ts`, `web/src/lib/onboarding.ts`, `web/src/lib/screens.ts`, `web/src/lib/settings.ts`, `web/src/ui/App.tsx`, `web/src/ui/Auth.tsx`, `web/src/ui/Onboarding.tsx`, `web/src/ui/Settings.tsx`, `web/src/ui/common.tsx`.
 - Other ways to leak or delete user data: `scripts/` (runs with every setting of the secrets file), and `.gitignore`, which keeps that file and the health-data snapshot out of this public repo.
-- The phone app: its token storage, sign-in, account and settings code, lint script, TypeScript and app config, and package files.
+- The phone app: its token storage, gateway address and HTTPS check, sign-in, account, settings, privacy and onboarding code, shared input code, app shell and entry point, lint script, TypeScript, bundler and app config, and package files.
 - Any migration: `db/migrations/`. Any new delete of stored data.
 - Dependencies: `web/package.json`, `web/package-lock.json`, or any new package file (Go's and Python's are under the folders above).
-- The check itself: `Makefile`, `.env.example`, `web/scripts/lint.ts`, `web/tsconfig.json`, `web/vite.config.ts`, `web/src/node-shims.d.ts`, `web/src/vite-env.d.ts`, or any new type-declaration file; any test deleted, skipped or loosened. A pull request runs its own copy of these, so it could turn its own check green.
+- The check itself: `Makefile`, `.env.example`, `web/scripts/lint.ts`, `web/tsconfig.json`, `web/vite.config.ts`, `web/src/node-shims.d.ts`, `web/src/vite-env.d.ts`, or any new type-declaration file, makefile, .env file or build config file; any test deleted, skipped or loosened. A pull request runs its own copy of these, so it could turn its own check green.
 - The rules: `AGENTS.md`, `CLAUDE.md`, `.claude/`, and in `docs/project.md` the Commands, Style, Invariants, Auto-merge, and Agents and skills sections and the Paid calls line.
 
-The check is the GitHub job `checks` (`.github/workflows/ci.yml`): `make setup`, `test-full` with database tests (a skipped test fails it), `vet`, `lint`, `build`. A ruleset on `main` requires it for every merge, the owner's too. A branch made before `ci.yml` needs `origin/main` merged in, or the check never starts.
+The check is the GitHub job `checks` (`.github/workflows/ci.yml`): `make setup`, `test-full` with database tests (a test that is skipped, marked todo or expected to fail turns it red), `vet`, `lint`, `build`. A ruleset on `main` requires it for every merge, the owner's too. A branch made before `ci.yml` needs `origin/main` merged in, or the check never starts.
 
 Turn it off (the user's call): `gh api -X PATCH repos/yoman321/sleep_recommendation -F allow_auto_merge=false`. Drop the rule on `main`: `gh api repos/yoman321/sleep_recommendation/rulesets` lists its id, then `gh api -X DELETE repos/yoman321/sleep_recommendation/rulesets/<id>`.
 
