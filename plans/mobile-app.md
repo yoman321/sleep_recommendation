@@ -14,7 +14,9 @@ Asked by the user: "I want to try this app on my phone for myself actually, buil
 6. A person cannot see what is kept, where, and who sees it. Trust needs plain words that are true.
 7. How others get the app (A3, answered): a free Android APK later; iPhone users use the web app from a link. The code does not depend on it.
 
-**Done when:** G1–G14 seen failing first, then pass; `make test-full`, `vet`, `lint`, `build` exit 0 with mobile in them; `expo export` for android and ios holds `Can't reach the sleep planner right now` (from `web/src/lib/api.ts`); once public-api's URL exists, on a phone in Expo Go: sign in, the demo, the dashboard times match the web page's, and Delete my account ends on sign-in.
+**Done when** (all run by this PR's session, under Node 26, A4): G1–G14 seen failing first, then pass; `make test-full`, `vet`, `lint`, `build` exit 0 with mobile in them; `expo export` for android and ios holds `Can't reach the sleep planner right now` (from `web/src/lib/api.ts`), its output pasted in the PR.
+
+**After merge** (the user, written to `handoff.md` and `BACKLOG.md`, not part of Done): on a phone in Expo Go, once public-api's URL exists: sign in, the demo, dashboard times match the web page's, Privacy opens from sign-in and Settings, Delete my account ends on sign-in.
 
 ## Design
 
@@ -24,14 +26,15 @@ Asked by the user: "I want to try this app on my phone for myself actually, buil
 - `src/ui/`: `App.tsx`, `Auth.tsx`, `Dashboard.tsx`, `Onboarding.tsx`, `Settings.tsx`, `Privacy.tsx`, `common.tsx` (`Field`, `Notice`, `Button`, `Fold` for `<details>`, `ZoneField`, `useSubmit`, `useLoad`, `useNow`), `Icons.tsx` (Views/Text). Thin: they place what lib returns.
 - `src/lib/` (no React or native import, so `node --test` runs it):
   - `config.ts` `baseCheck(v)`: unset → `http://127.0.0.1:8090`; `https://<host>[:port]` ok; `http://` only for `localhost`, `127.0.0.1`, `[::1]`; a path, query, user or other scheme → `{ok:false, message}`. String rules, no `new URL` (RN's lacks getters). Only `src/config.ts` reads `process.env.EXPO_PUBLIC_API_URL`; a bad value shows an error screen.
-  - `routes.ts`: the route is a state value holding web's hash strings, so `chooseScreen` is reused. `mobileScreen(route, s)`: `"#/privacy"` → `privacy` in any state, else `chooseScreen`. `routeFor`, `backRoute` (Android `BackHandler`; privacy goes back to where it came from). `mobileLinks(me)`: `topLinks(me)`, plus `privacy` before `leave_demo` for a demo user.
+  - `routes.ts`: the route is a state value holding web's hash strings, so `chooseScreen` is reused. `mobileScreen(route, s)`: `"#/privacy"` → `privacy` in any state, else `chooseScreen`. `backRoute` (Android `BackHandler`; privacy goes back to where it came from). `mobileLinks(me)`: `topLinks(me)`, plus `privacy` before `leave_demo` for a demo user. `privacyEntry(screen, me)`: whether a screen shows the Privacy link (login, settings, a demo user's dashboard).
   - `colors.ts`: `palette(vars)` strips `--t-` from `themeFor(...).vars`; `MOBILE_PAIRS`, the fg/bg pairs the screens use; `arcDots(n)` on web's sky curve (`top = 132 − 440·t(1−t)`, as `skyBody`).
-  - `words.ts`: `greeting`, `longDay` (fixed English names, no `toLocale*`), `message`, `OURA_WORDS`, `GCAL_WORDS`, `zoneOk`. Copied from `web/src/ui/` (not lib; BACKLOG: move to lib).
+  - `words.ts`: `greeting`, `longDay` (fixed English names, no `toLocale*`), `message`, `zoneOk`. `greeting` and `message` are copied from `web/src/ui/` (not lib); G6 reads web's `message` source so the copy cannot drift (BACKLOG: move both to lib).
   - `stats.ts` `nightStats(detail)`: last night's 7 stats, `DASH` for null.
   - `store.ts` (Design 3), `account.ts` (Design 5), `privacy.ts` (Design 6).
 - `App.tsx`: `createApi({ base, fetch: (u, i) => fetch(u, i), storage, onLoggedOut })`; colours from `themeFor` each minute and on `AppState` `active`; `StatusBar` from `theme.scheme`; times via `clock` in the person's zone.
 - Zone field: Hermes may lack `Intl.supportedValuesOf`: the phone's zone plus a text box checked by `zoneOk`.
-- Connect Oura / Google Calendar: `Linking.openURL(authorize_url)`; connections read again on `AppState` `active`. Works only once the gateway's callbacks are reachable from the phone (public-api).
+- Oura and Google Calendar: the phone shows connection state only (`api.connections`, `isConnected`), with one line: "Connect it on the web page." The onboarding ring step shows the same, with Next / Skip for now. No authorize URL is opened from the phone (Out of scope).
+- `Linking.openURL` is used once: the source link on the Privacy screen, on a tap.
 - `metro.config.js`: `expo/metro-config` default plus `watchFolders: [../web/src/lib]`; Metro tries the exact file name first, so `./api.ts` imports resolve.
 
 ### 2. Reuse, not copy
@@ -40,32 +43,35 @@ Relative imports (`../../../web/src/lib/api.ts`); web's lib imports nothing outs
 
 ### 3. Token store
 
-`store.ts` `loadStore(backend)`: reads `TOKEN_KEY`, `USER_KEY` once (`getItemAsync`), then is the sync `KeyValueStore` `createApi` needs. Writes change memory, then queue `setItemAsync`/`deleteItemAsync` in order. `flush()` waits and rejects if a write failed. `src/secure.ts` (native only) binds expo-secure-store with `keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Screen is `loading` until the store loads. Sign out: `api.logout()`, then `flush()`.
+`store.ts` `loadStore(backend)`, `backend` being `{ get(k), set(k, v), delete(k) }` (all async): reads `TOKEN_KEY`, `USER_KEY` once, then is the sync `KeyValueStore` `createApi` needs. Writes change memory, then queue `backend.set`/`backend.delete` in order. `store.ts` never names expo-secure-store; the native calls exist only in `src/secure.ts`. `flush()` waits and rejects if a write failed. `src/secure.ts` (native only) binds expo-secure-store with `keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY`. Screen is `loading` until the store loads. Sign out: `api.logout()`, then `flush()`.
 
 ### 4. Checks in make
 
-- `mobile/scripts/lint.ts`: imports `findings` from `web/scripts/lint.ts`, adds bans: `AsyncStorage`, `WebView`, `react-native-webview`, `innerHTML`, `dangerouslySetInnerHTML`, `sessionStorage`, `toLocaleTimeString`, `toLocaleDateString`, `hour12`, `h12`, `XMLHttpRequest`, `energy_kcal`, `avg_heart_rate`, `calories`. One outside URL is allowed: exactly `https://github.com/yoman321/sleep_recommendation`, only in `src/lib/privacy.ts`. Counts: `fetch(` 1 (App.tsx), `process.env` 1 (`src/config.ts`), `setItemAsync(` 1 (`src/secure.ts`, with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`); the G9 check. Walks `src`, `scripts`, `index.ts`, `app.json`.
+- `mobile/scripts/lint.ts`: runs `findings` from `web/scripts/lint.ts`, then drops exactly one kind of finding: the outside-URL finding for exactly `https://github.com/yoman321/sleep_recommendation` in `src/lib/privacy.ts`. It adds bans: `AsyncStorage`, `WebView`, `react-native-webview`, `innerHTML`, `dangerouslySetInnerHTML`, `sessionStorage`, `toLocaleTimeString`, `toLocaleDateString`, `hour12`, `h12`, `XMLHttpRequest`, `energy_kcal`, `avg_heart_rate`, `calories`. Counts over the walked files: `fetch(` 1 (`src/ui/App.tsx`), `process.env` 1 (`src/config.ts`), `setItemAsync(` 1 (`src/secure.ts`, on a line holding `WHEN_UNLOCKED_THIS_DEVICE_ONLY`), files importing `expo-secure-store` 1 (`src/secure.ts`); and the copy check (G9). It walks `src`, `index.ts`, `app.json`; not `scripts/` (the ban list lives there) nor `tests/` (they hold banned samples). `web/src/lib` is linted by web's own lint only; the mobile bans do not apply to it (accepted: it imports nothing and touches no storage).
 - `Makefile`: `MOBILE_TEST := cd mobile && node --test 'tests/*.test.ts'` in `test-unit`, `test-full`; `cd mobile && node_modules/.bin/tsc --noEmit -p .` in `vet`; `@node mobile/scripts/lint.ts` in `lint`; `mobile-setup` (`npm ci`); `mobile-dev` (Metro on `127.0.0.1:8091`; gateway via `HTTP_ADDR=127.0.0.1:8090 make run`, 8080 here is the LLM); `setup` calls `mobile-setup`.
 - Docs, mobile parts only: `README.md`; `docs/project.md` (commands, Stack, Style, invariants I1 and I2 below); `docs/architecture.md` (new "Phone app" part, and `deleteUser`); `BACKLOG.md`; `handoff.md`.
 
 ### 5. Delete my account
 
 - `web/src/lib/api.ts` (approved 2026-12-25; the only `web/` change, web's UI does not use it yet): `Api.deleteUser(me: User): Promise<void>` = `call("DELETE", base + "/v1/users/" + encodeURIComponent(me.id), { token: true })`, then `clear()`, as `logout` clears. An error throws before `clear()`, so the token stays (a 401 already clears in `call`). The route exists: `DELETE /v1/users/{userID}` (`server.go:322`, owner checked, 204, rows go by `ON DELETE CASCADE`).
-- `account.ts`: `confirmDelete(typed)` true only for `DELETE` after trim, case kept. `deleteAccount(api, me, store)`: `deleteUser`, then `flush()`; returns `"deleted"` or `"deleted_phone_kept"` (flush failed; the token no longer works anyway); a delete error throws.
-- Settings card "Delete my account" (normal users only; demo users have no Settings): what goes, a text box, the button enabled only when `confirmDelete`; then route `#/login`.
+- `account.ts`: `confirmDelete(typed)` true only for `DELETE` after trim, case kept; the button's `disabled` is `!confirmDelete(typed)`. `deleteAccount(api, me, store)`: `deleteUser`, then `flush()`; returns `"deleted"` or `"deleted_phone_kept"` (flush failed; the token no longer works anyway); a delete error throws, the person stays signed in and sees `message(e)`. `afterDelete(result)`: `{ route: "#/login", notice }`, the notice saying the phone could not remove its sign-in only for `"deleted_phone_kept"`.
+- Settings card "Delete my account" (normal users only; demo users have no Settings): what goes, a text box, the button.
 
 ### 6. Privacy screen
 
-`privacy.ts` `PRIVACY: { heading, lines: string[], cites: string[] }[]`, plain text, six sections; `Privacy.tsx` only shows it. Reached from the sign-in screen, Settings, and a demo user's top bar. Each `cites` entry is a phrase copied word for word from `docs/project.md` Invariants (I1, I2 once added):
+`privacy.ts` `PRIVACY: { heading, lines: string[], cites: string[] }[]`, plain text, six sections; `Privacy.tsx` only shows it. Each `cites` entry is a phrase copied word for word from `docs/project.md` `## Invariants`; I1 and I2 are cited by their full sentences below, which G13 holds fixed. The lines, word for word (G13):
 
-1. What is kept: email, password only as a PBKDF2 hash; profile and settings; from Oura sleep, readiness, activity, workouts, and Oura's answers as received; from Google Calendar busy start and end only, never title, people or place; your logs; nights and plans. Cites: `busy_blocks` hold start, end and `tz` only; Passwords are stored only as PBKDF2; `raw_payloads` is append-only.
-2. Where: one Postgres database on the server that runs this app, not on the phone; the phone keeps only your sign-in, in its keychain. Cites: I1.
-3. Who sees it: only someone with your sign-in, and only your own rows; Oura and Google keys stored only encrypted, never shown; server logs hold no data. Whoever runs the server can read its database: said plainly. Cites: needs a Bearer token; OAuth tokens are stored only AES-GCM encrypted; Request logs hold method, route pattern, status and duration.
-4. What is never sent: no trackers, analytics or ads; Claude sees only the recap's lines, only with AI advice on; a demo account never. Cites: I2; `settings.ai_advice`; The prompt holds the recap's lines; A demo user is never sent to a model.
-5. Delete everything: Settings → Delete my account removes every row, Oura's raw answers too, at once; signing out removes the sign-in from this phone. Cites: Deleting a user deletes every row they own; I1.
-6. Source code: `https://github.com/yoman321/sleep_recommendation` (A9). Cites: I2.
+1. **What is kept.** "Your email address, and your password only as a salted PBKDF2 hash." "Your name, time zone, sleep need, morning prep time and settings." "From Oura: your sleep, readiness, activity and workouts, and Oura's answers as they were received." "From Google Calendar: only the start and end of busy times, never the title, people or place." "Your own logs, your nights and your plans." "A record of each sign-in mail sent to you, cleared once it is older than 24 hours, the next time the server sends a sign-in mail." Cites: `busy_blocks` hold start, end and `tz` only; Passwords are stored only as PBKDF2-HMAC-SHA256; `raw_payloads` is append-only. (Mail record: `auth_emails`, cleared lazily in `store/email_auth.go:273`.)
+2. **Where.** "Everything above is kept in one database on the server that runs this app, not on your phone." "Your phone keeps only your sign-in (a token and your user id), in its keychain." Cites: I1.
+3. **Who can see it.** "The app shows your data only to someone signed in as you." "Your Oura and Google keys are stored only encrypted and are never shown." "Server logs never hold your data: only the kind of request, its status and how long it took." "Sign-in codes reach you by email, through the server's mail service." "Whoever runs the server can read its database." Cites: needs a Bearer token; OAuth tokens are stored only AES-GCM encrypted; Request logs hold method, route pattern, status and duration.
+4. **What is never sent.** "The app has no trackers, analytics or ads." "With AI advice on, Claude (Anthropic) gets only the morning summary lines, never a table of your nights." "With AI advice off, nothing is sent to Claude." "A demo account is never sent to Claude." Cites: I2; is never sent to a model; never a per-night table; A demo user is never sent to a model.
+5. **Delete everything.** "Settings, then Delete my account, removes your account and every row linked to it at once, Oura's raw answers and your sign-in mail records included." "Signing out deletes your sign-in from this phone." Cites: Deleting a user deletes every row they own, `raw_payloads` included; I1. (Every mail record of an account's address is linked to it: `Claim` at verify, `api/email_auth.go:296`; `SetEmail`, `store/email_auth.go:178`; so all cascade. Unlinked records exist only for addresses with no account.)
+6. **Source code.** "The app's source code: https://github.com/yoman321/sleep_recommendation" Cites: I2.
 
-New invariants, added to `docs/project.md` in this PR: **I1** = A2. **I2**: the phone app reaches only the gateway: no analytics, trackers or ads; its one outside URL is the source link (`mobile/scripts/lint.ts`).
+New invariants, added to `docs/project.md` `## Invariants` in this PR, word for word:
+
+- **I1**: "The phone app keeps its token and user id only in the OS keychain or keystore, through expo-secure-store with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`: never AsyncStorage, a file, a URL or a log. It stays across restarts; signing out or deleting the account deletes it (`plans/mobile-app.md`)."
+- **I2**: "The phone app sends data only to the gateway: no analytics, trackers or ads. The one outside page it opens is the source link, on a tap (`mobile/scripts/lint.ts`)."
 
 ### 7. App identity (A3-neutral)
 
@@ -91,17 +97,17 @@ Unit, `node --test`, in `mobile/tests/`, no network, no database.
 
 - G1 `config.test.ts`: ok and the same string for `https://sleep.example.org`, `https://sleep.example.org:8443`, `http://127.0.0.1:8090`, `http://localhost:8090`, `http://[::1]:8090`; `http://127.0.0.1:8090` for unset and `""`; `ok:false` for 8 of 8: `http://192.168.1.5:8090`, `http://sleep.example.org`, `https://a.org/`, `https://a.org/v1`, `https://a.org?x=1`, `https://u@a.org`, `ftp://a.org`, `sleep.example.org`.
 - G2 `store.test.ts`, fake backend: 2 reads at load; token → `hasToken()`; login via `createApi` → ops `[set token, set user]`; logout → `[…, del token, del user]`, 0 keys; a 401 → 0 keys; a failing delete → `flush()` rejects.
-- G3 `routes.test.ts`: `mobileScreen(routeFor(s))` = `s` for all 9 web screens; `#/privacy` → `privacy` signed out, loading, demo and normal (4 of 4); `backRoute`: signup, forgot → `#/login`; verify → `#/signup`; reset → `#/forgot`; settings → `#/`; dashboard, login → null; demo on `#/settings` → dashboard; `mobileLinks`: normal `[today, settings]`, demo `[today, privacy, leave_demo]`.
-- G4 `colors.test.ts`: `palette` key count = `themeVars` count, each `#RRGGBB`; `MOBILE_PAIRS` not in `TEXT_PAIRS`: 0; each ≥ 4.5:1 at 1440 minutes × 3 looks, plus web G3's wake/bed days.
-- G5 `arc.test.ts`: `arcDots(10)` has 11; dot 0 `{0,132}`, dot 5 `{50,22}`, dot 10 `{100,132}`; `skyBody` at 15 hours on the curve within 0.01.
-- G6 `words.test.ts`: `greeting` 04:59, 05:00, 12:00, 18:00 → night, morning, afternoon, evening; `longDay("2026-12-25")` = `Friday, December 25`, `longDay("2027-02-28")` = `Sunday, February 28`; `message` = web's strings for `rate_limited`, the 4 `not_configured` cases, a lowercase message; `zoneOk` `Europe/Paris` true, `Mars/Base` and `""` false.
+- G3 `routes.test.ts`, `mobileScreen(route, state)` table (10 rows): no token with `""`, `#/signup`, `#/verify`, `#/forgot`, `#/reset` → login, signup, verify, forgot, reset; token, `me` null → loading; `onboarding_step` `sleep` → onboarding; done, `""` → dashboard; done, `#/settings` → settings; demo done, `#/settings` → dashboard. `#/privacy` → privacy for no token, loading, demo, normal (4 of 4). `backRoute`: signup, forgot → `#/login`; verify → `#/signup`; reset → `#/forgot`; settings → `#/`; dashboard, login → null. `mobileLinks`: normal `[today, settings]`, demo `[today, privacy, leave_demo]`. `privacyEntry`: login true, settings true, normal dashboard false, demo dashboard true, onboarding false.
+- G4 `colors.test.ts`: `palette` key count = `themeVars` count, each `#RRGGBB`; `MOBILE_PAIRS` not in `TEXT_PAIRS`: 0; each ≥ 4.5:1 in 3 looks at every 15 minutes for wake/bed `[6.75, 22.75]`, `[5, 21]`, `[9.5, 1.5]`, `[7.5, 20.5]`, `[5.5, 0.5]`, `[14, 6]` (web G3's `DAYS`), and at every minute for `[6.75, 22.75]`.
+- G5 `arc.test.ts`: `arcDots(10)` has 11; dot 0 `{0,132}`, dot 5 `{50,22}`, dot 10 `{100,132}`; for wake/bed `[6.75, 22.75]` and `[9.5, 1.5]`, `skyBody` at h = 0, 1.5, …, 22.5 (16 hours) is on the curve within 0.01.
+- G6 `words.test.ts`: `greeting` 04:59, 05:00, 12:00, 18:00 → `Good night`, `Good morning`, `Good afternoon`, `Good evening`; `longDay("2026-12-25")` = `Friday, December 25`, `longDay("2027-02-28")` = `Sunday, February 28`; the gate reads `web/src/ui/common.tsx`, takes the 6 string literals after `return ` in `message`, and asserts mobile's `message` gives exactly those 6 for `rate_limited`, Oura, Google Calendar, demo and email `not_configured`, and a non-`ApiError`; a lowercase `ApiError` message comes back capitalised; `zoneOk` `Europe/Paris` true, `Mars/Base` and `""` false.
 - G7 `stats.test.ts`: all-null → 7 values, all `—`; efficiency 0 → `0%`; lowest heart rate 48 → `48 bpm`.
-- G8 `lint.test.ts`: each banned sample 1 finding; the source URL in `src/lib/privacy.ts` 0, in another file 1, `https://github.com/other` in privacy.ts 1; real tree 0; counts `fetch(` 1, `process.env` 1, `setItemAsync(` 1.
-- G9 `nocopy.test.ts`: web lib exports N > 0; mobile declarations with those names 0; files importing `createApi` from `web/src/lib/api.ts` ≥ 1.
-- G10 `make_config.test.ts`: `vet`, `lint`, `test-unit`, `test-full` recipes each name `mobile`; `mobile-dev` holds `8091` and localhost.
+- G8 `lint.test.ts`: each banned sample 1 finding; the source URL in `src/lib/privacy.ts` 0, in another file 1, `https://github.com/other` in privacy.ts 1; a `setItemAsync(` sample in `secure.ts` without `WHEN_UNLOCKED_THIS_DEVICE_ONLY` 1; an `expo-secure-store` import in another file 1; real tree 0; counts `fetch(` 1, `process.env` 1, `setItemAsync(` 1, `expo-secure-store` importers 1.
+- G9 `nocopy.test.ts`: web lib exports N > 0; mobile declarations with those names 0; files calling `createApi(` exactly 1 (`src/ui/App.tsx`), and it imports it from `web/src/lib/api.ts`.
+- G10 `make_config.test.ts`: the `test-unit` and `test-full` recipes hold `cd mobile && node --test 'tests/*.test.ts'` (via `MOBILE_TEST`); `vet` holds `cd mobile && node_modules/.bin/tsc --noEmit -p .`; `lint` holds `node mobile/scripts/lint.ts`; `mobile-dev` holds `8091` and binds localhost.
 - G11 `delete_user.test.ts`, fake fetch and store: `deleteUser(me)` on 204 sends 1 request, method `DELETE`, URL `<base>/v1/users/<id>`, `Authorization: Bearer <token>`; then 0 keys. On 500: rejects with `ApiError` status 500; 2 keys left, token unchanged.
-- G12 `account.test.ts`: `confirmDelete`: `DELETE`, ` DELETE ` true; `delete`, `DELET`, `""` false (5 of 5). `deleteAccount`: calls in order `[deleteUser, flush]`; flush failure → `"deleted_phone_kept"`; delete failure → throws, flush calls 0.
-- G13 `privacy.test.ts`: 6 sections; every section has ≥ 1 cite, and cites missing from the `## Invariants` part of `docs/project.md`: 0; `https://` count in `PRIVACY` 1, equal to the source URL; text holds `start and end`, `encrypted`, `AI advice`, `demo`, `Delete my account`, `every row`, `no trackers`.
+- G12 `account.test.ts`: `confirmDelete`: `DELETE`, ` DELETE ` true; `delete`, `DELET`, `""` false (5 of 5). `deleteAccount`: calls in order `[deleteUser, flush]`; flush failure → `"deleted_phone_kept"`; delete failure → throws, flush calls 0. `afterDelete`: route `#/login` for both results; notice null for `"deleted"`, non-null for `"deleted_phone_kept"`.
+- G13 `privacy.test.ts`: 6 sections, headings as in Design 6; the 20 lines equal Design 6's, word for word, in order; every section has ≥ 1 cite, and cites missing from the `## Invariants` part of `docs/project.md`: 0; that part holds the I1 and I2 sentences of Design 6 word for word (2 of 2); `https://` count in `PRIVACY` 1, equal to the source URL.
 - G14 `app_config.test.ts`: `app.json` `expo.version` `1.0.0`, `ios.bundleIdentifier` and `android.package` `io.github.yoman321.sleepplanner`; `extra.eas` and `updates.url` absent.
 
 ## Assumptions
@@ -109,20 +115,20 @@ Unit, `node --test`, in `mobile/tests/`, no network, no database.
 - A1 (approved 2026-12-25): exact pins `expo` 58.1.5, `react` 19.3.0, `react-native` 0.88.2, `expo-secure-store` 58.0.4, `react-native-safe-area-context` 5.11.1; dev `typescript` 7.0.2, `@types/react` 19.3.4. No svg, chart, navigation or state library.
 - A2 (approved 2026-12-25; becomes I1 in `docs/project.md`): the phone keeps its token only in the OS keychain/keystore via expo-secure-store (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`), never AsyncStorage, files, a URL or a log; it stays across restarts; signing out deletes it.
 - A3 (answered by the user 2026-12-25: "APK + iPhone web app"): other people get a free Android APK (for example on GitHub Releases); iPhone users use the web app from a link, since iPhone has no free install for others. Building and hosting the APK is a follow-up (BACKLOG), as is hosting the web app (public-api). This PR tests through Expo Go only, on the user's own phones.
-- A4: mobile targets need Node 26 (Expo 58's `engines`). This server has no Node: verify runs where Node is.
+- A4: every verify run needs Node 26 (Expo 58's `engines`), which also meets web's "Node 25+". On this server, which has no Node, the tools run in Docker (`node:26-bookworm`). The mobile steps in `make` never skip when `mobile/node_modules` is missing: verify must not pass without mobile.
 - A5, after install, before gates: `expo start --help` (port, localhost flags), `registerRootComponent`, `expo/metro-config`, Babel on `watchFolders` files, RN types plus `DOM` lib on web's `RequestInit`/`Response`.
 - A6, after install and on the phone: RN 0.88 `URLSearchParams(obj).toString()` (`readUrls`); Hermes `formatToParts` with `timeZone` and `hourCycle: "h23"` (`time.ts`). A failure → Q5.
 - A7: unset API URL → `http://127.0.0.1:8090` (matches `mobile-dev`).
 - A8: bundle id and package `io.github.yoman321.sleepplanner`.
-- A9: the source link is this repo's `origin` (`.git/config`). Others can open it only if the repo is public: the user's choice, not this PR's.
+- A9: the source link is this repo's `origin` (`.git/config`), and the repo is public (checked by the main session with `gh`, 2026-12-25).
 
 ## Out of scope
 
-To `BACKLOG.md`: move `message`, `OURA_WORDS`, `GCAL_WORDS` into `web/src/lib`; Delete my account on the web page; Oura/Google connect from the phone (public callbacks); store or APK builds (EAS, TestFlight, Play, GitHub Releases); push notifications; `make build` exporting the mobile bundle.
+To `BACKLOG.md`: move `message` and `greeting` into `web/src/lib`; Delete my account on the web page; Oura/Google connect from the phone (needs public callbacks; I2 would then name those pages); APK and store builds (EAS, GitHub Releases); push notifications; `make build` exporting the mobile bundle; the after-merge phone check.
 
 ## Open questions
 
-- Q4 (decided by the main session 2026-12-25, nothing in this PR opens a port): the API is reached only through public-api's HTTPS URL (`EXPO_PUBLIC_API_URL`), or a local URL on the same device; `baseCheck` refuses plain HTTP off the device, so no security rule changes. Metro on this server stays on `127.0.0.1:8091`. The README lists the user's own options to reach Metro from a phone, each run by the user: Metro on the Mac on home Wi-Fi, an `ssh -L` forward bound to the Mac's LAN address, or Android over USB with `adb reverse`. Until the public URL exists, the phone app can show only its sign-in screen's error, the Privacy screen and the error for an unreachable gateway.
+- Q4 (decided by the main session 2026-12-25, nothing in this PR opens a port): the API is reached only through public-api's HTTPS URL (`EXPO_PUBLIC_API_URL`), or a local URL on the same device; `baseCheck` refuses plain HTTP off the device, so no security rule changes. Metro on this server stays on `127.0.0.1:8091`. The README lists the user's own options to reach Metro from a phone, each run by the user: Metro on the Mac on home Wi-Fi, an `ssh -L` forward bound to the Mac's LAN address, or Android over USB with `adb reverse`. The `ssh -L` option puts the dev bundler (not the API) on the user's Wi-Fi: the README marks it as the user's call, and the PR body flags it for their yes. Until the public URL exists, the phone app can show only its sign-in screen's error, the Privacy screen and the error for an unreachable gateway.
 - Q5 (Stop and ask, only if A6 fails): a small `web/src/lib` change (`readUrls` query building, or `Intl` in `time.ts`). Beyond `deleteUser`, `web/` is off-limits.
 - public-api also edits `README.md`, `docs/project.md`, `handoff.md`: this work touches only their mobile parts and two new invariants; merge order may need a rebase.
 
@@ -207,3 +213,42 @@ DISPUTE scope #7 (G14 part): G14 passes only once `app.json` exists and fails fi
 11. LOW (added after cross-check). DISPUTE gates #6, in part: its fix adds new lib functions (`deleteEnabled`, `afterDelete`, `linksFor`) for UI flow. That grows scope. Keep only `deleteEnabled` and `afterDelete`, because the user asked for delete. Move "Privacy reachable from sign-in and Settings" to a manual Expo Go check. DISPUTE gates #7 in part: asserting exact command strings in G10 is more config-grepping. My #7 (drop G10 and G14) stands.
 
 9. LOW. Design 1 lists `Icons.tsx`, `ZoneField` with a text-box fallback, `arcDots` and `colors.ts` with `MOBILE_PAIRS`, and `BackHandler` back-route logic. Together they rebuild web's whole visual layer (the sky arc, the themes) on the phone. Fix: ship the plain dashboard first (stats, plan, times) with the theme colours. Move the sky arc and G5 to BACKLOG unless the user asked for it.
+
+## Decisions round 1
+
+### invariants
+
+1. **Applied.** Design 3: `store.ts` calls only `backend.set/delete`; Design 4 and G8: the `setItemAsync(` line in `secure.ts` must hold `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, and `secure.ts` is the only `expo-secure-store` importer.
+2. **Applied another way.** I checked the code. `Claim` at verify (`api/email_auth.go:296`) and `SetEmail` (`store/email_auth.go:178`) link every mail row of an account's address to that account, so they all cascade; rows with a null `user_id` belong only to addresses with no account. "Every row" was true. Still reworded to "every row linked to it, … your sign-in mail records included", the mail record added to section 1 with its real clean-up (older than 24 h, at the next sign-in mail sent: `store/email_auth.go:273`, not a timer), and G13 now pins every line word for word.
+3. **Applied.** Connect is off the phone (scope #1), so I2 now reads "sends data only to the gateway … the one outside page it opens is the source link, on a tap".
+4. **Applied.** Section 2 says "a token and your user id". I1 and I2 are written word for word in Design 6 and G13 asserts both sentences in `docs/project.md`. Cites of existing invariants stay; they are phrases from fixed text.
+5. **Applied.** Design 4 states the filter (that one URL, that one file); G8 keeps its three cases. Not linting `web/src/lib` with the mobile bans is accepted and stated.
+6. **Applied.** Same fix as scope #1.
+
+### gates
+
+1. **Applied.** The lint walk skips `scripts/` and `tests/`; Design 4 names the file each count covers.
+2. **Applied.** As invariants #1, plus two G8 samples (a call without the option, an import elsewhere), each 1 finding.
+3. **Applied.** G3 is now a 10-row (state, route) table plus 4 privacy rows; the demo case moved into it.
+4. **Applied.** G6 reads `web/src/ui/common.tsx` and compares `message`'s 6 return literals; `OURA_WORDS`/`GCAL_WORDS` are dropped (scope #1). G5 names wake/bed pairs and 16 hours.
+5. **Applied.** With invariants #4.
+6. **Applied another way.** `confirmDelete` already drives the button (stated); added `afterDelete` (G12) and `privacyEntry` (G3, 5 cases). Demo has no Settings: already in G3 (`#/settings` → dashboard). No `linksFor`.
+7. **Applied.** G10 asserts the exact command strings.
+8. **Applied.** Done when: the session runs `expo export` in Node 26 (Docker on this server) and pastes the output in the PR. "the G9 check" now reads "the copy check (G9)".
+10. **Applied.** Same as invariants #5.
+11. **Applied.** G13 pins the exact mail-record and delete sentences.
+9. **Applied.** G4 lists web G3's `DAYS` pairs; G9 asserts exactly 1 file calls `createApi(`.
+
+### scope
+
+1. **Applied.** The phone shows connection state only, with "Connect it on the web page."; no authorize URL opens; `OURA_WORDS`/`GCAL_WORDS` dropped. Connect from the phone stays in Out of scope.
+2. **Applied.** Done when holds only what this PR's session runs; the phone check moved to "After merge" (`handoff.md`, `BACKLOG.md`).
+3. **Applied.** Copies cut to `greeting` and `message`; G6 reads web's `message` source; BACKLOG moves both to lib.
+4. **Applied another way.** A4: every verify run needs Node 26 (Docker `node:26-bookworm` here). No skip when `mobile/node_modules` is missing: a skip would let verify pass without mobile.
+5. **Applied another way.** The disputes hold: the user asked for the screen, and a claim check is the guard. `cites` stay but are no longer circular (exact I1/I2 sentences in G13), and every line is pinned word for word.
+6. **Applied.** A9: the repo is public (checked with `gh`).
+7. **Rejected.** G10 is how Goal 4 ("checked by `make`") and the Metro localhost bind are proven; G14 guards that the APK identity (A3 answered) carries no EAS id or updates URL, i.e. no hosted service. Both fail first.
+8. **Applied another way.** Q4 is decided by the main session and opens no port here. The `ssh -L` option exposes only the dev bundler, run by the user: the README marks it as their call and the PR body flags it.
+10. **Applied.** Same as scope #1.
+11. **Applied another way.** Delete helpers kept and gated; `privacyEntry` is one pure function, so it is gated rather than left to a manual check. Its dispute of gates #7 is rejected (see scope #7).
+9. **Rejected.** The brief asks for the option E main screen, whose hero is the sky arc; `arcDots` reuses web's formula and G5 pins it. The themes are web's own `themeFor`, reused.
