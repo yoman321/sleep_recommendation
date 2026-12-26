@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-25 (mobile-app, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (mobile-app, PR #45 open, merged with main after public-api). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
@@ -11,10 +11,16 @@ _Last updated: 2026-12-25 (mobile-app, PR open). Older detail: `git show 5a92c39
 - Gates G1–G14 committed red (0b7e6ef; output in the PR body). Built: phone lib, lint, `deleteUser`, app root, five screen files, Dashboard (04942d9).
 - Build review round 1 (`plans/mobile-app.impl-review.md`): 9 low findings, 0 high or medium; 8 fixed (82dbc07: lint counts widened, `globalThis` banned, `Linking` only on Privacy, password dropped after Verify/Reset, docs and plan text), 1 rejected (G9's no-copy guard). No round 2 needed.
 - Verified again after the fixes, 2026-12-25, in Docker: `make test-full` 0 (Go 10 packages ok, 100 API database tests passed and 0 skipped, worker 283 passed, web 105, phone 48); `vet`, `lint`, `build` 0. `expo export` for Android and iOS bundles both (637/635 modules) and both hold web's "Can't reach the sleep planner right now".
-- public-api told this session (2026-12-25, not merged): sign-up gains `invite_code` (403 `invalid_invite`), auth routes answer 429 `rate_limited`, big bodies 413 `too_large`. The phone already shows 429/413/403 messages; the invite field is in BACKLOG (needs web's `signup` type).
+- public-api (merged in #46, and merged into this branch 2026-12-26): sign-up gains `invite_code` (403 `invalid_invite`), auth routes answer 429 `rate_limited`, big bodies 413 `too_large`. The phone already shows 429/413/403 messages; the invite field is in BACKLOG (needs web's `signup` type).
 - Next: the PR is open for the user. After merge: the user tries it in Expo Go (README "Phone app"), and checks Hermes `Intl` times on a real phone (A6). Nothing was checked on a real phone yet.
 - Baseline on main, in the Docker dev image (`sleepplanner-dev`: make, Go 1.25, Node 26, Python 3.14; Postgres container `mobileapp-testdb` on 127.0.0.1:55433): `make test-full`, `vet`, `lint`, `build` all exit 0. The dev wrapper mounts the main repo so git works in the worktree (`TestSnapshotIgnored` needs it).
 - Packages installed in `mobile/node_modules` (471, Node 26 container). Checked: RN 0.88 `URLSearchParams(obj).toString()` encodes like the browser; `expo start` has `--port`, `--localhost`, `--offline`.
+
+## Done: public-api (PR #46, merged as 11dcab0)
+
+- Public HTTPS edge (Caddy on a DuckDNS name), per-IP limits on the auth routes and `POST /v1/demo/start` (429 with `Retry-After`), a 1 MiB body cap (413), security headers, invite-only signup (`SIGNUP=invite`, migration 0012, `gateway invite create`), the homeserver stack and worker image, and runbooks. Detail: `git show 9501ad1:handoff.md`, `plans/public-api.md`.
+- After merge, the user runs the runbooks in order: `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Agents cannot: `dev` has no sudo and no `/data/clients`.
+- The invite code field for web (and now the phone) is in BACKLOG.
 
 ## Done: option-e-screen (PR #44, merged as eecc301)
 
@@ -86,6 +92,7 @@ _Last updated: 2026-12-25 (mobile-app, PR open). Older detail: `git show 5a92c39
 
 ## Needs the user
 
+- public-api: run `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Update the `~/SERVER.md` line "the sleep planner's real Oura data stays on the Mac" once the data has moved (Q6; agents cannot edit it). Hand out invite codes with `docker compose exec gateway /gateway invite create`.
 0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed). After PR B merges: `make migrate` (0011), then restart the gateway and the worker.
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.

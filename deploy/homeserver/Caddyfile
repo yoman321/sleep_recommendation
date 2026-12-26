@@ -1,0 +1,10 @@
+# The HTTPS edge for the sleep planner (EDGE.md). Copy to /etc/caddy/Caddyfile and replace
+# PUBLIC_HOST with your DuckDNS name, e.g. sleep-xyz.duckdns.org. Caddy gets the Let's Encrypt
+# certificate itself (ports 80 and 443 forwarded) and sends plain http to https.
+#
+# No trusted_proxies: Caddy then ignores any X-Forwarded-For a caller sends and sets it to the
+# caller's real address, which the gateway keys its rate limits on. No log directive: no access log.
+PUBLIC_HOST {
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:18471
+}

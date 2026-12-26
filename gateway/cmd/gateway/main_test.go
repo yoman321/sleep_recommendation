@@ -72,6 +72,8 @@ var configEnv = []string{
 	"GCAL_API_URL", "DEMO_SNAPSHOT",
 	// mail_config.go
 	"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM",
+	// main.go, os.Getenv (plans/public-api.md)
+	"PUBLIC_URL", "TRUSTED_PROXIES", "SIGNUP",
 }
 
 // G3 (plans/fix-loadmail-env.md): configEnv names every setting the package

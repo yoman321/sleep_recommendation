@@ -33,8 +33,8 @@ Dev server and database (allowed without asking):
 make db-up                                       # Postgres in docker on localhost:55432
 LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@16 -l /opt/homebrew/var/log/postgresql@16.log start   # or Homebrew Postgres on :5432
 make migrate                                     # apply pending migrations
-make run                                         # gateway on 127.0.0.1:8080
-make admin ARGS='token create --user <id>'       # CLI: user create|list|set-email, token create|list|revoke
+make run                                         # gateway on 127.0.0.1:8080 (on homeserver set HTTP_ADDR=127.0.0.1:18470: 8080 is the shared LLM)
+make admin ARGS='token create --user <id>'       # CLI: user create|list|set-email, token create|list|revoke, invite create|list|revoke
 make smoke                                       # curl every endpoint (gateway must be running)
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
@@ -67,7 +67,7 @@ Check that the database tests ran, not skipped: from `gateway/`, `go test -count
 
 - `sleep_planner_test`: the test database. Use it freely. One Go test against it: `make test-one RUN=TestName PKG=./internal/api TEST_DATABASE_URL="postgres://localhost:5432/sleep_planner_test?sslmode=disable"`.
 - `sleep_planner_try`: scratch database for a paid test run.
-- `sleep_planner`: the user's real Oura data. Ask before reading it. One exception: `make demo-snapshot` reads it once, read only, run by the user (approved 2026-12-21, `plans/demo-account.md`). Agents never run it there; tests use fixtures.
+- `sleep_planner`: the user's real Oura data. Ask before reading it. After `deploy/homeserver/DATA-MOVE.md` the same data lives in the homeserver stack's database (`/data/clients/sleep-planner/`), which agents cannot reach and never read. One exception: `make demo-snapshot` reads it once, read only, run by the user (approved 2026-12-21, `plans/demo-account.md`). Agents never run it there; tests use fixtures.
 
 ### Routes
 
@@ -80,6 +80,7 @@ List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/a
 - HTTP is the standard library `net/http` ServeMux with method and wildcard patterns (`"GET /v1/users/{userID}"`, `r.PathValue`). No router or framework.
 - Logging is `log/slog`, JSON to stdout.
 - Postgres 16. Docker compose maps it to host port 55432; Homebrew Postgres uses 5432. `.env.example` points at 55432.
+- Public deploy (`plans/public-api.md`): `deploy/homeserver/compose.yaml`, a client stack on homeserver (gateway, worker from `worker/Dockerfile`, Postgres), the gateway published on `127.0.0.1:18471` only, behind Caddy on a DuckDNS name (`deploy/homeserver/Caddyfile`). The user deploys with `sudo deploy-app sleep-planner <ref>`; the runbooks are `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. homeserver has no Go or Node for dev: run the toolchain in a container on dev's rootless Docker.
 - The pool forces every session to UTC and scans `timestamptz` as UTC (`internal/db/db.go`).
 - Migrations are plain SQL in `db/migrations/NNNN_name.up.sql` and `.down.sql`, run by the gateway (`gateway migrate`, `gateway migrate down`). Database tests apply them on start.
 - Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights`, then tonight's plan in `recommendations`; with `PLANNER=claude` a model proposes the plan and advice and code checks them.
@@ -92,8 +93,9 @@ List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/a
 
 ## Style
 
-- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL. Exception: tables that hold secrets (`api_tokens`, `user_logins`, `auth_emails`) are never mounted; their stores are hand-written and no route returns their rows. The worker-only tables (`plan_runs`, `plan_batch_requests`) are never mounted either: only the worker writes them.
+- A new user-owned table is: a migration, a model, an `XInput` with `Normalize()` and `Args()`, a `tableSpec`, a field in `store.Store`, and one `mount(...)` line in `internal/api/server.go`. Never hand-write CRUD handlers or CRUD SQL. Exception: tables that hold secrets (`api_tokens`, `user_logins`, `auth_emails`, `invite_codes`) are never mounted; their stores are hand-written and no route returns their rows. The worker-only tables (`plan_runs`, `plan_batch_requests`) are never mounted either: only the worker writes them.
 - The five sign-in routes register through `s.handleAuth` (`internal/api/email_auth.go`), which refuses any other pattern.
+- Per-IP limits are applied only by `s.limited(pattern, h)` (`internal/api/ratelimit.go`), called by `handleAuth` and `mountDemo`; the client key is `clientKey` (`clientip.go`). Security headers, HSTS and the 413 body cap live in `withEdge` (`edge.go`), in `NewServerWithConfig`. Tests that go past the bursts set `Config.RateLimitOff`; `cmd/gateway` never does.
 - Routes that need a token register through `s.handle` (path has `/v1/users/{userID}`; the owner is checked). The four token-only routes with no id (`GET /v1/me`, `GET /v1/me/login`, `POST /v1/me/logout`, `POST /v1/me/password`) use `s.handleSelf`, which refuses any other pattern.
 - All input checks live in `Normalize()`, built from the helpers in `internal/store/validate.go` (`required`, `oneOf`, `validTZ`, `validDay`, `utcRange`, `trimPtr`, `utcPtr`, `jsonObject`, `validEmail`, `validPassword`, `validCode`).
 - A bad input returns `*store.ValidationError`. The API turns it into a 400 that names the field.
@@ -135,7 +137,7 @@ func (in *ConnectionInput) Normalize() error {
 - Deleting a user deletes every row they own, `raw_payloads` included.
 - Unknown JSON fields in a request are rejected with a 400.
 - Passwords are stored only as PBKDF2-HMAC-SHA256 (600000 rounds, 16-byte salt), email codes only as salted SHA-256. Neither is returned or logged. Emails are stored lowercase, ASCII, one login per address (`plans/email-auth.md`).
-- The `/v1/auth/` routes never tell whether an email has an account: signup and forgot answer the same bytes and send one mail either way, login has one 401 body, every bad code is one 400 body, none answers 409. At most 4 password hashes run at once (429 past that). A password reset revokes every other token of that user.
+- The `/v1/auth/` routes never tell whether an email has an account: signup and forgot answer the same bytes and send one mail either way, login has one 401 body, every bad code is one 400 body, none answers 409. With `SIGNUP=invite`, signup needs an invite code from `gateway invite create`: a missing, wrong, used or expired code gets one 403 body for every caller and sends no mail, and verify uses the code up when it makes the account. Invite codes are stored only as SHA-256 and shown once (`plans/public-api.md` U6). At most 4 password hashes run at once (429 past that). A password reset revokes every other token of that user.
 - A missing value stays null. Never fill it with zero or a guess.
 - A person whose `settings.ai_advice` is not missing or `true` is never sent to a model. The prompt holds the recap's lines, never a per-night table (`plans/recap-advice.md`).
 - `POST /v1/me/logout` revokes exactly the calling token, no other (`plans/web-app.md`).
@@ -143,7 +145,7 @@ func (in *ConnectionInput) Normalize() error {
 - The web page keeps its token only in `sessionStorage`: never in a URL, a log, a cookie or `localStorage`. Text from a plan or a model shows only as plain text, never as HTML.
 - The phone app keeps its token and user id only through expo-secure-store: on iOS in the keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, on Android encrypted with an Android Keystore key and, in an app build, kept out of backups by the `expo-secure-store` plugin. Never AsyncStorage, an unencrypted file, a URL or a log. It stays across restarts; signing out or deleting the account deletes it (`plans/mobile-app.md`).
 - The phone app sends data only to the gateway: no analytics, trackers or ads. The one outside page it opens is the source link, on a tap (`mobile/scripts/lint.ts`).
-- Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3), the five `POST /v1/auth/` routes, and `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1), but there is no TLS. The gateway listens on `127.0.0.1` only, and compose publishes every port on `127.0.0.1` only, until TLS exists.
+- Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3), the five `POST /v1/auth/` routes, and `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1). The gateway is reached from outside this machine only through the HTTPS edge (`deploy/homeserver/EDGE.md`), which ends TLS and forwards to a port published on 127.0.0.1 only. Every compose file publishes every port on 127.0.0.1 only, and the API is never served over plain HTTP beyond this machine. `X-Forwarded-For` is read only from peers in `TRUSTED_PROXIES`; `X-Forwarded-Proto` is never read. The `/v1/auth/` routes and `POST /v1/demo/start` are rate-limited per client IP (`plans/public-api.md`).
 
 ## Agents and skills
 

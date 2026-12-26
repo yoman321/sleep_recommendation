@@ -5,6 +5,7 @@
 //	gateway migrate down   roll back the latest migration, then exit
 //	gateway user ...   make or list users, or set a login email (internal/cli)
 //	gateway token ...  make, list or revoke API tokens (internal/cli)
+//	gateway invite ... make, list or revoke sign-up invite codes (internal/cli)
 //	gateway demo snapshot [--from-user ID] [--out PATH] [--force]
 //	                   write the demo's fixed snapshot, read only (internal/demo)
 //
@@ -20,6 +21,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -34,6 +36,7 @@ import (
 	"sleepplanner/gateway/internal/cli"
 	"sleepplanner/gateway/internal/db"
 	"sleepplanner/gateway/internal/demo"
+	"sleepplanner/gateway/internal/mail"
 	"sleepplanner/gateway/internal/providers/gcal"
 	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
@@ -65,6 +68,14 @@ type config struct {
 	// webAppURL is where the Oura callback sends the browser back
 	// (WEB_APP_URL). Empty: the callback answers JSON.
 	webAppURL string
+	// publicURL is the gateway's https origin behind the edge (PUBLIC_URL;
+	// plans/public-api.md, D5). Empty: no HSTS, localhost redirect defaults.
+	publicURL string
+	// trustedProxies are the peers whose X-Forwarded-For is read
+	// (TRUSTED_PROXIES). Nil: the server's default list (D1).
+	trustedProxies []netip.Prefix
+	// signupInvite: sign-up needs an invite code (SIGNUP=invite; D7).
+	signupInvite bool
 }
 
 func loadConfig() (config, error) {
@@ -90,10 +101,24 @@ func loadConfig() (config, error) {
 	if c.webAppURL, err = loadWebAppURL(os.Getenv("WEB_APP_URL"), c.corsOrigins); err != nil {
 		return c, err
 	}
+	if c.publicURL, err = loadPublicURL(os.Getenv("PUBLIC_URL")); err != nil {
+		return c, err
+	}
+	if c.trustedProxies, err = loadTrustedProxies(os.Getenv("TRUSTED_PROXIES")); err != nil {
+		return c, err
+	}
+	if c.signupInvite, err = loadSignup(os.Getenv("SIGNUP")); err != nil {
+		return c, err
+	}
+	// Behind the edge, Oura and Google send people back to the public host.
+	ouraRedirect, gcalRedirect := "http://localhost:8080/v1/oauth/oura/callback", "http://localhost:8080/v1/oauth/gcal/callback"
+	if c.publicURL != "" {
+		ouraRedirect, gcalRedirect = c.publicURL+"/v1/oauth/oura/callback", c.publicURL+"/v1/oauth/gcal/callback"
+	}
 	c.oura = api.OuraConfig{
 		ClientID:     strings.TrimSpace(os.Getenv("OURA_CLIENT_ID")),
 		ClientSecret: strings.TrimSpace(os.Getenv("OURA_CLIENT_SECRET")),
-		RedirectURL:  envOr("OURA_REDIRECT_URL", "http://localhost:8080/v1/oauth/oura/callback"),
+		RedirectURL:  envOr("OURA_REDIRECT_URL", ouraRedirect),
 		AuthURL:      envOr("OURA_AUTH_URL", "https://cloud.ouraring.com"),
 		APIURL:       envOr("OURA_API_URL", "https://api.ouraring.com"),
 		UseSandbox:   strings.EqualFold(os.Getenv("OURA_USE_SANDBOX"), "true"),
@@ -103,10 +128,17 @@ func loadConfig() (config, error) {
 	c.gcal = api.GCalConfig{
 		ClientID:     strings.TrimSpace(os.Getenv("GCAL_CLIENT_ID")),
 		ClientSecret: strings.TrimSpace(os.Getenv("GCAL_CLIENT_SECRET")),
-		RedirectURL:  envOr("GCAL_REDIRECT_URL", "http://localhost:8080/v1/oauth/gcal/callback"),
+		RedirectURL:  envOr("GCAL_REDIRECT_URL", gcalRedirect),
 		AuthURL:      envOr("GCAL_AUTH_URL", "https://accounts.google.com/o/oauth2/v2/auth"),
 		TokenURL:     envOr("GCAL_TOKEN_URL", "https://oauth2.googleapis.com/token"),
 		APIURL:       envOr("GCAL_API_URL", "https://www.googleapis.com/calendar/v3"),
+	}
+	if c.publicURL != "" {
+		for _, r := range []struct{ name, v string }{{"OURA_REDIRECT_URL", c.oura.RedirectURL}, {"GCAL_REDIRECT_URL", c.gcal.RedirectURL}} {
+			if !strings.HasPrefix(r.v, c.publicURL+"/") {
+				return c, fmt.Errorf("%s: %q is not on PUBLIC_URL %s; leave it unset to use PUBLIC_URL", r.name, r.v, c.publicURL)
+			}
+		}
 	}
 	return c, nil
 }
@@ -127,8 +159,8 @@ func loadSealer(v string) (*auth.Sealer, error) {
 }
 
 // loadCORSOrigins reads CORS_ORIGINS: a comma list of exact origins, each
-// http or https on localhost, 127.0.0.1 or [::1], with an optional port. The
-// gateway stays on this machine until TLS (docs/project.md), so a page on any
+// http or https on localhost, 127.0.0.1 or [::1], with an optional port. A
+// public web app is not served yet (plans/public-api.md, D6), so a page on any
 // other host has no business calling it. A bad entry stops the gateway.
 func loadCORSOrigins(v string) ([]string, error) {
 	var out []string
@@ -186,9 +218,92 @@ func localOrigin(o string) bool {
 	return port != rest && len(port) >= 1 && len(port) <= 5 && strings.Trim(port, "0123456789") == ""
 }
 
+// loadPublicURL reads PUBLIC_URL, the gateway's origin behind the HTTPS edge
+// (plans/public-api.md, D5): exactly https://host[:port], lower case, no
+// userinfo, path, query or fragment. Empty: not behind an edge. A bad value
+// stops the gateway and the CLI.
+func loadPublicURL(v string) (string, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", nil
+	}
+	bad := fmt.Errorf("PUBLIC_URL: %q must be exactly https://host[:port], e.g. https://name.duckdns.org", v)
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme != "https" || u.User != nil || v != "https://"+u.Host {
+		return "", bad
+	}
+	host, port := u.Hostname(), u.Port()
+	if host == "" || strings.Trim(host, "abcdefghijklmnopqrstuvwxyz0123456789.-") != "" {
+		return "", bad
+	}
+	if strings.Contains(u.Host, ":") && (len(port) < 1 || len(port) > 5 || strings.Trim(port, "0123456789") != "") {
+		return "", bad
+	}
+	return v, nil
+}
+
+// loadTrustedProxies reads TRUSTED_PROXIES, a comma list of prefixes
+// (D1). Unset or blank is nil, so the server's default list applies: an
+// empty non-nil list would trust nobody and put every caller in one bucket.
+func loadTrustedProxies(v string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for _, p := range strings.Split(v, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		pre, err := netip.ParsePrefix(p)
+		if err != nil {
+			return nil, fmt.Errorf("TRUSTED_PROXIES: %q is not a prefix like 10.0.0.0/8", p)
+		}
+		out = append(out, pre.Masked())
+	}
+	return out, nil
+}
+
+// loadSignup reads SIGNUP (D7): unset or open is open sign-up, invite needs
+// an invite code. Anything else stops the gateway rather than guess.
+func loadSignup(v string) (bool, error) {
+	switch strings.TrimSpace(v) {
+	case "", "open":
+		return false, nil
+	case "invite":
+		return true, nil
+	}
+	return false, fmt.Errorf("SIGNUP: %q must be open or invite", v)
+}
+
+// newHTTPServer is the gateway's http.Server: timeouts against slow clients,
+// and headers capped at 32 KiB (Go's default is 1 MiB) now that anyone can
+// reach it (plans/public-api.md, D3).
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           h,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    32 << 10,
+	}
+}
+
+// newGatewayServer is run()'s server: the API with the gateway's config, its
+// mail sender and demo snapshot. m must be a nil interface when mail is off,
+// never a nil *mail.SMTP.
+func newGatewayServer(c config, st *store.Store, m mail.Sender, d *demo.Snapshot) *http.Server {
+	cfg := apiConfig(c)
+	cfg.Mail, cfg.Demo = m, d
+	return newHTTPServer(c.httpAddr, api.NewServerWithConfig(st, cfg))
+}
+
 // apiConfig is the server's config from the gateway's.
 func apiConfig(c config) api.Config {
-	return api.Config{Sealer: c.sealer, Oura: c.oura, GCal: c.gcal, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL}
+	return api.Config{Sealer: c.sealer, Oura: c.oura, GCal: c.gcal, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL,
+		PublicURL: c.publicURL, TrustedProxies: c.trustedProxies, SignupInvite: c.signupInvite}
 }
 
 func envOr(key, def string) string {
@@ -199,7 +314,7 @@ func envOr(key, def string) string {
 }
 
 func main() {
-	if len(os.Args) > 1 && (os.Args[1] == "user" || os.Args[1] == "token") {
+	if len(os.Args) > 1 && (os.Args[1] == "user" || os.Args[1] == "token" || os.Args[1] == "invite") {
 		// A person runs these by hand: one plain error line on stderr, no JSON logs.
 		if err := runCLI(os.Args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "gateway: "+strings.ReplaceAll(err.Error(), "\n", " "))
@@ -340,7 +455,7 @@ func run() error {
 		case "migrate down":
 			return db.MigrateDown(ctx, pool, cfg.migrationsDir)
 		default:
-			return fmt.Errorf("unknown command %q (want: migrate, migrate down, user ..., token ...)", strings.Join(os.Args[1:], " "))
+			return fmt.Errorf("unknown command %q (want: migrate, migrate down, user ..., token ..., invite ...)", strings.Join(os.Args[1:], " "))
 		}
 	}
 
@@ -366,14 +481,7 @@ func run() error {
 	if apiCfg.Demo == nil {
 		slog.Info("demo off: no snapshot (make demo-snapshot writes one)")
 	}
-	srv := &http.Server{
-		Addr:              cfg.httpAddr,
-		Handler:           api.NewServerWithConfig(st, apiCfg),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
+	srv := newGatewayServer(cfg, st, apiCfg.Mail, apiCfg.Demo)
 
 	// The scheduler stops with ctx; schedDone closes once it has.
 	schedDone := make(chan struct{})
