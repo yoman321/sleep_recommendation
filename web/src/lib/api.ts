@@ -179,6 +179,7 @@ export interface Api {
   reset(b: { email: string; code: string; password: string }): Promise<void>;
   logout(): Promise<void>;
   changePassword(current: string, next: string): Promise<void>;
+  deleteUser(me: User): Promise<void>;
   me(): Promise<User>;
   meLogin(): Promise<LoginInfo>;
   updateUser(me: User, patch: UserPatch): Promise<User>;
@@ -280,6 +281,10 @@ export function createApi(o: ApiOptions): Api {
     },
     changePassword: async (current, next) =>
       keep(await call<TokenAnswer>("POST", base + "/v1/me/password", { token: true, body: { current_password: current, new_password: next } })),
+    // stub for the mobile-app gates
+    deleteUser: async () => {
+      throw new Error("deleteUser is not built yet");
+    },
     me: () => get<User>(base + "/v1/me"),
     meLogin: () => get<LoginInfo>(base + "/v1/me/login"),
     // PUT replaces the user, so every field is sent; the ones not in patch keep their values.
