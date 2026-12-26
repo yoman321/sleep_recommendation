@@ -11,7 +11,7 @@ Asked by the user, 2026-12-26, through the top session: "I plan to run this as a
 3. `WEB_APP_URL` takes only local origins, so public Oura and Google callbacks end in raw JSON.
 4. With `SIGNUP=invite`, neither sign-up form can make an account: no invite field. The 429 text says "a few seconds" when the wait can be 20 minutes.
 
-**Done when** G1–G8, B1 and B2 pass, verify exits 0, U1–U3 are answered, and the docs and `handoff.md` are updated (D6).
+**Done when** G1–G8, B1 and B2 pass, verify exits 0, and the docs and `handoff.md` are updated (D6).
 
 ## Design
 
@@ -32,7 +32,7 @@ New `gateway/internal/api/page.go`, standard library only:
 - The phone opens no consent link ("Connect it on the web page"), so consent starts and ends in one browser tab, whose `sessionStorage` still holds the sign-in.
 
 ### D3 The build (goal 1)
-- `web/src/lib/api.ts`: `apiBase(v, prod = false)`. Unset gives `""` (same origin) when `prod`, else today's default. A set value keeps today's local-only rule (for `vite preview`). `web/src/config.ts` passes `import.meta.env.PROD`.
+- `web/src/lib/api.ts`: `apiBase(v, prod = false)`. With `prod` it is `""` (same origin) whatever `v` is: `make build` exports `.env`, so a `VITE_API_URL` meant for `make web-dev` must not end up in the page. Without `prod`, today's rule. `web/src/config.ts` passes `import.meta.env.PROD`. A built page is now tried through the gateway with `WEB_DIR`, not `vite preview` (in no make target or doc).
 - `gateway/Dockerfile`: a `web` stage (`node:26-bookworm-slim`, U3) runs `npm ci` and `vite build`, copying by name only `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`, `tsconfig.json` and `src`, so no `web/.env*` gets in and `.dockerignore` needs no edit. Today's final stage becomes `base`; `with-web` adds `/web` and `ENV WEB_DIR=/web`; the last stage is `FROM base AS api`. Both existing compose files name no target, so they still build today's image, and BuildKit skips the node stage. CI needs no change.
 
 ### D4 Invite field (goal 4)
@@ -44,10 +44,12 @@ New `gateway/internal/api/page.go`, standard library only:
 - `tooMany(seconds)` in `web/src/lib/format.ts`: "Too many tries. Wait 25 seconds, then try again."; from 120 s, minutes rounded up. Web's `message` (`common.tsx`) and the phone's copy (`words.ts`) use it when `retryAfter` is set. Else today's text: the hash-slot 429 has no header, and a cross-origin dev page cannot read it (exposing it is a CORS change).
 
 ### D6 Docs
-`.env.example`, `README.md`, `docs/architecture.md`, `docs/project.md` (Stack, Style, U1), stale comments in `api.ts`, `main.go`, `server.go`, `BACKLOG.md` (drop the two done items). `handoff.md` records "EC2 replaces homeserver; real data goes there" and, for the EC2 task:
+`.env.example`, `README.md`, `docs/architecture.md`, `docs/project.md` (Stack, Style, U1), stale comments in `api.ts`, `main.go`, `server.go`. `BACKLOG.md`: drop the public web app line and the invite hand-over line; cut "serve `web/dist` from the gateway" from the web follow-ups; reword the phone deep-link line (callbacks now end on the web page when it is served). The pull request body shows the D1 CSP and the `apiBase` change. `handoff.md` records "EC2 replaces homeserver; real data goes there" and, for the EC2 task:
 - Build `gateway/Dockerfile` with `target: with-web`. Set `PUBLIC_URL`, `SIGNUP=invite`; leave `WEB_DIR`, `WEB_APP_URL`, `CORS_ORIGINS` unset.
-- Caddy: one `reverse_proxy`, no CSP or `Cache-Control` of its own; `encode gzip` for `/assets/*` only.
-- Without Docker: `make build`, then `WEB_DIR=../web/dist`; a new build needs a gateway restart.
+- Without Docker: `make build`, then `WEB_DIR=../web/dist`, with `HTTP_ADDR` on 127.0.0.1. A new build needs a gateway restart.
+- The image listens on `:8080` inside: publish it on 127.0.0.1 only. The security group opens only 80 and 443 for the app.
+- The HTTPS edge: one `reverse_proxy`, no CSP or `Cache-Control` of its own; `encode gzip` for `/assets/*` only. On the host or in the stack is that task's choice. The invariant says every compose file publishes only on 127.0.0.1 and names `deploy/homeserver/EDGE.md` as the edge: changing either is a Stop-and-ask.
+- Also needed: worker and Postgres; backups (homeserver's nightly job read the `backup.postgres` labels; EC2 has none); the same `TOKEN_ENC_KEY` as the moved data; new redirect URIs at Oura and Google; SMTP; the phone's `EXPO_PUBLIC_API_URL`.
 
 ## Invariants this keeps
 
@@ -58,7 +60,7 @@ New `gateway/internal/api/page.go`, standard library only:
 
 ## Gates
 
-*Guard* = passes today. Go stubs: `LoadPage` returns nil, nil.
+*Guard* = passes today. Compile-only stubs: the `Page` type, `LoadPage` returning nil, nil, the fields `api.Config.Page` and `config.page`, and a `tooMany` returning `""`. No gateway a test or check starts on this machine binds 8080 (the shared LLM).
 
 - **G1** `internal/api/page_test.go`, unit; temp folder with `index.html`, `assets/app-AbC12345.js`, `.css`, `assets/.DS_Store`; `PublicURL` set:
   - `GET /` and `/?oura=connected`: 200, exact bytes, type and D1 CSP, `no-store`, `nosniff`, `no-referrer`, `DENY`, HSTS. Each asset: 200, exact bytes, type, `Cache-Control`; the same after the folder is deleted. `HEAD /` on a live server: `Content-Length` = file size, 0 body bytes.
@@ -68,25 +70,27 @@ New `gateway/internal/api/page.go`, standard library only:
 - **G4** `cmd/gateway/page_config_test.go`, `loadConfig()` with `PUBLIC_URL=https://x.example`, no `CORS_ORIGINS`, `WEB_DIR` a folder that does not exist:
   - `WEB_APP_URL` unset or equal to `PUBLIC_URL`: `WebAppURL` is `https://x.example`. Through `newGatewayServer`, both callbacks (not configured) give 303 to `https://x.example/?oura=not_configured` and `/?gcal=not_configured`; with `c.page` loaded from a temp folder, `GET /` is 200.
   - *Guard:* error naming `WEB_APP_URL` for `https://other.example`, `https://x.example/`, and `PUBLIC_URL`'s value with `WEB_DIR` unset; `""` when `WEB_DIR` or `PUBLIC_URL` is unset; a local value in `CORS_ORIGINS` is kept. `WEB_DIR` joins `configEnv`.
-- **G5** `cmd/gateway/main_test.go`, database: the real gateway with `WEB_DIR` an empty folder exits 1 naming `WEB_DIR` (today it serves until the test's 1-minute limit). *Guard:* `user list` and `migrate` with it exit 0.
-- **G6** `web/tests/build.test.ts`: Vite's `build()` on `src/config.ts` (`write: false`, library output, an `envPrefix` that hides a local `VITE_API_URL`), imported as a `data:` module: `API_BASE` is `""` (today `http://127.0.0.1:8080`). *Guard:* a full build gives only `index.html` and `assets/<name>-<hash>.js|css`; the HTML has 1 script, `src="/assets/…"`, no `<style`, `style=` or `on…=`; the CSS no `url(` or `@import`. The old `apiBase` test stays as is.
-- **G7** `web/tests/api.test.ts`: `invite_code` `" abcd-efgh "` is sent as `"abcd-efgh"`; `"  "` leaves exactly `display_name`, `email`, `timezone`. `Retry-After: 25` gives `retryAfter` 25; none, `0`, `soon` give null. `time_format.test.ts`: `tooMany` of 1, 25, 119, 120, 1141 says "1 second", "25 seconds", "119 seconds", "2 minutes", "20 minutes".
-- **G8** `mobile/tests/words.test.ts`: `message` of a 429 with `retryAfter` 25 is D5's exact text. By source, as screens cannot run under Node: each `Signup` has one `label="Invite code"` and passes `invite_code:` to `api.signup(`. *Guard:* web's and the phone's `message` bodies match line for line, comments aside; `invalid_invite` shows its message.
+- **G5** `cmd/gateway/main_test.go`, database, the real gateway as a child process:
+  - `WEB_DIR` an empty folder, `HTTP_ADDR=127.0.0.1:0`: exits 1, with a JSON log line on stdout naming `WEB_DIR` (today it serves until the test's 1-minute limit).
+  - `WEB_DIR` a good temp folder, `HTTP_ADDR` a free 127.0.0.1 port (listen on `:0`, read it, close): polled until it answers, `GET /` is 200 with the file's exact bytes (today 404); then the child is stopped.
+  - *Guard:* `user list`, and `migrate` with `MIGRATIONS_DIR=../../../db/migrations`, exit 0 with the empty folder.
+- **G6** `web/tests/build.test.ts`: Vite's `build()` on `src/config.ts` (`write: false`, library output, `define` setting `import.meta.env.VITE_API_URL` to `http://localhost:18080`), imported as a `data:` module: `API_BASE` is `""` (today `http://localhost:18080`). *Guard:* `web/public` is missing or empty (Vite copies it only when it writes, so the next check cannot see it); a full build gives only `index.html` and `assets/<name>-<hash>.js|css`; the HTML has 1 script, `src="/assets/…"`, no `<style`, `style=` or `on…=`; the CSS no `url(` or `@import`. The old `apiBase` test stays as is.
+- **G7** `web/tests/api.test.ts`: `apiBase(v, true)` is `""` for `undefined`, `http://localhost:18080` and `https://example.com`. `invite_code` `" abcd-efgh "` is sent as `"abcd-efgh"`; `"  "` leaves exactly `display_name`, `email`, `timezone`. `Retry-After: 25` gives `retryAfter` 25; none, `0`, `soon` give null. `time_format.test.ts`: `tooMany` of 1, 25, 119, 120, 1141 says "1 second", "25 seconds", "119 seconds", "2 minutes", "20 minutes".
+- **G8** `mobile/tests/words.test.ts`: `message` of a 429 with `retryAfter` 25 is D5's exact text. By source, as screens cannot run under Node: each `Signup` has one `label="Invite code"` field; its `value`, its `onChange` setter and `invite_code:` in `api.signup(` use the same `useState` pair; its `error=` names `invalid_invite` and `invite_code`; web's has `required={false}`. *Guard:* web's and the phone's `message` bodies match line for line, comments aside; `invalid_invite` shows its message.
 
-**B1 Docker:** the default build has no `/web` and no `WEB_DIR`; `--target with-web` has both and answers `GET /` with 200 HTML; both existing compose files pass `config -q` and build.
+**B1 Docker:** the default build has no `/web` and no `WEB_DIR`; `--target with-web` has both and answers `GET /` with 200 HTML; both existing compose files pass `config -q` and build. Containers publish on `127.0.0.1:18472`, never with host networking.
 
-**B2 Browser** (`mcr.microsoft.com/playwright:v1.66.1-noble`): `make build`, the real gateway on `127.0.0.1:18470` with `WEB_DIR=../web/dist`, `SIGNUP=invite`, a scratch database.
+**B2 Browser** (`mcr.microsoft.com/playwright:v1.66.1-noble`): `make build`, the real gateway on `127.0.0.1:18470` with `WEB_DIR=../web/dist`, `SIGNUP=invite`, `CORS_ORIGINS=http://localhost:5173`, no SMTP, a scratch database.
 - 0 `securitypolicyviolation` events; every request goes to `http://127.0.0.1:18470/`.
-- Sign-up shows the field; a wrong code shows the 403 text; the 11th try says "Wait N seconds", N from 1 to 30.
-- With a CLI token and a plan posted from `web/tests/fixtures/plan.json`, the day line is drawn in place, and `/?oura=connected` shows the banner.
+- Sign-up shows the field; a wrong code shows the 403 text; a real code from `gateway invite create` gets past it to the 503 "Email codes are not set up" text; the 11th try says "Wait N seconds", N from 1 to 30.
+- With a CLI token of an `America/Toronto` user, `web/tests/fixtures/plan.json` posted as night 2026-12-15 and the browser clock fixed at 2026-12-14 15:00 Toronto, the day line is drawn in place, and `/?oura=connected` shows the banner.
 - `make web-dev` with `VITE_API_URL` on that gateway still works.
 
 ## Assumptions
 
 - A1 The bundle fits in memory and in the 30 s write timeout.
 - A2 From 2 minutes up, minutes read better than "1200 seconds".
-- A3 A production build with a local `VITE_API_URL` set on purpose keeps it; the Docker build never sees one.
-- A4 A new kind of built file (image, font) is added to `LoadPage` on purpose; G6 fails first.
+- A3 A new kind of built file (image, font) is added to `LoadPage` on purpose; G6 fails first.
 
 ## Out of scope
 
@@ -94,6 +98,8 @@ New `gateway/internal/api/page.go`, standard library only:
 - To `BACKLOG.md`: gzip in the gateway; a favicon.
 
 ## Open questions
+
+None open. The user's answers, 2026-12-26, passed on by the main session: **U1 yes**, wording as below. They were told that page and API share one address, that anyone can load the sign-in page, that only the built `.js` and `.css` are served, and that all data still needs a token. **U2 yes**, "PUBLIC_URL only". **U3 yes**.
 
 - **U1 Invariant wording (`docs/project.md`).** After "Every API route but … needs a Bearer token (…)." add: "With `WEB_DIR` set, the gateway also serves the built web page with no token: `GET /` and `GET /assets/{file}`, only files read from that folder at start, which hold no user data (`plans/public-web.md`)." Recommended: yes.
 - **U2 Where consent returns.** May the Oura and Google callbacks send the browser to `PUBLIC_URL` itself, by default when the page is served? Other public addresses stay refused; `CORS_ORIGINS` stays local only. Recommended: yes.
@@ -153,3 +159,32 @@ DISPUTE scope #1: the problem is real (`Makefile` lines 2-3 export `.env` into `
    DISPUTE gates #6: its fix asserts that `apiBase("http://localhost:18080", true)` is unchanged, which locks in the defect in my #1. `web/src/config.ts` passes the built value to `createApi`, and D1's `connect-src 'self'` blocks a local origin on the served page. The missing gate is real, but `apiBase(v, true)` should be `""` for every `v`.
 
 3. **Low. D6, "`BACKLOG.md` (drop the two done items)".** It is not two whole items. `BACKLOG.md` line 28 (public web app) and line 112 (invite field hand-over) are done. Line 42 is only partly done: "serve `web/dist` from the gateway" is one clause beside open ones. Line 116 ("the Oura and Google callbacks end on a gateway page") becomes wrong once they redirect to the web page. **Smallest fix:** name the four edits: drop lines 28 and 112, cut the clause in line 42, reword line 116.
+
+## Decisions round 1
+
+Each claim was checked against the code. 10 applied, 3 applied another way, 0 rejected. No new Stop-and-ask item.
+
+### invariants
+
+1. **Applied another way.** No second question: the user's U1 answer covers a public sign-in page on the API's origin, and API answers keep `default-src 'none'`. The pull request body shows the CSP and the `apiBase` change (D6).
+2. **Applied.** D6's EC2 list: publish on 127.0.0.1 only, `HTTP_ADDR` on 127.0.0.1 without Docker, only 80 and 443 open.
+   - DISPUTE scope #1: not taken, see scope #1.
+
+### gates
+
+1. **Applied.** G5 starts the real gateway with a good `WEB_DIR` on a free port and wants the file's bytes from `GET /`.
+2. **Applied.** B2 submits a real invite code and wants the 503 email text (the invite check comes before the mail check in `authSignup`). G8 checks the state pair, `error=` and web's `required={false}`.
+3. **Applied another way.** The claim holds: the fixture's night is 2026-12-15. B2 fixes the browser clock at 2026-12-14 15:00 Toronto, with a Toronto user, instead of rewriting every date in the fixture.
+4. **Applied.** G5 sets `HTTP_ADDR` and `MIGRATIONS_DIR`, and reads stdout. The Gates header and B1 say that nothing binds 8080 on this machine.
+5. **Applied.** G6 guards that `web/public` is missing or empty; Vite copies it only when it writes.
+6. **Applied another way.** With scope #1 taken, G7 wants `""` for an unset, a local and a public value.
+   - DISPUTE scope #1: not taken, see scope #1.
+7. **Applied.** B2's gateway has `CORS_ORIGINS=http://localhost:5173`.
+8. **Applied.** The Gates header names every stub.
+
+### scope
+
+1. **Applied.** `apiBase(v, true)` is `""` for every `v`; the old A3 is gone; G6 builds with a local value set. The two DISPUTEs are right that `vite preview` loses its use, but no make target or doc uses it, and the gateway with `WEB_DIR` shows the built page with its real CSP. Clearing the variable in `make build` would miss `web/.env*`.
+2. **Applied.** D6's EC2 list has every bullet. Where the edge runs is the EC2 task's choice; the list names the invariant it meets.
+   - DISPUTE gates #6: accepted.
+3. **Applied.** D6 names the four `BACKLOG.md` edits.
