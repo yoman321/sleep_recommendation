@@ -65,8 +65,8 @@ type config struct {
 	// corsOrigins are the local origins a browser page may call from
 	// (CORS_ORIGINS). Empty: no CORS headers.
 	corsOrigins []string
-	// webAppURL is where the Oura callback sends the browser back
-	// (WEB_APP_URL). Empty: the callback answers JSON.
+	// webAppURL is where the Oura and Google callbacks send the browser back
+	// (WEB_APP_URL). Empty: they answer JSON.
 	webAppURL string
 	// publicURL is the gateway's https origin behind the edge (PUBLIC_URL;
 	// plans/public-api.md, D5). Empty: no HSTS, localhost redirect defaults.
@@ -76,8 +76,10 @@ type config struct {
 	trustedProxies []netip.Prefix
 	// signupInvite: sign-up needs an invite code (SIGNUP=invite; D7).
 	signupInvite bool
-	// page: stub for the public-web gates.
-	page *api.Page
+	// webDir holds the built web page (WEB_DIR; plans/public-web.md). Empty:
+	// the gateway serves no page. Only run() opens it, into page.
+	webDir string
+	page   *api.Page
 }
 
 func loadConfig() (config, error) {
@@ -100,10 +102,14 @@ func loadConfig() (config, error) {
 	if c.corsOrigins, err = loadCORSOrigins(os.Getenv("CORS_ORIGINS")); err != nil {
 		return c, err
 	}
-	if c.webAppURL, err = loadWebAppURL(os.Getenv("WEB_APP_URL"), c.corsOrigins); err != nil {
+	if c.publicURL, err = loadPublicURL(os.Getenv("PUBLIC_URL")); err != nil {
 		return c, err
 	}
-	if c.publicURL, err = loadPublicURL(os.Getenv("PUBLIC_URL")); err != nil {
+	pageOrigin := ""
+	if c.webDir = strings.TrimSpace(os.Getenv("WEB_DIR")); c.webDir != "" {
+		pageOrigin = c.publicURL
+	}
+	if c.webAppURL, err = loadWebAppURL(os.Getenv("WEB_APP_URL"), c.corsOrigins, pageOrigin); err != nil {
 		return c, err
 	}
 	if c.trustedProxies, err = loadTrustedProxies(os.Getenv("TRUSTED_PROXIES")); err != nil {
@@ -161,9 +167,10 @@ func loadSealer(v string) (*auth.Sealer, error) {
 }
 
 // loadCORSOrigins reads CORS_ORIGINS: a comma list of exact origins, each
-// http or https on localhost, 127.0.0.1 or [::1], with an optional port. A
-// public web app is not served yet (plans/public-api.md, D6), so a page on any
-// other host has no business calling it. A bad entry stops the gateway.
+// http or https on localhost, 127.0.0.1 or [::1], with an optional port. The
+// public page is served by the gateway itself, on the API's own origin
+// (plans/public-web.md), so a page on any other host has no business calling
+// it. A bad entry stops the gateway.
 func loadCORSOrigins(v string) ([]string, error) {
 	var out []string
 	for _, o := range strings.Split(v, ",") {
@@ -180,13 +187,15 @@ func loadCORSOrigins(v string) ([]string, error) {
 }
 
 // loadWebAppURL reads WEB_APP_URL, the web app's origin (plans/web-app.md,
-// Design 5). Like CORS_ORIGINS it must be on this machine, and it must be one
-// of CORS_ORIGINS too: the page there calls the API. A bad value stops the
-// gateway, the CLI included.
-func loadWebAppURL(v string, cors []string) (string, error) {
+// Design 5). pageOrigin is PUBLIC_URL when the gateway serves the page there
+// (WEB_DIR), else empty: it is the default and the only public origin allowed
+// (plans/public-web.md, D2). Any other value must be on this machine, like
+// CORS_ORIGINS, and one of CORS_ORIGINS too: the page there calls the API. A
+// bad value stops the gateway, the CLI included.
+func loadWebAppURL(v string, cors []string, pageOrigin string) (string, error) {
 	v = strings.TrimSpace(v)
-	if v == "" {
-		return "", nil
+	if v == "" || v == pageOrigin {
+		return pageOrigin, nil
 	}
 	if !localOrigin(v) {
 		return "", fmt.Errorf("WEB_APP_URL: %q is not an origin on this machine (want e.g. http://localhost:5173, no path)", v)
@@ -305,7 +314,7 @@ func newGatewayServer(c config, st *store.Store, m mail.Sender, d *demo.Snapshot
 // apiConfig is the server's config from the gateway's.
 func apiConfig(c config) api.Config {
 	return api.Config{Sealer: c.sealer, Oura: c.oura, GCal: c.gcal, CORSOrigins: c.corsOrigins, WebAppURL: c.webAppURL,
-		PublicURL: c.publicURL, TrustedProxies: c.trustedProxies, SignupInvite: c.signupInvite}
+		PublicURL: c.publicURL, TrustedProxies: c.trustedProxies, SignupInvite: c.signupInvite, Page: c.page}
 }
 
 func envOr(key, def string) string {
@@ -459,6 +468,11 @@ func run() error {
 		default:
 			return fmt.Errorf("unknown command %q (want: migrate, migrate down, user ..., token ..., invite ...)", strings.Join(os.Args[1:], " "))
 		}
+	}
+
+	// Before the migrations: a bad folder stops the start with nothing changed.
+	if cfg.page, err = api.LoadPage(cfg.webDir); err != nil {
+		return fmt.Errorf("WEB_DIR: %w", err)
 	}
 
 	if cfg.migrateOnStart {

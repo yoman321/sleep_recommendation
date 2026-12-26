@@ -3,13 +3,15 @@
 //
 // Every route but GET /healthz, the Oura and Google callbacks, the five
 // sign-in routes and the two demo routes needs the owner's API token,
-// "Authorization: Bearer <token>" (auth.go). Users are made by email sign-up
+// "Authorization: Bearer <token>" (auth.go). The built web page, when there
+// is one, needs none either (page.go). Users are made by email sign-up
 // (email_auth.go), by the gateway's CLI, or as demo users (demo.go). The
 // sign-in routes and demo start are limited per client IP (ratelimit.go,
 // clientip.go); every answer carries the security headers and every body is
 // capped at 1 MiB (edge.go).
 //
 //	GET    /healthz
+//	GET    /, GET /assets/{file}           the built web page, only with WEB_DIR (page.go)
 //	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
 //	GET    /v1/demo, POST /v1/demo/start   the demo button, no token (demo.go)
 //	GET    /v1/me                          the token's own user
@@ -72,8 +74,8 @@ type Config struct {
 	// Mail sends the sign-in codes (SMTP_*). Nil: sign-up and forgot answer
 	// 503 not_configured; login, verify and reset still work.
 	Mail mail.Sender
-	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura callback
-	// sends the browser back there. Empty: the callback answers JSON.
+	// WebAppURL is the web app's origin (WEB_APP_URL). Set: the Oura and
+	// Google callbacks send the browser back there. Empty: they answer JSON.
 	WebAppURL string
 	// GCal holds the Google Calendar OAuth settings (GCAL_*).
 	GCal GCalConfig
@@ -90,7 +92,7 @@ type Config struct {
 	// SignupInvite: sign-up needs an invite code (SIGNUP=invite,
 	// email_auth.go).
 	SignupInvite bool
-	// Page: stub for the public-web gates.
+	// Page is the built web page (WEB_DIR, page.go). Nil: no page is served.
 	Page *Page
 	// RateLimitOff turns the per-IP limits off. Tests only; cmd/gateway never
 	// sets it.
@@ -159,10 +161,13 @@ func (s *Server) routes() {
 	s.mountEmailAuth()
 	s.mountSelf()
 	s.mountDemo()
+	s.mountPage()
 
-	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not_found", "no such route")
-	})
+	s.mux.HandleFunc("/", noRoute)
+}
+
+func noRoute(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "not_found", "no such route")
 }
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {

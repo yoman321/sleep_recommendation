@@ -2,7 +2,7 @@
 // built page fits the gateway's CSP and LoadPage.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { build } from "vite";
 import type { InlineConfig } from "vite";
@@ -31,8 +31,13 @@ test("G6 the built page calls its own origin, even with a local VITE_API_URL set
 });
 
 test("G6 guard: only index.html, scripts and styles, with nothing inline and nothing fetched from CSS", async () => {
-  const pub = join(root, "public");
-  assert.deepEqual(existsSync(pub) ? readdirSync(pub) : [], [], "web/public is copied as is, and LoadPage does not serve it");
+  let inPublic: string[] = [];
+  try {
+    inPublic = readdirSync(join(root, "public"), { recursive: true });
+  } catch {
+    // no such folder: what we want
+  }
+  assert.deepEqual(inPublic, [], "web/public is copied as is, and LoadPage does not serve it");
 
   const out = await files({});
   const names = [...out.keys()];

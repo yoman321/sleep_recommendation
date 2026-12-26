@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { ApiError } from "../../../web/src/lib/api.ts";
 import type { Api } from "../../../web/src/lib/api.ts";
 import { demoAvailable } from "../../../web/src/lib/demo.ts";
 import { PRIVACY_ROUTE } from "../lib/routes.ts";
@@ -109,11 +110,12 @@ export function Signup({ api, go, onPending }: { api: Api; go: (route: string) =
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [zone, setZone] = useState(phoneZone);
+  const [invite, setInvite] = useState("");
   const [password, setPassword] = useState("");
   // App moves to #/verify once onPending has the password.
   const sub = useSubmit(async () => {
     if ([...password].length < 10) throw new Error("short");
-    await api.signup({ email, display_name: name, timezone: zone });
+    await api.signup({ email, display_name: name, timezone: zone, invite_code: invite });
     onPending({ email, password });
   });
   const short = sub.error instanceof Error && sub.error.message === "short";
@@ -123,6 +125,7 @@ export function Signup({ api, go, onPending }: { api: Api; go: (route: string) =
       <Field label="Email" keyboard="email-address" autoComplete="email" value={email} onChange={setEmail} error={fieldOf(sub.error) === "email"} />
       <ZoneField value={zone} onChange={setZone} />
       <Field label="Password" secure autoComplete="new-password" value={password} onChange={setPassword} hint="At least 10 characters." error={short} />
+      <Field label="Invite code" autoComplete="off" value={invite} onChange={setInvite} hint="Leave it empty if you don't have one." error={sub.error instanceof ApiError && (sub.error.code === "invalid_invite" || sub.error.field === "invite_code")} />
       {sub.error != null && <Notice kind="error">{short ? "Use at least 10 characters for your password." : message(sub.error)}</Notice>}
       <Button title={sub.busy ? "Sending code…" : "Send my code"} onPress={sub.onSubmit} disabled={sub.busy} />
       <View style={{ marginTop: 10 }}>

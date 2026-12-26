@@ -3,6 +3,7 @@
 // sign-up and the code, and goes to the gateway only with the code.
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
+import { ApiError } from "../lib/api.ts";
 import type { Api } from "../lib/api.ts";
 import { demoAvailable } from "../lib/demo.ts";
 import { Field, Notice, ZoneField, browserZone, fieldOf, message, useSubmit } from "./common.tsx";
@@ -91,10 +92,11 @@ export function Signup({ api, onPending }: { api: Api; onPending: (p: Pending) =
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [zone, setZone] = useState(browserZone);
+  const [invite, setInvite] = useState("");
   const [password, setPassword] = useState("");
   const s = useSubmit(async () => {
     if ([...password].length < 10) throw new Error("short");
-    await api.signup({ email, display_name: name, timezone: zone });
+    await api.signup({ email, display_name: name, timezone: zone, invite_code: invite });
     onPending({ email, password });
     location.hash = "#/verify";
   });
@@ -106,6 +108,7 @@ export function Signup({ api, onPending }: { api: Api; onPending: (p: Pending) =
         <Field label="Email" name="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={setEmail} error={fieldOf(s.error) === "email"} />
         <ZoneField value={zone} onChange={setZone} />
         <Field label="Password" name="password" type="password" autoComplete="new-password" value={password} onChange={setPassword} hint="At least 10 characters." error={short} />
+        <Field label="Invite code" name="invite_code" autoComplete="off" value={invite} onChange={setInvite} hint="Leave it empty if you don't have one." error={s.error instanceof ApiError && (s.error.code === "invalid_invite" || s.error.field === "invite_code")} required={false} />
         {s.error != null && <Notice kind="error">{short ? "Use at least 10 characters for your password." : message(s.error)}</Notice>}
         <button className="btn btn-primary btn-wide" disabled={s.busy}>
           {s.busy ? "Sending code…" : "Send my code"}
