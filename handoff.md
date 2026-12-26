@@ -13,7 +13,10 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 - Build commits: 8708004 (edge), 15d7cac (invites), 0c7e566 (wiring, deploy, worker image), 62f5d15 (docs).
 - Verified 2026-12-26 in the dev container on `sleep_planner_test` (migrated to 0012): `make test-full` exit 0 (Go all ok, no SKIP or FAIL in `go test -v ./...`; worker 283 passed; web 105 pass); `vet`, `lint`, `build` exit 0. B1: worker image builds, runs as 10001:10001, finds its rules and research; gateway image builds; `docker compose -f deploy/homeserver/compose.yaml config -q` passes with dummy values. Live: the gateway image with `PUBLIC_URL` and `SIGNUP=invite` sends HSTS and the headers, answers a wrong invite 403, and the 11th login from one address 429 with `Retry-After`.
 - Build review round 1 reviewers: security `a8b91bcb085449c57`, gates-plan `af64d5c6da02da637`, rules `a4b3038ec7e8289c9`.
-- Next: build review round 1 (three lenses), decide, fix, rebase on origin/main, push, PR.
+- Build review round 1 (three lenses, cross-checked, verified): 5 confirmed (1 medium: the data move used `/tmp` on a shared host; 4 low: runbook count, two doc lines, `.env.example` redirects), all fixed in be1723d; 1 rejected (plan D7 and G11 fix the 400 for a code over 64 characters). Round 2 (fresh lenses, since 22cc1e8): 0 findings. Files: `plans/public-api.impl-review.md`, `.r2.md`.
+- Verified again after be1723d: `make test-full`, `vet`, `lint`, `build` all exit 0.
+- Pull request open from `public-api` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section, and Stop-and-ask items came up. The user checks and merges.
+- After merge, the user runs the runbooks in order: `deploy/homeserver/EDGE.md` (DuckDNS, router, Caddy), `DEPLOY.md` (stack, `.env`, OAuth redirect URIs, invite codes, checks from outside), `DATA-MOVE.md` (Mac data into the stack). Agents cannot: `dev` has no sudo and no `/data/clients`.
 
 ## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
@@ -95,6 +98,7 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 
 ## Needs the user
 
+- public-api: merge the PR, then run `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Update the `~/SERVER.md` line "the sleep planner's real Oura data stays on the Mac" once the data has moved (Q6; agents cannot edit it). Hand out invite codes with `docker compose exec gateway /gateway invite create`.
 0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed). After PR B merges: `make migrate` (0011), then restart the gateway and the worker.
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.
