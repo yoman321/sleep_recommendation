@@ -101,3 +101,55 @@ Existing guards stay green: G4 of option-e (`theme_css.test.ts`) holds that `.ta
 To `BACKLOG.md`: phone layout for Settings, Auth and Onboarding; the now line crossing a pill's text; the tag over a long bed-change chip; 320 px phones; remembering the tab or putting it in the URL; tablets wider than 1024 px in landscape (desktop layout).
 
 Auto-merge will be off. This plan edits `web/index.html`, which is on the `## Auto-merge` list, and product-direction questions came up in this session. `web/src/ui/common.tsx` is not edited.
+
+## Review round 1
+
+### invariants
+
+1. **High** — Design 1, the Why panel's empty line (`<p className="muted">` directly in the tab panel); also "Colours: no new pair". Breaks `docs/project.md` Style: a new text/background pair goes in `TEXT_PAIRS` and must be 4.5:1 at every minute. The paragraph is not in a card, so `.muted` (`--t-sub`, `web/src/styles.css:34`) is painted on `--t-page`. `TEXT_PAIRS` lists `.muted` only as `sub` on `card` (`web/src/lib/theme.ts:212`), and `themeVars` makes `sub` readable against `card` alone (`theme.ts:130`). At about 19:38 on the default day, `themeAt` gives page about `#A37D87` and card about `#B19BB2`, so `sub` (about `#3B3744`) is about 3.2:1 on the page (worked by hand from `theme.ts`, not run). No gate sees it: G3 checks only the listed pairs, and G4 matches selectors, not where an element sits. Smallest fix: wrap the line in a card, `<section className="card"><p className="muted">…</p></section>`, so the listed `sub`/`card` pair covers it.
+
+Cross-check:
+
+No new findings, no disputes, and no finding of another lens repeats mine. One link: `scope #2` rewrites the same Why-panel branch. If it is applied, its "new line" still needs the card from #1. Its skeleton has no text, and its `Notice` paints its own listed pair, so neither needs one.
+
+### gates
+
+1. **High.** Gates G1-G4 and Design 1; `web/src/ui/Dashboard.tsx`.
+   Why: no gate reads the screen. G1 checks a list in `tabs.ts`, G2 checks CSS text, G3 and G4 check the bugs. With `tabs.ts` and `styles.css` written and `Dashboard.tsx` untouched, all of G1, G2 and G3 pass: no tab bar, no panels. It also passes if a section is left out or put in the wrong tab, Now is not selected on open, the old layout shows at 1024 px or less, or the tab is kept in the URL. These are the D-user decision and the "Nothing is dropped" invariant. The browser check is manual and "not a gate".
+   Smallest fix: add a gate that reads `Dashboard.tsx` as text, the way `focus.test.ts` reads other files (`node --test` cannot render `.tsx`). Put the tab-to-section map in `tabs.ts` and assert it in G1. In the new test assert that the screen uses `matchMedia(TAB_QUERY)`, `useState(FIRST_TAB)`, `role="tablist"`, `role="tab"`, `hidden={tab !== ...}`, and that each of `Hero`, `DebtCard`, `RestOfToday`, `TodayCard`, `PickedCard` sits in its own panel.
+
+2. **High.** G4; Design 3, the `Dashboard.tsx` and `.dl-now-tag` change.
+   Why: G4 tests the number `nowTag`, not that the page uses it. If the tag stays in the `.dl-now` row and `d.nowTag` is never read, G4 passes and bug 2 is still there. The CSS asserts check only heights, line-heights and padding, so a tag without `position: absolute` also passes.
+   Smallest fix: in G4, assert `.dl-now-tag` has `position: absolute`, and that `Dashboard.tsx` sets the tag's `top` from `d.nowTag` and no longer has the tag inside the `.dl-now` element.
+
+3. **Medium.** G2; Design 1, `styles.css` flex chain.
+   Why: a panel scrolls only if every box above it passes down a bounded height. G2 checks `.shell`, `body` and `.tab-panel`, not `.content` or `.dash-tabbed`. Leave out `flex: 1; min-height: 0; display: flex; flex-direction: column` on either one and G2 passes. `.shell` has `overflow: hidden`, so the bottom of a tall section and the tab bar are cut off and cannot be reached. The same hole lets through `.content`'s existing `margin: 0 auto` (`styles.css:129`), which stops a column flex child from stretching to full width; the plan does not reset it.
+   Smallest fix: G2 also asserts those four declarations on `.content` (under `.shell:has(.dash-tabbed)`) and on `.dash-tabbed`, plus `width: 100%` on that `.content` rule (and add it to Design 1).
+   SAME AS scope #1 (the `margin: 0 auto` and `width: 100%` part only; the ungated flex chain is not in it). `.banner-wrap`, named there, needs the same `width: 100%`.
+
+4. **Medium.** G4, the overlap and brute-force asserts.
+   Why: Design 3 says a clear spot is inside `[0, height-22]` and at least `TAG_GAP` (2 px) from every row. G4 only asserts no overlap (within 0.05 px) and "no farther from the default than `best`". A tag touching a row, with 0 px gap, passes both, because it is nearer than `best`. So does a tag above the top of the timeline: with `d.now` between 0 and 4, the default `now - 4` is negative and overlaps no row.
+   Smallest fix: for every checked minute also assert `0 <= nowTag <= height - 22` and a gap to every row of at least `TAG_GAP - 0.05`.
+
+5. **Low.** Design 5, the height and tab-box records (added at cross-check, prompted by scope #3).
+   Why: `.shell` is `100dvh` with `overflow: hidden`, so `scrollHeight <= innerHeight` holds even when the bottom of a panel or the tab bar is cut off. A cut-off tab still measures 44x44. So the listed numbers pass with the broken layout of finding 3.
+   Smallest fix: also record, on each tab, that the `.tabbar` bottom is `<= innerHeight` and the shown panel's bottom is `<=` the `.tabbar` top.
+
+### scope
+
+1. **High.** Design 1, `styles.css` bullets (`.shell:has(.dash-tabbed)` becomes a column flexbox).
+   Why it breaks: `.content` has `margin: 0 auto` (`web/src/styles.css:129`). In a column flexbox, auto side margins turn off stretch, so `.content` is only as wide as what is in it. The plan's override for `.content` sets no width. A tab with little content (the Why empty line, a loading skeleton) gives a narrow, centred column. The tab bar inside it is then narrow too, not edge to edge, and its width changes from tab to tab. `.banner-wrap` (`margin: 16px auto 0`, line 130) shrinks the same way.
+   Smallest fix: add `width: 100%` to `.content` and `.banner-wrap` under `.shell:has(.dash-tabbed)`, and have G2 assert it for `.content`.
+   SAME AS gates #3 (its width part).
+
+2. **Medium.** Design 1, the Why panel: "`PickedCard`, or, when it renders nothing, ... shows here once a plan is made".
+   Why it breaks: `PickedCard` returns null in three cases: loading, read error, and no row (`web/src/ui/Dashboard.tsx:242`). It leaves loading and errors to the hero, which is now on another, hidden tab. So on the Why tab a failed or unfinished read would say no plan has been made, which may be false. The plan also does not say how `Dashboard` learns that the card rendered nothing (the element itself is always truthy).
+   Smallest fix: in the Why panel, branch on `tonight`: loading shows a skeleton; error shows `<Notice kind="error">{message(tonight.error)}</Notice>`; only no `plan` and no `latest` shows the new line. Put that line inside `<section className="card">`, as invariants #1 asks: bare on the page, `.muted` is an unlisted colour pair.
+
+3. **Medium.** Design 5 (browser check), with Design 1 `.tab-panel { overflow-y: auto }`; goal 2.
+   Why it breaks: with `overflow-y: auto`, `overflow-x` also computes to `auto`. Anything too wide inside a panel (stats, the `.schedule` table) then scrolls sideways inside the panel, and the document's `scrollWidth` stays equal to `innerWidth`. The only width check listed passes while bug 1 is still on screen.
+   Smallest fix: also record, for each tab with "See the night" open, `panel.scrollWidth <= panel.clientWidth`.
+
+4. **Low.** Design 5, "In `mcr.microsoft.com/playwright:v1.66.1-noble`, a Node script ...".
+   Why it breaks: per Playwright's Docker docs, the image holds the browsers and system libraries, not the `playwright` npm package. The script as described has nothing to import, and the plan does not say where the package comes from. The numbers this check gives are part of "Done when".
+   Smallest fix: say that `playwright@1.66.1` is installed into a scratch folder inside the container (not into `web/package.json`).
