@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-25 (mobile-app, PR #45 open, merged with main after public-api). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-26 (mobile-app, PR #45 open, merged with main after public-api and auto-merge). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
@@ -87,8 +87,8 @@ _Last updated: 2026-12-25 (mobile-app, PR #45 open, merged with main after publi
 - Built: the GitHub job `checks` (`.github/workflows/ci.yml`), `## Auto-merge` in `docs/project.md`, a README line. Plan: three grading rounds, every finding applied.
 - The user runs, in the worktree: `cp /home/dev/agent-kit/AGENTS.md AGENTS.md` (agents are denied that file). Until that line is on `main`, auto-merge stays off.
 - GitHub settings, both on since 2026-12-26: the ruleset "main needs checks" (id 30544011, no bypass) and `allow_auto_merge`. Proved on the throwaway PR #48: a skipped test turned `checks` red, and `main` then refused the merge. How to undo them: `docs/project.md`, "Auto-merge".
-- Pull request #47 is open. The user merges it: it changes the rules and `.github/`.
-- After PR 45: add `Auto-merge` to the "read this file by heading" line in `docs/project.md`. PR 45 needs `origin/main` merged in once, or `checks` never starts on it.
+- Pull request #47 merged 2026-12-26 (d14fb86).
+- After PR 45: add `Auto-merge` to the "read this file by heading" line in `docs/project.md`. PR 45 has `origin/main` merged in (2026-12-26), so `checks` runs on it.
 
 ## Decisions still in force
 
