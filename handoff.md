@@ -1,15 +1,18 @@
 # Handoff
 
-_Last updated: 2026-12-26 (mobile-app, PR #45 open, merged with main after public-api and auto-merge). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-26 (phone-section-tabs built and verified, in build review). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: phone-section-tabs (branch `phone-section-tabs`, plan `plans/phone-section-tabs.md`, risk high)
 
-- Asked by the user, 2026-12-26, through the top session: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section". Plus two phone bugs: "See the night" makes the page 415 px wide; the day line's Now tag covers the wind-down/bed time.
-- User answers, 2026-12-26: 5 tabs (Now, Sleep, Day, Today, Why); a tap switches the view; Now always first; tab bar at width <= 1024 px.
-- Plan grading round 1 (three lenses): invariants a9a3f5dbae8d6eeb1, gates a1cec0be1cd3213f8, scope a35399fb83e675e3f. 9 findings, all applied (plan `## Decisions round 1`).
-- Plan grading round 2: invariants ac6651ca3e5d936d0, gates a760a67edd71e86ff, scope ae14e5c9c21ae340e. 5 findings, all applied.
-- Plan grading round 3: invariants a1994978400d623ca, gates a32262521d845b267, scope a997572d37ed69963. No findings. Plan frozen.
-- Tools here run in Docker (`sleepplanner-dev`); own test Postgres container `tabs-testdb` on 127.0.0.1:55434 (user postgres, password test). Browser check harness in the session scratch area (fake gateway on 127.0.0.1:5180, Playwright image).
+- Asked by the user, 2026-12-26, through the top session: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section". Plus two phone bugs: "See the night" made the page 415 px wide on 360–390 px phones; the day line's Now tag covered the wind-down/bed time (about 22:35–00:30).
+- User answers, 2026-12-26 (Stop-and-ask, product direction): 5 tabs (Now, Sleep, Day, Today, Why); a tap switches the view; Now always first; tab bar at width <= 1024 px.
+- Plan: three grading rounds (round 1: 9 findings, round 2: 5, all applied; round 3: none). Frozen in 2a4adf3.
+- Gates G1–G5 committed red in 447eda1 (17 new tests failed on values). Built: lib (tabs.ts, dayline nowTag), CSS/HTML/theme/icon, screen. Build notes in the plan.
+- Verified 2026-12-26 in Docker (`sleepplanner-dev`, own Postgres `tabs-testdb` on 127.0.0.1:55434): `make test-full` 0 (Go all ok, no skips; worker 283; web 122; phone 48), `vet`, `lint`, `build` 0.
+- Browser check (headless Chromium, Playwright image, fake gateway on 127.0.0.1:5180, harness in the session scratch area): 360x800, 390x844, 430x932, 844x390: no sideways or page scroll on any tab, tabs 56 px tall, bar on screen, tag clear. 1280x800: old layout, no bar.
+- Build review round 1 (three lenses): security a2e7a2b41db4a3daa, gates-plan aa40933f5a714f685, rules ae9afaa2b10d826f3.
+- Auto-merge: off. The diff edits `web/index.html` (on the `## Auto-merge` list) and a Stop-and-ask (product direction) came up.
+- After merge: restart `make web-dev` in the main folder. No package, migration, gateway or worker change.
 
 ## Done (PR #45 merged as 1f313f3): mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
