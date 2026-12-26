@@ -125,3 +125,85 @@ To `BACKLOG.md`: move `message`, `OURA_WORDS`, `GCAL_WORDS` into `web/src/lib`; 
 - Q4 (decided by the main session 2026-12-25, nothing in this PR opens a port): the API is reached only through public-api's HTTPS URL (`EXPO_PUBLIC_API_URL`), or a local URL on the same device; `baseCheck` refuses plain HTTP off the device, so no security rule changes. Metro on this server stays on `127.0.0.1:8091`. The README lists the user's own options to reach Metro from a phone, each run by the user: Metro on the Mac on home Wi-Fi, an `ssh -L` forward bound to the Mac's LAN address, or Android over USB with `adb reverse`. Until the public URL exists, the phone app can show only its sign-in screen's error, the Privacy screen and the error for an unreachable gateway.
 - Q5 (Stop and ask, only if A6 fails): a small `web/src/lib` change (`readUrls` query building, or `Intl` in `time.ts`). Beyond `deleteUser`, `web/` is off-limits.
 - public-api also edits `README.md`, `docs/project.md`, `handoff.md`: this work touches only their mobile parts and two new invariants; merge order may need a rebase.
+
+## Review round 1
+
+Three plan-graders, one per lens, cross-checked. Findings copied as written; SAME AS and DISPUTE lines kept next to the finding they name.
+
+### invariants
+
+1. **Medium.** Design 4 (lint counts) and G8/G2, against A2/I1. I1 says the token lives only in the keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. No gate asserts that option is passed on the call. G8 only counts `setItemAsync(` = 1 in `src/secure.ts`. A call without the option still gives count 1. Design 3 also says `store.ts` "queues `setItemAsync`/`deleteItemAsync`". If that text is a literal call, the count is 2 and G8 fails. If it goes through a backend interface, say so. Fix: G8 also asserts that the line holding `setItemAsync(` in `secure.ts` contains `WHEN_UNLOCKED_THIS_DEVICE_ONLY`. State that `store.ts` calls only `backend.set/delete`, so the native call exists only in `secure.ts`.
+
+2. **Medium.** Design 6 section 5 ("removes every row ... at once") and section 1, G13. `auth_emails` (`db/migrations/0007_email_auth.up.sql`) keeps the address in `email` with `user_id` null for a pending sign-up or a notice. Those rows are not removed with the user and live up to 24 h. Section 1 does not list the sign-in mail ledger. The invariant "Deleting a user deletes every row they own" holds, but the screen's claim is wider than it. G13 only checks that the words `every row` appear, so it cannot catch a false claim. Fix: change the line to "every row you own at once; a sign-in mail record with your address, if one is pending, goes within 24 hours". Add the mail record to section 1.
+
+3. **Low.** Design 6 section 4/I2 against Design 1 ("Connect Oura / Google Calendar: `Linking.openURL(authorize_url)`"). I2 says the phone app "reaches only the gateway" and that its one outside URL is the source link. The app also opens Oura and Google URLs from the gateway, and `Linking.openURL` on the source link. The invariant as written is false the day connect works. Fix: word I2 as "no analytics, trackers or ads; the app sends data only to the gateway; it opens an outside page only on a tap (source link, Oura or Google authorize URL)". Adjust the Privacy cites to match.
+
+4. **Low.** Design 6 cites "I1"/"I2" for sections 2, 4, 5, 6. G13 checks cites against `## Invariants`, so each cite is a phrase the same PR adds. The privacy claim "phone keeps only your sign-in" is then checked only against a rule written to match it. The phone also keeps the API user id (`USER_KEY`) and, in memory, the API base. Fix: say "your sign-in (token and user id)". Cite the code-checked facts (the G8 counts) in the PR body, not as invariant text.
+
+SAME AS gates #2 (finding 1). 
+SAME AS gates #5 (finding 4, the circular cites). Added fix from gates: G13 should list the exact I1 and I2 sentences and assert `docs/project.md` holds them.
+
+5. **Low.** Design 4, `mobile/scripts/lint.ts` "imports `findings` from `web/scripts/lint.ts`". `findings` flags every URL not in `OK_HOSTS`, so the allowed source URL is flagged by the import. The plan must say the mobile lint filters that one finding by file and exact string, or G8's "privacy.ts 0" cannot pass. Also web's lint covers `web/src` only. Nothing checks that `web/src/lib` (imported by the phone) stays free of `sessionStorage`-only assumptions. This is acceptable, but say it is accepted.
+
+6. **Low.** Design 1 "Connect Oura / Google Calendar" against Out of scope, seen via scope #1. This also bears on I2 (finding 3): a connect link opens outside hosts. If scope #1 is applied (connect dropped), finding 3 shrinks to the source link only.
+
+DISPUTE scope #5: the user asked for the Privacy screen and Delete my account on 2026-12-25, so the screen is in scope. Cutting the claims check would drop the only guard against a false trust promise (see finding 2: "every row" is already wider than the schema). Keep a claim-to-code check. Shrinking to fewer sections is fine.
+DISPUTE scope #6: the repo is public (checked by the coordinator), so the source link is live and A9's doubt is settled. Keep the link and the single lint exception. Change A9 to say public.
+DISPUTE scope #8: the `ssh -L` forward exposes Metro (dev bundler), not the gateway API. The "API reachable beyond localhost" Stop-and-ask and the invariant concern the gateway. Docs only, run by the user. Low risk. Flag it in the PR body at most.
+
+### gates
+
+1. **High** — Design 4 / G8. `mobile/scripts/lint.ts` is in the walked set ("Walks `src`, `scripts`, `index.ts`, `app.json`") and holds the ban list (`AsyncStorage`, `innerHTML`, `calories`, ...) as literals. The same goes for `process.env` and `fetch(` counts. The gate "real tree 0 findings, counts `fetch(` 1, `process.env` 1, `setItemAsync(` 1" cannot pass as written, or it passes only by an unstated exclusion. Fix: say the walk skips `scripts/lint.ts` itself (or builds the ban words from fragments), and state which files each count covers.
+
+2. **High** — A2/I1 has no real gate. G8 counts `setItemAsync(` (1) but nothing asserts `WHEN_UNLOCKED_THIS_DEVICE_ONLY` in `src/secure.ts`, or that `secure.ts` is the only `expo-secure-store` importer. G2 uses a fake backend, so `secure.ts` is never run. Design 4 says the lint checks the option, but G8 does not list it. Fix: add to G8 that `src/secure.ts` holds `keychainAccessible: ...WHEN_UNLOCKED_THIS_DEVICE_ONLY` on that same call (a sample without it gives 1 finding), and that no other file imports `expo-secure-store`.
+
+3. **Medium** — G3. `mobileScreen(routeFor(s)) = s` for "all 9 web screens" is not well defined. `loading`, `onboarding`, `dashboard` and `settings` come from `hasToken`/`me`/settings, not from a route (`web/src/lib/screens.ts`). `mobileScreen` takes `(route, s)`. The test could pass trivially or be unwritable. "Demo on `#/settings` → dashboard" sits under `backRoute`, but it is a `mobileScreen` case. Fix: give a table of (state, route) → screen, with 9 rows plus the 4 privacy rows, and move the demo case to `mobileScreen`.
+
+4. **Medium** — G6. `message` "= web's strings" cannot be read from `web/src/ui/*.tsx` under `node --test`: it is a `.tsx` that imports React, and the plan copies it. The expected values are not in the plan, so the gate has no oracle and would only test the copy against itself. Fix: write the literal expected strings in the gate, or have the gate read the web file's text and compare the string literals. Same for `OURA_WORDS` and `GCAL_WORDS`, which have no gate at all. `skyBody` "at 15 hours" in G5 also gives no `wake`/`bed` values.
+
+5. **Medium** — G13. The cites check is circular. "Cites" are free phrases chosen by the author, and the check is only that each appears in the Invariants text. It does not check that a claim is backed. The cites `I1` and `I2` are not phrases, and those invariants are added in this PR, so the gate has no fixed text to hold them to. Fix: in the gate, list the exact I1 and I2 sentences, and assert `docs/project.md` holds them. Also check that section 2's text says `keychain` and section 6's says the source URL.
+
+6. **Medium** — Missing gates for stated behavior. Nothing checks: the Settings delete button enabled only when `confirmDelete` is true, and the route going to `#/login` after delete. Nothing checks that Privacy is reachable from sign-in and Settings (only the demo bar is in G3). Nothing checks that demo users have no Settings and so no delete card (only `mobileLinks`). Logic for these sits in thin UI that no test reaches. Fix: put them in `lib` as pure functions (`deleteEnabled`, `afterDelete(result) → route`, `linksFor(screen)`) and gate them, or move each to Out of scope.
+
+7. **Low** — G10 greps Makefile text for `mobile` and `8091`. It fails first, but it asserts shape, not that the recipe runs mobile's tests, tsc and lint. `AGENTS.md` says to assert on actual output. Fix: also assert the exact command strings (`node --test 'tests/*.test.ts'` under `cd mobile`, `tsc --noEmit -p .`, `node mobile/scripts/lint.ts`).
+
+8. **Low** — Done when: the `expo export` check for `Can't reach the sleep planner right now` is a manual step, not a gate, and needs Node 26 (A4), which this server lacks. Fix: say who runs it and paste its output into the PR. Note also that Design 4 ends its counts line with "the G9 check", but those checks are G8.
+
+10. **Medium** (from invariants #5) — G8 "source URL in `privacy.ts` 0". `findings` imported from `web/scripts/lint.ts` flags every URL not in `OK_HOSTS`, so the URL is flagged unless mobile's lint filters that one finding by file and exact string. The plan does not say so. Fix: state the filter in Design 4, and gate it (G8 already lists the three cases: keep them).
+
+11. **Low** (from invariants #2) — G13 "text holds `every row`" cannot catch a false claim. `auth_emails` rows with a null `user_id` survive a delete (`db/migrations/0007_email_auth.up.sql`). Fix: when the text is reworded, gate the exact wording (the mail-record sentence) and not only `every row`.
+
+SAME AS invariants #1: my #2.
+SAME AS invariants #2 (in part): my #5.
+SAME AS scope #3 (in part): my #4; the fix is to read web's strings in the gate.
+SAME AS scope #7 (in part): my #7 says G10 is a shape check.
+
+DISPUTE scope #5: the user asked for the Privacy screen and Delete my account on 2026-12-25, so six sections are not scope creep. The gate-side risk is only the circular `cites` check (my #5). Keep `cites`, make it check exact I1/I2 text.
+DISPUTE scope #6: `yoman321/sleep_recommendation` is public (checked with gh), so the link is live. The lint exception and its G8 cases stay. Drop only A9's "if the repo is public" hedge.
+DISPUTE scope #7 (G14 part): G14 passes only once `app.json` exists and fails first for missing behavior. It guards identity that A3 (answered) makes load-bearing for the APK. Keep it. Drop it only if A8 is changed to something else.
+
+9. **Low** — G4: "plus web G3's wake/bed days" is not exact. Fix: name the wake/bed pairs, or the exported constant, they come from. G9: "files importing `createApi` ≥ 1" passes with one stray import. Add that no `mobile/src` file imports `fetch` calls outside `App.tsx` (already counted in G8, so refer to it).
+
+### scope
+
+1. HIGH. Design 1 (Connect Oura / Google Calendar via `Linking.openURL`, `AppState` re-read) vs "Out of scope" (Oura/Google connect from the phone). The plan builds and lists the same feature. It also cannot be tested before public-api. Fix: delete the Design 1 bullet and the `OURA_WORDS`/`GCAL_WORDS` copies. Onboarding and Settings show the connection state read-only, or the connect step is skipped on the phone with one line of text.
+
+2. HIGH. Goal / "Done when" ends with a phone check (sign in, demo, dashboard times, Delete) that Q4 says cannot run until public-api's URL exists. The PR cannot meet its own Done. Fix: split Done into (a) what this PR proves (G1-G14, make targets, `expo export`, Expo Go showing the sign-in error screen and Privacy), and (b) the phone check as a post-merge step in `handoff.md` and `BACKLOG.md`.
+
+3. MEDIUM. Design 1 `words.ts` copies `greeting`, `longDay`, `message`, `OURA_WORDS`, `GCAL_WORDS` from `web/src/ui/`. This is the drift that Goal 2 forbids, and G9 only checks `web/src/lib` exports. G6 pins only a few of the strings. Fix: keep to the strings the phone shows. Drop `OURA_WORDS`/`GCAL_WORDS` (see #1). Add to G6 a check that reads the web source for the copied `message` strings, as web's G8 does for `focus.ts`.
+
+4. MEDIUM. Design 4 `setup` calls `mobile-setup`, and `test-unit`/`test-full`/`vet`/`lint` all run mobile. A4 says mobile needs Node 26 while web needs Node 25, and the server has no Node. Every existing verify run and `make setup` now depends on a second Node version and a ~1 GB `npm ci`. Fix: make this a stated assumption. Make the mobile steps skip with a clear message when `mobile/node_modules` is missing, or state in the plan that all verify runs need Node 26.
+
+5. MEDIUM (reworded after cross-check). The user asked for the Privacy screen and Delete my account, so the screen itself is in scope. What is too big is the `cites` field and a G13 that parses `docs/project.md`. That check is circular (gates #5, invariants #4), and the text already overclaims (invariants #2: `auth_emails` rows outlive the delete). Fix: drop `cites` and the doc-parsing gate. Have G13 check literal expected phrases only. Fix the "every row" claim as invariants #2 says. The user reads the text before release.
+
+6. LOW (was MEDIUM, lowered after cross-check). Source link (Design 6 section 6, A9, lint exception). The repo is public, so the link is not dead and my first premise was wrong. What remains: A9 still says "others can open it only if the repo is public". That is now a settled fact. Fix: state in A9 that the repo is public (checked with gh). Note that the one lint exception is the only outside URL, and that `findings` from web's lint flags it first (see invariants #5).
+
+7. LOW. G10 (`make_config.test.ts`) and G14 (`app_config.test.ts`) grep the Makefile and `app.json` for strings. They guard config, not an invariant, and G14 asserts the A8 naming guess. Fix: drop G14. Keep G10 only if the Makefile wiring is an invariant. Otherwise the verify run covers it.
+
+8. LOW. Q4 puts in the README an `ssh -L` forward bound to the Mac's LAN address. That is advice that makes a port reachable beyond localhost, which is on the Stop-and-ask list (security). It is docs only and run by the user. Fix: drop that option from the README, or flag it for the user's yes in the PR body.
+
+10. MEDIUM (added after cross-check). SAME AS invariants #3 for the contradiction in my #1. I2 ("reaches only the gateway") is false once connect works. This is one more reason to cut connect from this PR: then I2 stays true as written.
+
+11. LOW (added after cross-check). DISPUTE gates #6, in part: its fix adds new lib functions (`deleteEnabled`, `afterDelete`, `linksFor`) for UI flow. That grows scope. Keep only `deleteEnabled` and `afterDelete`, because the user asked for delete. Move "Privacy reachable from sign-in and Settings" to a manual Expo Go check. DISPUTE gates #7 in part: asserting exact command strings in G10 is more config-grepping. My #7 (drop G10 and G14) stands.
+
+9. LOW. Design 1 lists `Icons.tsx`, `ZoneField` with a text-box fallback, `arcDots` and `colors.ts` with `MOBILE_PAIRS`, and `BackHandler` back-route logic. Together they rebuild web's whole visual layer (the sky arc, the themes) on the phone. Fix: ship the plain dashboard first (stats, plan, times) with the theme colours. Move the sky arc and G5 to BACKLOG unless the user asked for it.

@@ -7,7 +7,8 @@ _Last updated: 2026-12-25 (mobile-app planning). Older detail: `git show 5a92c39
 - Asked by the user, 2026-12-25, through the top session: "build the phone app ... reacdt-native". Chose React Native (Expo) over a web app. Runs next to the `public-api` session (gateway HTTPS), which owns the gateway and deploy files.
 - User answers, 2026-12-25: packages approved (expo 58.1.5, react 19.3.0, react-native 0.88.2, expo-secure-store 58.0.4, react-native-safe-area-context 5.11.1; dev typescript 7.0.2, @types/react 19.3.4). Token in the phone keychain through expo-secure-store, kept until sign-out (new invariant). Add "Delete my account" (approves one `deleteUser` method in `web/src/lib/api.ts`) and a Privacy screen. Others get the app free: an Android APK later, iPhone users the web app from a link (no paid Apple account).
 - This server has no Node or Go. Tools run in Docker: `node:26-bookworm`, `golang:1.25-bookworm`, `postgres:16-alpine`.
-- Step: plan drafted, grading round 1 next.
+- Plan grading round 1 (three lenses): invariants `af23cf1ede25a434c`, gates `a11e95596c6fb0af9`, scope `a9505571362a67529`; cross-check sent. Planner `a7518d18b355c4c90`.
+- Packages installed in `mobile/node_modules` (471, Node 26 container). Checked: RN 0.88 `URLSearchParams(obj).toString()` encodes like the browser; `expo start` has `--port`, `--localhost`, `--offline`.
 
 ## Done: option-e-screen (PR #44, merged as eecc301)
 
