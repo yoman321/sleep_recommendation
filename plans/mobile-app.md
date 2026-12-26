@@ -252,3 +252,73 @@ DISPUTE scope #7 (G14 part): G14 passes only once `app.json` exists and fails fi
 10. **Applied.** Same as scope #1.
 11. **Applied another way.** Delete helpers kept and gated; `privacyEntry` is one pure function, so it is gated rather than left to a manual check. Its dispute of gates #7 is rejected (see scope #7).
 9. **Rejected.** The brief asks for the option E main screen, whose hero is the sky arc; `arcDots` reuses web's formula and G5 pins it. The themes are web's own `themeFor`, reused.
+
+## Review round 2
+
+Three fresh plan-graders on the changed parts, one per lens, cross-checked. Findings copied as written.
+
+### invariants
+
+Round 1 fixes checked: invariants #1 to #6 landed in Design 3, 4, 6 and G8/G13. The mail-record claim matches the code (`store/email_auth.go:273` clears at the next `Add`; `Claim` at `api/email_auth.go:296` and `SetEmail` at `store/email_auth.go:178` link rows). New findings below.
+
+1. **Medium.** I1 (Design 6, A2), Privacy section 2, G8. I1 says the token is kept "through expo-secure-store with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`". In `mobile/node_modules/expo-secure-store/build/SecureStore.d.ts:79-86`, `keychainAccessible` is marked `@platform ios`. On Android it does nothing. A3 says the shared build is an Android APK. So I1 is false on the platform the plan ships to others, and G8 only proves the option is on the call, not that it has any effect there. The Android backup-exclusion rules come from the `expo-secure-store` config plugin (`plugin/build/withSecureStore.js:30-41`), and `app.json` (Design 7, G14) does not list it. Fix: reword I1 to "on iOS `WHEN_UNLOCKED_THIS_DEVICE_ONLY`; on Android the Keystore-backed store", and add `expo-secure-store` to `app.json` `plugins` with a G14 case. Keep the G8 option check. Section 2 "in its keychain" can stay.
+
+2. **Low.** I2 and Design 1 ("`Linking.openURL` is used once"). I2 says the one outside page is the source link. Lint counts `fetch(`, `process.env`, `setItemAsync(` and importers, but not `openURL(`. A second `Linking.openURL(someVar)` passes the URL ban, because the URL is not a literal. Fix: add to Design 4 and G8 a count of `openURL(` = 1 over the walked files, in `src/ui/Privacy.tsx`, with a sample of 2 giving 1 finding.
+
+3. **Low.** Privacy section 4. "With AI advice on, Claude gets only the morning summary lines" does not say AI advice is on unless turned off. The Invariants rule is `settings.ai_advice` "not missing or `true`", so a new user is on by default when the server runs `PLANNER=claude`. A reader of the screen can think it is off. Fix: add the line "AI advice is on unless you turn it off in Settings." pinned in G13. If the phone Settings has no such toggle, say "on the web page" instead.
+
+5. **Medium.** (From gates #2, bears on I2.) The one-URL exception in `mobile/scripts/lint.ts` works on a finding that holds only the host, so it cannot tell the allowed source URL from `https://github.com/other`, or from a line holding both the allowed URL and a second outside URL. I2 ("the one outside page") is then only as strong as a filter that the plan does not define. Fix: the filter tests the source line, with the exact URL removed, and drops the finding only if no other outside URL remains; gate the two-URL line in G8 (as gates #2). SAME AS gates #2.
+
+SAME AS gates #1 is not mine; no dispute. DISPUTE: none of the gates or scope findings is wrong on the code I read.
+
+4. **Low.** Privacy section 5, "Signing out deletes your sign-in from this phone", against Design 3. Design 3 says `flush()` rejects if a write failed, and Design 5 handles that for delete only (`deleted_phone_kept`). For sign-out, the failed-flush path is not defined, so the claim and I1 ("signing out deletes it") can be false with no notice. Fix: say in Design 3 what sign-out shows when `flush()` rejects (a notice that the phone kept its sign-in, and the token was revoked on the server), and gate it in G2.
+
+### gates
+
+Round 1 gates fixes checked against the plan body: #1 (walk skips `scripts/` and `tests/`), #2 (G8 option line and sole importer), #3 (G3 table, 10 rows counted), #4 (G6 reads web `message`, 6 literals match `web/src/ui/common.tsx` lines 9, 11-14, 18), #5 (G13 pins I1/I2), #7 (G10 exact strings), #9 (G4 `DAYS` pairs match `web/tests/theme.test.ts:84`, G9 exactly 1 `createApi(` file) all landed. G13 line count is 20 (6+2+5+4+2+1). Day names in G6 are right. The findings below are new.
+
+1. **Medium.** Design 4 / G8 "each banned sample 1 finding". Web's `findings` already flags `dangerouslySetInnerHTML` (`web/scripts/lint.ts:18`), and the plan adds it to mobile's ban list again. A sample gives 2 findings (web rule plus mobile rule), so the gate cannot pass as written. The same applies to any later overlap with web's four rules (`localStorage`, `document.cookie`, `console.`). Fix: drop `dangerouslySetInnerHTML` from mobile's added list, or say findings are de-duplicated per line and gate that.
+
+2. **Medium.** Design 4 / G8, the URL filter. A web `Finding` is `{file, line, what}` and `what` holds only the host (`outside URL (github.com)`). The path is not in it. "`https://github.com/other` in privacy.ts → 1" is the same finding as the allowed URL, so a filter on the finding cannot tell them apart. The filter has to test the line's text, and the plan does not say so. A line holding the allowed URL plus a second outside URL would also be dropped. Fix: state that the filter drops a finding only when its source line, with the exact URL removed, yields no other outside-URL finding. Add a G8 case: privacy.ts line with the allowed URL and `https://evil.example` → 1.
+
+3. **Medium.** G1. `baseCheck` guards the "plain HTTP off the device" rule with string rules and no `new URL`. The cases miss the usual string-rule bypasses: `http://localhost.evil.org:8090`, `http://127.0.0.1.evil.org`, `http://127.0.0.1@evil.org`, `https://` (empty host), `http://localhost` with no port, upper-case `HTTP://`. A prefix-match implementation passes all 8 listed rejects. Fix: add at least the first three, and `https://`, to the `ok:false` list (count 12 of 12).
+
+4. **Medium.** G7. "7 stats" is never named, and only 2 values are asserted. The all-null case checks count and `—` but not which stat is which; efficiency and heart rate are the only formats pinned. Oura sleep numbers like duration, HRV, resting rate and readiness have no expected strings, so a wrong label or unit passes. Fix: list the 7 labels in the plan and give one non-null detail with the 7 expected strings (use `duration` and `n` from `web/src/lib/format.ts`).
+
+5. **Low.** G3 / Design 1 `backRoute`. The text says privacy goes back "to where it came from", but G3 lists no privacy `backRoute` case, and `backRoute(route)` as listed has no origin argument. The behavior has no gate, and the signature may not carry it. Fix: give `backRoute` the origin (or the route stack) and add cases: privacy from login → `#/login`, privacy from settings → `#/settings`, privacy from a demo dashboard → `#/`.
+
+6. **Low.** G4. `DAYS` is a non-exported const in a web test file, so G4 has to copy the six pairs. A change in web's G3 then does not reach mobile's G4. Fix: have G4 read `web/tests/theme.test.ts` for the `DAYS` line and compare, as G6 does for `message`, or state the copy is accepted.
+
+7. **Low.** G6 `greeting`. Web's `greeting` (`web/src/ui/Dashboard.tsx:30`) is not exported and G6 reads only `message` from the web source, so the copied thresholds (5, 12, 18) can drift. The 4 listed times have no zone, though the function takes `(tz, now)`. Fix: give the zone in the cases, and add a read of the `h < 5 … h < 12 … h < 18` line, or say the 4 cases are the whole guard.
+
+8. **Low.** G12. `afterDelete` notice is asserted only as "non-null". The plan says the notice names that the phone could not remove its sign-in. Fix: assert the exact notice string, or that it contains `sign-in`. Also nothing checks that the Settings button's `disabled` uses `confirmDelete` (thin UI, round 1 gates #6). Fix: a G8 count, `confirmDelete(` appears in `src/ui/Settings.tsx` once, or accept it in the plan.
+
+10. **Low.** (from invariants #2) G8 has no count for `openURL(`, so I2's "one outside page" is unguarded: a second `Linking.openURL(v)` passes. SAME AS invariants #2. Fix: G8 counts `openURL(` = 1 (`src/ui/Privacy.tsx`), a 2-call sample gives 1 finding.
+
+11. **Medium.** (from invariants #4) G2 covers a failing delete only for `flush()`, and G12 covers delete. Sign-out with a failed `flush()` has no defined result and no gate, yet Privacy says "Signing out deletes your sign-in from this phone" and I1 says signing out deletes it. Fix: define the sign-out notice on a rejected `flush()` and add a G2 case (logout, failing delete → notice, token already revoked server side).
+
+12. **Low.** (from invariants #1) G14 would pass with `app.json` lacking the `expo-secure-store` plugin, which the Android backup rules need. Fix: add `plugins` containing `expo-secure-store` to G14, if the invariants finding is applied.
+
+DISPUTE scope #1 (in part): the Node 26 and `test` skill gap is a docs and scope matter, not a gate. No gate change needed beyond G10, which already pins the Makefile wiring.
+
+9. **Low.** G10. The `test-unit` and `test-full` recipes call `$(MOBILE_TEST)`, so the recipe text holds the variable, not `cd mobile && node --test …`. "recipes hold the string (via MOBILE_TEST)" is unclear on which text is read. Fix: say G10 asserts the `MOBILE_TEST :=` line plus `$(MOBILE_TEST)` in both recipes, as `WEB_TEST` is used (`Makefile:19`, `:77`, `:84`).
+
+### scope
+
+## Review round 2, lens scope
+
+Round 1 scope fixes checked in the plan body: #1 (connect cut, read-only state, `OURA_WORDS`/`GCAL_WORDS` gone), #2 (Done split, After merge), #3 (copies cut to `greeting` and `message`; G6 reads `web/src/ui/common.tsx`, whose `message` has exactly 6 string literals after `return `, so the gate is right), #6 (A9 says public) all landed. #4, #5, #7, #9 were rejected or applied another way with reasons; not reopened.
+
+1. **Medium.** Design 4 and A4 ("never skip", `setup`, `test-unit`, `test-full`, `vet`, `lint` all run mobile). This makes every future verify run in the repo need Node 26 and a ~1 GB mobile install, for worker-only and web-only tasks too. The "Docs" bullet does not say to change `docs/project.md` Stack, which still reads "Node 25+" for the whole repo. The repo's own `test` skill (`.claude/skills/test/`) "brings the worker and web packages up to date" and runs `make build`, `vet`, `lint`, `test-full`. It would fail on a fresh checkout without `mobile-setup`. That file is not in the allowed list. The plan keeps this choice, so only the missing pieces are findings. Smallest fix: add to the Docs bullet "`docs/project.md` Stack and Commands: Node 26 for the repo, `mobile-setup`". Name the `test` skill: either ask the user to add `.claude/skills/test/` to the allowed files, or state in `handoff.md` that the skill needs `mobile-setup`.
+
+2. **Low.** A1 pins `react-native-safe-area-context` 5.11.1. No Design section uses it (`App.tsx` names only `StatusBar`, and the screens are plain Views). The user approved it by name, so approval is settled; the open point is that the design never uses it. Smallest fix: name the screen or wrapper that uses it (for example `App.tsx` insets), or note it is kept for notch padding.
+
+## Cross-check
+
+3. **Low.** SAME AS gates #4. Design 1 `stats.ts` says "last night's 7 stats" and never names them. Which fields show is a product choice a user would notice, and "only data that can change sleep" (G8 bans) is the only limit. Smallest fix: list the 7 stats in Design 1 (the same list gates #4 asks for).
+
+4. **Low.** Adds to invariants #2 (the `openURL(` count): in scope, it is one more lint count and one sample, small. No dispute.
+
+DISPUTE gates #8 (second half): a G8 count of `confirmDelete(` in `src/ui/Settings.tsx` asserts the shape of thin UI, not behavior, and grows the lint with a one-off rule. Accept it as an open item in the plan instead.
+
+DISPUTE invariants #1 (the `app.json` plugin part only): keep the I1 rewording, but a `plugins` entry plus a new G14 case grows config tests that round 1 scope #7 already questioned. Adding the plugin line is fine; gate it only if G14 stays.
