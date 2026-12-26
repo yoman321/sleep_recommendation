@@ -281,9 +281,12 @@ export function createApi(o: ApiOptions): Api {
     },
     changePassword: async (current, next) =>
       keep(await call<TokenAnswer>("POST", base + "/v1/me/password", { token: true, body: { current_password: current, new_password: next } })),
-    // stub for the mobile-app gates
-    deleteUser: async () => {
-      throw new Error("deleteUser is not built yet");
+    // deleteUser deletes the account and every row it owns (the phone's
+    // Delete my account, plans/mobile-app.md, Design 5). The token is cleared
+    // only after the gateway answers 204, so a failed delete stays signed in.
+    deleteUser: async (me) => {
+      await call("DELETE", `${base}/v1/users/${encodeURIComponent(me.id)}`, { token: true });
+      clear();
     },
     me: () => get<User>(base + "/v1/me"),
     meLogin: () => get<LoginInfo>(base + "/v1/me/login"),
