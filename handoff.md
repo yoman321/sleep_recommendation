@@ -6,7 +6,8 @@ _Last updated: 2026-12-26 (mobile-app, PR #45 open, merged with main after publi
 
 - Asked by the user, 2026-12-26, through the top session: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section". Plus two phone bugs: "See the night" makes the page 415 px wide; the day line's Now tag covers the wind-down/bed time.
 - User answers, 2026-12-26: 5 tabs (Now, Sleep, Day, Today, Why); a tap switches the view; Now always first; tab bar at width <= 1024 px.
-- Plan grading round 1 (three lenses): invariants a9a3f5dbae8d6eeb1, gates a1cec0be1cd3213f8, scope a35399fb83e675e3f.
+- Plan grading round 1 (three lenses): invariants a9a3f5dbae8d6eeb1, gates a1cec0be1cd3213f8, scope a35399fb83e675e3f. 9 findings, all applied (plan `## Decisions round 1`).
+- Plan grading round 2: invariants ac6651ca3e5d936d0, gates a760a67edd71e86ff, scope ae14e5c9c21ae340e.
 - Tools here run in Docker (`sleepplanner-dev`); own test Postgres container `tabs-testdb` on 127.0.0.1:55434 (user postgres, password test). Browser check harness in the session scratch area (fake gateway on 127.0.0.1:5180, Playwright image).
 
 ## Done (PR #45 merged as 1f313f3): mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
