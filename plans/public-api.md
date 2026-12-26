@@ -188,7 +188,7 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
   - `root-compose.example.yaml` names `deploy/homeserver/compose.yaml` and `env_file: .env`.
   - Today it fails because these files do not exist yet; the deliverable is the files.
 - **G10** database tests, `internal/api/invite_signup_test.go`, sign-up through the real chain:
-  - (a) `SignupInvite`, limiter off: no code, a wrong code, a used code and an expired code, each for a known email (`storeUser` + `setEmail`) and an unknown one. All eight are 403, with identical bytes, code `invalid_invite`. Zero mails, zero `auth_emails` rows for either email.
+  - (a) `SignupInvite`, limiter off: no code, a wrong code, a used code (used by a real verify) and an expired code (`UPDATE invite_codes SET expires_at = now() - interval '1 second'`), each for a known email (`storeUser` + `setEmail`) and an unknown one. All eight are 403, with identical bytes, code `invalid_invite`. Zero mails, zero `auth_emails` rows for either email.
   - (b) A valid code (`Invites.Create`), sent with dashes and lower case: 202, 1 mail, and the row's `invite_id` is the invite. Verify makes the user; the invite has `used_at` set and `used_by` that user.
   - (c) Two emails sign up with one code before either verifies: both 202. The first verify makes the user; the second is 400 with the bad-code bytes, and no second user exists. A third signup with that code is then 403.
   - (d) *Guard:* `Config{}` (open): signup with no code gives 202 and 1 mail, as today.
