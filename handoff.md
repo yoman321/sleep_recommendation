@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-26 (phone-section-tabs built and verified, in build review). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-26 (phone-section-tabs built, reviewed, PR #49 open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: phone-section-tabs (branch `phone-section-tabs`, plan `plans/phone-section-tabs.md`, risk high)
 
@@ -11,6 +11,7 @@ _Last updated: 2026-12-26 (phone-section-tabs built and verified, in build revie
 - Verified 2026-12-26 in Docker (`sleepplanner-dev`, own Postgres `tabs-testdb` on 127.0.0.1:55434): `make test-full` 0 (Go all ok, no skips; worker 283; web 122; phone 48), `vet`, `lint`, `build` 0.
 - Browser check (headless Chromium, Playwright image, fake gateway on 127.0.0.1:5180, harness in the session scratch area): 360x800, 390x844, 430x932, 844x390: no sideways or page scroll on any tab, tabs 56 px tall, bar on screen, tag clear. 1280x800: old layout, no bar.
 - Build review round 1 (three lenses, cross-checked, verified): 2 confirmed, both low, both fixed (BACKLOG line; PR body note). Detail: `plans/phone-section-tabs.impl-review.md`. No round 2.
+- Pull request #49 open from `phone-section-tabs` to `main` (CI check `checks` running at open). The user checks and merges.
 - Auto-merge: off. The diff edits `web/index.html` (on the `## Auto-merge` list) and a Stop-and-ask (product direction) came up.
 - After merge: restart `make web-dev` in the main folder. No package, migration, gateway or worker change.
 
