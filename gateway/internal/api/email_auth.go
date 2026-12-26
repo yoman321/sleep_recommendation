@@ -34,7 +34,7 @@ func (s *Server) handleAuth(pattern string, h http.HandlerFunc) {
 	if !authPatterns[pattern] {
 		panic("api: " + pattern + " is not a sign-in route and may not skip the token check")
 	}
-	s.mux.HandleFunc(pattern, h)
+	s.mux.HandleFunc(pattern, s.limited(pattern, h)) // per-IP limit first (plans/public-api.md, D2)
 }
 
 // hashSlotCount caps the password hashes (600000 PBKDF2 rounds each) that
