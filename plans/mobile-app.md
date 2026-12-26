@@ -360,3 +360,65 @@ DISPUTE invariants #1 (the `app.json` plugin part only): keep the I1 rewording, 
 4. **Applied.** As invariants #2.
 DISPUTE gates #8: upheld (see gates #8).
 DISPUTE invariants #1 (plugin gate): rejected, since G14 stays (round 1 scope #7); the plugin entry is gated.
+
+## Review round 3
+
+Three fresh plan-graders on the round 2 changes, one per lens, cross-checked. Findings copied as written.
+
+### invariants
+
+Round 2 invariants fixes checked in the plan body: #1 (I1 per platform, `plugins` in Design 7 and G14; matches `SecureStore.d.ts:79-86` and `withSecureStore.js:28-42`), #2 (`openURL(` count), #3 (AI advice line), #4 (`signOut`, `"phone_kept"`, G12), #5 (line-text URL filter, two-URL case in G8) all landed and are right.
+
+1. **Medium.** Design 1 (source link on Privacy), Design 4 (URL exception), Design 6 section 6, G8, G13. The plan never says where `Privacy.tsx` gets the URL it passes to `Linking.openURL`. The URL exists as text in a line of `PRIVACY` ("The app's source code: https://..."). The one exception is for `src/lib/privacy.ts` only, and G8 requires the same URL in any other file to give 1 finding. So a literal in `Privacy.tsx` fails `make lint`, and cutting it out of the line text is not described. A builder will hit this, or break the word-for-word G13 line, or the `https://` count of 1. I2 ("the one outside page it opens is the source link") then rests on an undefined path. Fix: say `privacy.ts` exports `SOURCE_URL` (the one literal, the exempt line), the section 6 line is built as `"The app's source code: " + SOURCE_URL`, and `Privacy.tsx` calls `Linking.openURL(SOURCE_URL)`. G13 compares the joined line and counts `https://` in `privacy.ts` as 1.
+
+2. SAME AS gates #1 (raised there as Medium; keep Medium). **Low.** Design 4, count "files importing `expo-secure-store` 1 (`src/secure.ts`)". The walk includes `app.json`, whose `plugins` holds the string `expo-secure-store` (Design 7), and Design 3 says `store.ts` "never names" it (a comment would match). A plain substring count gives 2 on the real tree, and G8 "real tree 0" fails. Fix: define the count as an import statement (`from "expo-secure-store"` or `require`) over `.ts`/`.tsx`, not `app.json`; add an `app.json` plugins sample to G8 giving 0.
+
+3. **Low.** I1 and Privacy section 5 ("signing out deletes it", "stays across restarts") against Design 3. `store.ts` queues writes and only `flush()` reports a failed one. At login (`keep` writes token and user) nothing calls `flush()`, so a failed `set` leaves the token only in memory and the app signs the person out at the next start, silently. A 401 clear with a failed delete also has no notice. Smallest fix: state in Design 3 that `App.tsx` awaits `flush()` after login, verify, reset and demo start, and shows `message` text on rejection; or soften I1 to "signing out or deleting the account deletes it, and says so when the phone cannot".
+
+#### Cross-check
+
+4. **Low.** (from gates #3) The URL filter removes the exact source string, so `https://github.com/yoman321/sleep_recommendation/issues` or `...-evil` leaves plain text and passes. That is a second outside page past I2's "the one outside page". Fix as gates #3: remove only when followed by a non-URL character; add a G8 case. SAME AS gates #3.
+
+SAME AS gates #1 is my #2 (above).
+
+DISPUTE scope #2 (in part): the field-name bans (`energy_kcal`, `avg_heart_rate`, `calories`) are the only guard for the invariant "only data that can change sleep" on the phone screens; keep them. The `hour12`, `h12` and `toLocale*` bans guard the 24-hour rule; the cut is arguable, not an invariant break.
+
+No view on scope #1 (Node 26 is a Stack line, not an invariant) or scope #3.
+
+### gates
+
+#### Review round 3, lens gates
+
+Round 2 gates fixes checked in the plan body and against code: #1 (web bans `dangerouslySetInnerHTML` at `web/scripts/lint.ts:18`, mobile list has 11 non-overlapping rules), #2 (line-text filter), #3 (G1 13 rejects counted), #4 (G7 expected strings match `duration`/`num` in `web/src/lib/format.ts` and the labels at `Dashboard.tsx:423-426`), #5, #6 (`DAYS` at `web/tests/theme.test.ts:84`, 6 pairs), #7 (`greeting` at `Dashboard.tsx:32`), #8, #9, #12 all landed. G3 has 10 rows, G13 has 21 lines (6+2+5+5+2+1), G13 cites exist in `docs/project.md` Invariants. New findings:
+
+1. **Medium.** Design 4 / G8 "files importing `expo-secure-store` 1". The walk includes `app.json` (Design 4 walks `src`, `index.ts`, `app.json`), and Design 7 puts `"expo-secure-store"` in its `plugins`. A count on the bare string gives 2 on the real tree, so "real tree 0" cannot pass. Only a pattern on an import (`from "expo-secure-store"`) avoids it, and the plan does not say which. Fix: state the pattern is an import statement (`from "expo-secure-store"` or `require(...)`), and add a G8 sample: `app.json` holding the plugin counts 0.
+
+2. **Low.** Design 4 / G8 count rules. Counts of `process.env`, `fetch(`, `openURL(`, `setItemAsync(` run on raw text, comments included, so a "why" comment in `config.ts` or `Privacy.tsx` that names them gives 2 and fails the real tree. Also `src/node-shims.d.ts` "as web's" declares `process` with no `env` (`web/src/node-shims.d.ts:10-14`), so `config.ts` will not typecheck until `env` is added; that is fine if it is added as a property, but it must not be written as `process.env` text. Fix: say the counts skip comment lines, or that the files hold no such word in comments; say the shim declares `env` without the literal.
+
+SAME AS invariants #2 (my #1).
+
+4. **Medium.** (From invariants #1.) G8 gives the source URL in any file but `privacy.ts` 1 finding, and G13 pins the section 6 line word for word with 1 `https://`. The plan never says where `Privacy.tsx` gets the URL for `openURL`, so the builder cannot satisfy G8, G13 and the `openURL(` count together. Fix: `privacy.ts` exports `SOURCE_URL`; G13 compares the joined line; `Privacy.tsx` uses the constant; G8 asserts `Privacy.tsx` holds no `https://` (real tree 0).
+
+5. **Low.** (From invariants #3.) No gate shows login or verify awaits `flush()`, so a failed token write is silent. Accept as an after-merge phone check, or fix as invariants #3 says; no new gate needed.
+
+DISPUTE scope #2: G8's added rules each fail first and cost one regex plus one sample; the field-name bans are what G8 and "only data that can change sleep" rest on. Keep.
+SAME AS scope #1 is not mine; no dispute.
+
+3. **Low.** G8 URL filter. Removing the exact string `https://github.com/yoman321/sleep_recommendation` from a line leaves a suffix, so `https://github.com/yoman321/sleep_recommendation-evil` or `.../sleep_recommendation/issues` becomes plain text and yields 0 findings. The listed cases (other URL, two-URL line) do not catch it. Fix: remove the URL only when followed by a non-URL character (`["'\s]` or end), and add one G8 case: the source URL plus `/issues` in privacy.ts gives 1.
+
+### scope
+
+#### Review round 3, lens scope
+
+Round 2 scope fixes checked in the plan body: #1 (Node 26 in Stack, `mobile-setup`/`mobile-dev` in Commands, `test` skill step, gotchas line), #2 (`SafeAreaProvider` and `SafeAreaView` in `App.tsx`), #3 (7 stats listed in `stats.ts`), #4 (`openURL(` count) all landed. G13 line count is 21 (6+2+5+5+2+1), as stated.
+
+1. **Medium.** Design 4 Docs bullet and A4: Stack's web line "Node 25+" becomes "Node 26+" "for the whole repo". The allowed edit to `docs/project.md` is its mobile parts only. This line also fixes every web, worker and Go task to a Node 26 Docker image. No user decision covers that. Smallest fix: keep web's "Node 25+" and add to the new mobile line "Node 26+ (Expo 58 `engines`)". Say in the PR body that verify now needs Node 26 because `make` runs mobile, for the user's yes.
+
+2. **Low.** Design 4 lint: 11 added regexes (`hour12`, `h12`, `energy_kcal`, `avg_heart_rate`, `calories`, `XMLHttpRequest`, and others) plus 5 counts, and G8 holds about 25 cases. The task needs the token, storage, outside-URL and one-URL-opened rules. Smallest fix: keep `AsyncStorage`, `/webview/`, `sessionStorage`, the 5 counts and the URL filter. Move the field-name and `toLocale`/`hour12` bans to BACKLOG, since web's own tests already guard the shared lib.
+
+4. **Low.** Cross-check, added: invariants #1, #2 and gates #1, #2, #3 show the lint rules need more patching (import pattern, comment skipping, URL suffix, `SOURCE_URL`). That backs finding 2: a smaller lint has fewer such holes. Smallest fix is as finding 2.
+
+SAME AS invariants #2 and gates #1 (the `expo-secure-store` count meets `app.json`): they are right, and the fix is theirs.
+DISPUTE invariants #3: a `flush()` after login, verify, reset and demo start adds new App flow and tests. Accept the silent re-sign-in as an open item, or soften I1 as it says; do not add code.
+
+3. **Low.** Design 1 `colors.ts` `MOBILE_PAIRS` with G4 at every 15 minutes in 3 looks, plus `arcDots` and G5. Kept by decision (round 1 scope #9), but it is the largest piece with no user ask. Smallest fix: if the first build runs over, ship `palette` only and move `arcDots`/G5 to BACKLOG. No change needed now.
