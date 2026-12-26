@@ -186,3 +186,44 @@ No new findings, no disputes, and no finding of another lens repeats mine. One l
 - scope 2: **Applied.** Checked: `PickedCard` returns null on loading, error and no row (`Dashboard.tsx:242`). The Why panel branches on `tonight`: skeleton, `Notice`, the carded line only with no `plan` and no `latest`, else `PickedCard` (Design 1, A5).
 - scope 3: **Applied.** Design 5 records `panel.scrollWidth ≤ panel.clientWidth` for the shown panel.
 - scope 4: **Applied another way.** The harness already exists: it uses `playwright-core@1.66.1` (not `playwright`) in a scratch folder, outside `web/package.json`. Design 5 now says so, with the real port (5180), fixture, `page.clock.setFixedTime` times and the baseline measured on main (A12).
+
+## Review round 2
+
+### invariants
+
+1. **High.** G5, first bullet ("imports `TAB_QUERY`, `FIRST_TAB` and `PANELS` from `../lib/tabs.ts`"), against Design 1 ("five panels written out one by one").
+   Why it breaks: `Dashboard.tsx` has no use for `PANELS`, because Design 1 writes each panel by hand and only G1 and G5 need the map. `web/tsconfig.json` sets `noUnusedLocals: true` and includes `src`, so the import G5 demands fails `tsc` (TS6133) and `make vet`, one of the Verify commands. The build could pass both only with a dummy use of `PANELS` or by changing the gate after it is committed.
+   Smallest fix: in G5, require the import of `TAB_QUERY` and `FIRST_TAB` only, and have the test file import `PANELS` itself (its third bullet already compares each `TabPanel` body with it). Design 1's "G1 and G5 read it" then stays true.
+   SAME AS gates #5.
+   SAME AS scope #1.
+
+Cross-check: no new findings, no disputes.
+
+### gates
+
+1. **Medium.** G2, "`.shell:has(.dash-tabbed)` ..." and "The flex chain" (round 1 gates #3 landed only in part).
+   Why: G2 asserts only `height` and `overflow: hidden` on `.shell:has(.dash-tabbed)`, not its `display: flex` and `flex-direction: column`, which Design 1 sets. `.shell` is the parent of `.content` (`web/src/ui/App.tsx:128,161`). Leave those two out and `flex: 1` on `.content` does nothing: the panel gets no bounded height, the tab bar is cut off by `overflow: hidden`, and G2 passes. G2 also misses `flex: 1` on `.tab-panel` (without it a short panel leaves the tab bar mid-screen).
+   Smallest fix: G2 also asserts `display: flex` and `flex-direction: column` on `.shell:has(.dash-tabbed)`, and `flex: 1` on `.tab-panel`.
+
+2. **Medium.** G5 against Design 1 `styles.css`.
+   Why: every layout rule hangs on the class names `dash-tabbed`, `tab-panel`, `tabbar` and `tab`. G2 reads them in the CSS; G5 never reads them in `Dashboard.tsx`. A screen with the right roles and `hidden` but without these classes passes G1-G5, and none of the tabbed CSS applies: the document scrolls and there is no bottom bar.
+   Smallest fix: G5 asserts that `Dashboard.tsx` has `dash dash-tabbed`, `className="tab-panel"`, `className="tabbar"` and `className="tab"`.
+
+3. **Medium.** G5 and G1; Design 1, tab buttons and arrow keys.
+   Why: nothing checks that the buttons do anything. A screen with `useState(FIRST_TAB)` and the tab roles, but no `setTab` on click, passes all gates, and Now is the only tab that can ever show (D-user: "A tap switches the view"). `nextTab` is tested in G1, but the screen need not call it.
+   Smallest fix: G5 asserts that the `role="tab"` button's opening tag has `onClick` calling `setTab` and an `onKeyDown`, and that `Dashboard.tsx` calls `nextTab(` and `.focus()`.
+
+4. **Low.** G5; Design 1, the Why panel branches and the Day panel's zone line (A5).
+   Why: G5 asks only for `<PickedCard` in the Why panel. A bare `<PickedCard/>` passes, leaving the tab blank while loading, on a read error and with no plan. Dropping `.dash-foot` from the tabbed layout also passes, though "Nothing is dropped".
+   Smallest fix: G5 asserts the Why panel body has `tonight.loading`, `tonight.error`, `<Notice` and `className="card"`, and the Day panel body has `dash-foot`.
+
+5. **Medium** (was Low: `make vet` is part of "Done when"). G5, first bullet: "It imports `TAB_QUERY`, `FIRST_TAB` and `PANELS` from `../lib/tabs.ts`".
+   Why: "It" reads as `Dashboard.tsx`, as in the bullets after it. Design 1 writes the panels out one by one, so the screen has no use for `PANELS`, and `noUnusedLocals` (`web/tsconfig.json:9`) then fails `make vet`.
+   Smallest fix: say `Dashboard.tsx` imports `TAB_QUERY` and `FIRST_TAB`; only the test imports `PANELS`.
+   SAME AS invariants #1. SAME AS scope #1.
+
+### scope
+
+1. **Medium.** SAME AS invariants #1. SAME AS gates #5. Gates, G5, first bullet ("It imports `TAB_QUERY`, `FIRST_TAB` and `PANELS` from `../lib/tabs.ts`", where "It" is `Dashboard.tsx`), with Design 1 ("five panels written out one by one").
+   Why it breaks: the screen has no use for `PANELS`, which only the tests read. `web/tsconfig.json:9` sets `noUnusedLocals: true` and includes `src`, so the import G5 demands fails `tsc` in `make vet`. G5 and the verify commands cannot both pass without a dummy use.
+   Smallest fix: G5 requires `Dashboard.tsx` to import only `TAB_QUERY` and `FIRST_TAB`; the test file imports `PANELS` itself from `../src/lib/tabs.ts`.
