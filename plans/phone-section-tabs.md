@@ -125,6 +125,13 @@ To `BACKLOG.md`: phone layout for Settings, Auth and Onboarding; the now line cr
 
 Auto-merge will be off. This plan edits `web/index.html`, which is on the `## Auto-merge` list, and product-direction questions came up in this session. `web/src/ui/common.tsx` is not edited.
 
+## Build notes
+
+1. G5's "no URL or storage" check and G4's "12:40 tag is 7.7" check held before the work (they guard what must not change). They were folded into a G5 and a G4 test that fail first, so no gate test passed before the work; nothing was relaxed.
+2. After the gates commit, two test-file lines changed for `tsc` only: `assert.fail` and `assert.doesNotMatch` are not in `web/src/node-shims.d.ts`, so they became a `throw` and `assert.ok(!re.test(...))`. Same checks.
+3. Visible desktop change (A3): with `nowrap` gone, a stat value too wide for its tile ("6 h 52 min" in a ~168 px tile at 1280 px) now wraps at a space instead of running into the tile's padding. Phones look the same way. Kept: the alternative (wider tiles) changes desktop's column count.
+4. Browser check, after the build (harness of Design 5): 360x800, 390x844, 430x932 and 844x390 at 15:00, 23:00, 23:45 and 00:20: page width = screen width and page height = screen height on every tab with every `details` open; every panel's `scrollWidth` = `clientWidth`; tab buttons 66/72/80/162 x 56 px; the bar's bottom = screen bottom and each panel ends at the bar's top; the Now tag overlaps neither the wind nor the bed time. 1280x800: no tab bar, page width 1280 with all open, no tag overlap. The Now tab scrolls inside its panel on 390x844 in the evening (679 px of hero in 589 px) and in landscape: allowed by D-user, noted in BACKLOG.
+
 ## Review round 1
 
 ### invariants
