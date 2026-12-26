@@ -12,6 +12,7 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 - homeserver has no Go or Node: tests run in a dev container (`sp-dev`, toolchain only) on dev's rootless Docker, with Postgres in container `sp-pg` on network `spdev`.
 - Build commits: 8708004 (edge), 15d7cac (invites), 0c7e566 (wiring, deploy, worker image), 62f5d15 (docs).
 - Verified 2026-12-26 in the dev container on `sleep_planner_test` (migrated to 0012): `make test-full` exit 0 (Go all ok, no SKIP or FAIL in `go test -v ./...`; worker 283 passed; web 105 pass); `vet`, `lint`, `build` exit 0. B1: worker image builds, runs as 10001:10001, finds its rules and research; gateway image builds; `docker compose -f deploy/homeserver/compose.yaml config -q` passes with dummy values. Live: the gateway image with `PUBLIC_URL` and `SIGNUP=invite` sends HSTS and the headers, answers a wrong invite 403, and the 11th login from one address 429 with `Retry-After`.
+- Build review round 1 reviewers: security `a8b91bcb085449c57`, gates-plan `af64d5c6da02da637`, rules `a4b3038ec7e8289c9`.
 - Next: build review round 1 (three lenses), decide, fix, rebase on origin/main, push, PR.
 
 ## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
