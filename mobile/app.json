@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Sleep planner",
+    "slug": "sleep-planner",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "io.github.yoman321.sleepplanner",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "io.github.yoman321.sleepplanner"
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}
