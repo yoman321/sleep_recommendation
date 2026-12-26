@@ -17,4 +17,4 @@ Fixed in the commit that adds this file. These go past the frozen plan's text, w
 1. **Fixed.** The bullet now names the gateway address and HTTPS check, privacy, onboarding, shared input code, app shell, entry point and bundler config.
 2. **Fixed.** Run on Node 26.15 and pytest 9.2: a skipped suite prints `# SKIP` with `skipped 0`, a failing todo test prints `# TODO` and exits 0, and `xfail` prints `1 xfailed, 1 xpassed` and exits 0. The step now matches all of these.
 3. **Fixed.** Any new makefile, .env file or build config file waits for the user.
-4. **Open until settings step b.** The ruleset id goes into `handoff.md` once the ruleset exists.
+4. **Fixed.** The ruleset id (30544011) is in `handoff.md`.
