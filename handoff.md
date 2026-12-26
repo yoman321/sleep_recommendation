@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-25 (mobile-app build review). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (mobile-app, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
 ## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
@@ -9,9 +9,10 @@ _Last updated: 2026-12-25 (mobile-app build review). Older detail: `git show 5a9
 - This server has no Node or Go. Tools run in Docker: `node:26-bookworm`, `golang:1.25-bookworm`, `postgres:16-alpine`.
 - Plan: three grading rounds, all decided; frozen 2026-12-25. Build-time choices under `## Build notes` (note 1 is a plan defect: the I1 cite, sent to the build review).
 - Gates G1–G14 committed red (0b7e6ef; output in the PR body). Built: phone lib, lint, `deleteUser`, app root, five screen files, Dashboard (04942d9).
-- Verified 2026-12-25 in Docker: `make test-full` 0 (Go all ok, 100 API database tests passed and 0 skipped, worker 283 passed, web 105, phone 45); `vet`, `lint`, `build` 0. `expo export` for Android and iOS bundles both (637/635 modules) and both hold web's "Can't reach the sleep planner right now".
-- Build review round 1 reviewers: security `a474d7016a356ee48`, gates-plan `ac30bf63c29ddad20`, rules `ab88cabe39183c6a5`; each writes `plans/mobile-app.impl-review-<lens>.md`.
-- Next: finish the build review (three lenses, risk high), decide findings, rebase on `origin/main`, push, open the PR. Nothing checked on a real phone yet: that is the user's step after merge (README "Phone app").
+- Build review round 1 (`plans/mobile-app.impl-review.md`): 9 low findings, 0 high or medium; 8 fixed (82dbc07: lint counts widened, `globalThis` banned, `Linking` only on Privacy, password dropped after Verify/Reset, docs and plan text), 1 rejected (G9's no-copy guard). No round 2 needed.
+- Verified again after the fixes, 2026-12-25, in Docker: `make test-full` 0 (Go 10 packages ok, 100 API database tests passed and 0 skipped, worker 283 passed, web 105, phone 48); `vet`, `lint`, `build` 0. `expo export` for Android and iOS bundles both (637/635 modules) and both hold web's "Can't reach the sleep planner right now".
+- public-api told this session (2026-12-25, not merged): sign-up gains `invite_code` (403 `invalid_invite`), auth routes answer 429 `rate_limited`, big bodies 413 `too_large`. The phone already shows 429/413/403 messages; the invite field is in BACKLOG (needs web's `signup` type).
+- Next: the PR is open for the user. After merge: the user tries it in Expo Go (README "Phone app"), and checks Hermes `Intl` times on a real phone (A6). Nothing was checked on a real phone yet.
 - Baseline on main, in the Docker dev image (`sleepplanner-dev`: make, Go 1.25, Node 26, Python 3.14; Postgres container `mobileapp-testdb` on 127.0.0.1:55433): `make test-full`, `vet`, `lint`, `build` all exit 0. The dev wrapper mounts the main repo so git works in the worktree (`TestSnapshotIgnored` needs it).
 - Packages installed in `mobile/node_modules` (471, Node 26 container). Checked: RN 0.88 `URLSearchParams(obj).toString()` encodes like the browser; `expo start` has `--port`, `--localhost`, `--offline`.
 
