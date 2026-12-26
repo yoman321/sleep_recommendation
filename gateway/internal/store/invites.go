@@ -20,8 +20,12 @@ type Invites struct{ db dbtx }
 
 var errInviteStub = errors.New("stub for the public-api gates")
 
-func (s *Invites) Create(ctx context.Context, hash []byte) (Invite, error) { return Invite{}, errInviteStub }
+func (s *Invites) Create(ctx context.Context, hash []byte) (Invite, error) {
+	return Invite{}, errInviteStub
+}
 func (s *Invites) Usable(ctx context.Context, hash []byte) (string, error) { return "", errInviteStub }
-func (s *Invites) Use(ctx context.Context, id, userID string) (bool, error) { return false, errInviteStub }
-func (s *Invites) List(ctx context.Context) ([]Invite, error)               { return nil, errInviteStub }
-func (s *Invites) Revoke(ctx context.Context, id string) error              { return errInviteStub }
+func (s *Invites) Use(ctx context.Context, id, userID string) (bool, error) {
+	return false, errInviteStub
+}
+func (s *Invites) List(ctx context.Context) ([]Invite, error)  { return nil, errInviteStub }
+func (s *Invites) Revoke(ctx context.Context, id string) error { return errInviteStub }

@@ -79,12 +79,13 @@ type authEnv struct {
 	mail *fakeMail
 }
 
-// newAuthEnv serves the API with sender as its mail (nil: mail off).
+// newAuthEnv serves the API with sender as its mail (nil: mail off), with the
+// per-IP limits off: these tests sign in far past the burst (plans/public-api.md, D2).
 func newAuthEnv(t *testing.T, sender mail.Sender) *authEnv {
 	t.Helper()
 	newTestServer(t) // skips without TEST_DATABASE_URL; applies the migrations
 	st := seedStore(t)
-	srv := httptest.NewServer(api.NewServerWithConfig(st, api.Config{Mail: sender}))
+	srv := httptest.NewServer(api.NewServerWithConfig(st, api.Config{Mail: sender, RateLimitOff: true}))
 	t.Cleanup(srv.Close)
 	e := &authEnv{srv: srv, st: st}
 	if f, ok := sender.(*fakeMail); ok {
@@ -787,7 +788,7 @@ func TestEmailAuthLogs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dead := httptest.NewServer(api.NewServerWithConfig(store.New(pool), api.Config{Mail: &fakeMail{}}))
+	dead := httptest.NewServer(api.NewServerWithConfig(store.New(pool), api.Config{Mail: &fakeMail{}, RateLimitOff: true}))
 	t.Cleanup(dead.Close)
 	pool.Close()
 

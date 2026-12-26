@@ -202,7 +202,9 @@ func loadTrustedProxies(v string) ([]netip.Prefix, error) { return nil, nil }
 func loadSignup(v string) (bool, error) { return false, nil }
 
 // newHTTPServer: stub for the public-api gates.
-func newHTTPServer(addr string, h http.Handler) *http.Server { return &http.Server{Addr: addr, Handler: h} }
+func newHTTPServer(addr string, h http.Handler) *http.Server {
+	return &http.Server{Addr: addr, Handler: h}
+}
 
 // newGatewayServer: stub for the public-api gates.
 func newGatewayServer(c config, st *store.Store, m mail.Sender, d *demo.Snapshot) *http.Server {

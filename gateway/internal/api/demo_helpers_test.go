@@ -51,9 +51,11 @@ func testPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// newDemoServer serves the API on pool with cfg.
+// newDemoServer serves the API on pool with cfg, with the per-IP limits off:
+// the demo tests start more than the demo burst (plans/public-api.md, D2).
 func newDemoServer(t *testing.T, pool *pgxpool.Pool, cfg api.Config) *httptest.Server {
 	t.Helper()
+	cfg.RateLimitOff = true
 	srv := httptest.NewServer(api.NewServerWithConfig(store.New(pool), cfg))
 	t.Cleanup(srv.Close)
 	return srv
