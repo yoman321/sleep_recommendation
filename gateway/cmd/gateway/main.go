@@ -20,6 +20,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/signal"
@@ -34,6 +35,7 @@ import (
 	"sleepplanner/gateway/internal/cli"
 	"sleepplanner/gateway/internal/db"
 	"sleepplanner/gateway/internal/demo"
+	"sleepplanner/gateway/internal/mail"
 	"sleepplanner/gateway/internal/providers/gcal"
 	"sleepplanner/gateway/internal/providers/oura"
 	"sleepplanner/gateway/internal/store"
@@ -65,6 +67,10 @@ type config struct {
 	// webAppURL is where the Oura callback sends the browser back
 	// (WEB_APP_URL). Empty: the callback answers JSON.
 	webAppURL string
+	// Stubs for the public-api gates.
+	publicURL      string
+	trustedProxies []netip.Prefix
+	signupInvite   bool
 }
 
 func loadConfig() (config, error) {
@@ -184,6 +190,25 @@ func localOrigin(o string) bool {
 	}
 	port := strings.TrimPrefix(rest, ":")
 	return port != rest && len(port) >= 1 && len(port) <= 5 && strings.Trim(port, "0123456789") == ""
+}
+
+// loadPublicURL: stub for the public-api gates.
+func loadPublicURL(v string) (string, error) { return "", nil }
+
+// loadTrustedProxies: stub for the public-api gates.
+func loadTrustedProxies(v string) ([]netip.Prefix, error) { return nil, nil }
+
+// loadSignup: stub for the public-api gates.
+func loadSignup(v string) (bool, error) { return false, nil }
+
+// newHTTPServer: stub for the public-api gates.
+func newHTTPServer(addr string, h http.Handler) *http.Server { return &http.Server{Addr: addr, Handler: h} }
+
+// newGatewayServer: stub for the public-api gates.
+func newGatewayServer(c config, st *store.Store, m mail.Sender, d *demo.Snapshot) *http.Server {
+	cfg := apiConfig(c)
+	cfg.Mail, cfg.Demo = m, d
+	return newHTTPServer(c.httpAddr, api.NewServerWithConfig(st, cfg))
 }
 
 // apiConfig is the server's config from the gateway's.

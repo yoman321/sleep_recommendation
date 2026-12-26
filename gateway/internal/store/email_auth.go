@@ -18,6 +18,8 @@ type SignupInput struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Timezone    string `json:"timezone"`
+	// InviteCode: stub for the public-api gates.
+	InviteCode string `json:"invite_code"`
 }
 
 // Normalize checks the email, then the name and zone as UserInput does, since
@@ -230,6 +232,7 @@ type NewAuthEmail struct {
 	Timezone    *string
 	CodeHash    []byte // nil for a notice
 	CodeSalt    []byte
+	InviteID    *string // stub for the public-api gates
 }
 
 // AuthCode is the newest code row of an email. Usable: not used, not

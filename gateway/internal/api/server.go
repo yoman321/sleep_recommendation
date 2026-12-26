@@ -38,6 +38,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"sleepplanner/gateway/internal/auth"
@@ -74,6 +75,18 @@ type Config struct {
 	// fills each demo user from. Nil: the demo is off
 	// (plans/demo-account.md, Design 4).
 	Demo *demo.Snapshot
+	// PublicURL is the gateway's https origin (PUBLIC_URL); set, every
+	// answer carries HSTS. Stub for the public-api gates.
+	PublicURL string
+	// TrustedProxies are the peers whose X-Forwarded-For is read; nil means
+	// DefaultTrustedProxies. Stub for the public-api gates.
+	TrustedProxies []netip.Prefix
+	// SignupInvite: sign-up needs an invite code (SIGNUP=invite). Stub for
+	// the public-api gates.
+	SignupInvite bool
+	// RateLimitOff turns the per-IP limits off. Tests only; cmd/gateway never
+	// sets it. Stub for the public-api gates.
+	RateLimitOff bool
 }
 
 // GCalConfig holds the Google Calendar settings (GCAL_* env vars). An empty
