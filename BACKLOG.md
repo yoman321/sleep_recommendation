@@ -44,7 +44,7 @@ Work not yet started. Roughly in build-plan order.
 ## Found while working
 
 - Phone layout (no long scroll, safe areas) for Settings, sign-in and onboarding; the main screen has it (`plans/phone-section-tabs.md`). Also out of that plan: the now line crossing a pill's text, the tag over a long bed-change chip, 320 px phones, remembering the tab or putting it in the URL, tablets wider than 1024 px in landscape (they get the desktop page).
-- On a 390x844 phone in the evening, the Now tab's hero (with "Why now" open) is ~90 px taller than its panel and scrolls inside it. A shorter hero on phones (smaller title, sky) would make it fit. Out of `plans/phone-section-tabs.md`.
+- On 360–390 px phones in the evening, and in landscape, the Now tab's hero (with "Why now" open) is taller than its panel (390x844: 679 px in 589) and scrolls inside it. A shorter hero on phones (smaller title, sky) would make it fit. Out of `plans/phone-section-tabs.md`.
 - The headless Chromium check for `plans/phone-section-tabs.md` lives in a session scratch folder (a fake gateway plus Playwright in Docker). A committed, CI-run browser check would keep the no-scroll and no-overlap numbers from going stale.
 
 - Phone app (`plans/mobile-app.md`), after merge: on a phone in Expo Go, once public-api's HTTPS URL exists, check sign-in, the demo, that dashboard times match the web page's, that Privacy opens from sign-in and Settings, and that Delete my account ends on sign-in. Also check Hermes runs web's `Intl` time code (`formatToParts` with `timeZone`, `hourCycle: "h23"`); if not, `web/src/lib/time.ts` needs a change.
