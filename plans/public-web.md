@@ -1,6 +1,6 @@
 # public-web
 
-_Status: draft 2026-12-26. Risk: high._
+_Status: frozen 2026-12-26 (three grading rounds, every finding decided). Risk: high._
 
 Asked by the user, 2026-12-26, through the top session: "I plan to run this as an ec2 instance, normally fe and be can be on the instance, but the phone app might not be able to be there" and "EC2 replaces homeserver. I start the build for EC2. Real data goes there, not to homeserver". The EC2 stack, guide and data move are the next task.
 
@@ -229,3 +229,11 @@ One finding, applied. No new Stop-and-ask item.
 
 1. **Applied.** Checked: `chooseScreen` shows onboarding until `stepFrom` is `done`, `App.tsx` returns it before the banner and the dashboard, and the page reads its token only from `sessionStorage`. B2's third bullet now finishes onboarding by `PUT` and sets `sessionStorage` before the page loads.
    - DISPUTE (invariants, scope): accepted, and the finding's own text already has it. The route is `PUT` only and replaces the user, so the body names the zone. `prep_minutes` and `default_sleep_need_minutes` are left out: `Normalize` gives them 60 and 480, which is fine for this check, so no `GET` first.
+
+## Review round 3
+
+Only B2's third bullet. invariants, gates, scope: no findings, so nothing to cross-check.
+
+## Decisions round 3
+
+Nothing to decide. The diff `8778133..e9ba735` holds only that bullet and the round 2 decisions.
