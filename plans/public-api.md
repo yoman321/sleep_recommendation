@@ -205,3 +205,106 @@ The user's answers, 2026-12-25, through the top session.
 Not a code blocker.
 
 - **Q6 `~/SERVER.md`** says "the sleep planner's real Oura data stays on the Mac". The user's words say to move it. The user should confirm and update that line; agents cannot edit it.
+
+## Review round 1
+
+Three graders (invariants, gates, scope), cross-checked. Findings copied as written; `SAME AS` marks show duplicates, `DISPUTE` marks sit with the finding they dispute.
+
+### invariants
+
+SAME AS scope #4 on finding 1. SAME AS gates #1 on finding 4. SAME AS scope #1 on finding 6.
+
+1. HIGH. Location: Goal "Done when", D7, "Invariants this keeps" (auth bullet), U3, D11, Open questions. Q7 is named four times and never defined. The only open question is Q6. The auth invariant in `docs/project.md` says "signup and forgot answer the same bytes and send one mail either way". With `SIGNUP=closed`, signup answers 403 and sends no mail while forgot answers 202 and sends one mail. That is a changed rule under "Invariants", a Stop-and-ask item. U3 approved the behavior. It did not approve a reworded invariant, as U1 did for the TLS line. Smallest fix: write Q7 with the exact new wording of that bullet, for example "open: as before; closed: signup answers one 403 to every caller and sends no mail; forgot, verify, login and reset are unchanged", and mark it for the user to approve. Remove Q7 from "Done when" or define it. Add the Q7 wording to D11's `docs/project.md` line.
+
+2. MEDIUM. Location: D2, "When the map is full ... the request gets a 429"; G2 (`maxKeys` 2, c is denied). Over 100000 keys, the limiter fails closed for every new IP, `login` and `reset` included. One attacker with a /48 can mint 65536 /64 keys. Each key lives for 300 s until its bucket refills (10 tokens at 30 s each), so a few thousand requests a minute lock out every person whose key is not already in the map. The limiter becomes the denial of service. The 4-hash cap still protects the CPU. Smallest fix: when the map is still full after the sweep, allow the request (fail open) and log the warning. Change G2 and G8 to match. Alternatively, evict the oldest key.
+
+3. MEDIUM. Location: D2, `slog.Warn("rate limit keys full")`, and G8 ("a `maxKeys` 1 limiter that fills writes 1 warning line"). The warning is written once per rejected request. During the flood in finding 2, that is one line per request: log and disk flood. It also pairs with a request line. Smallest fix: write it at most once per minute per group. Test this in G8 with the fake clock.
+
+4. MEDIUM. Location: D1 and D9 (`TRUSTED_PROXIES` in the gateway env), G7 (`TRUSTED_PROXIES` cases). The compose file passes `TRUSTED_PROXIES` by name, so an unset value arrives as an empty string. The plan does not say what empty means. If the loader returns an empty non-nil slice, that means "trust nothing". Then every caller is keyed by Caddy's bridge address, which is one shared bucket for the whole internet: 10 auth calls and everyone is blocked. If `nil` stays the default, an empty string must become `nil`. Smallest fix: in D1 or D5, say "unset or empty means nil, which means `DefaultTrustedProxies`". Add G7 case `TRUSTED_PROXIES=""` that gives the default list.
+
+5. MEDIUM. Location: D10 EDGE.md step 2. "A root cron job runs `curl` to DuckDNS's update URL". The DuckDNS update URL carries the token as a query parameter. Putting it on a cron command line leaks it to `ps` and to syslog (`CRON ... CMD (...)`). That breaks "Secrets ... never in logs". The `0600` file the plan mentions does not help if the URL is on the command line. Smallest fix: write `url = "https://www.duckdns.org/update?...&token=..."` into the `0600` root file and run `curl -s -o /dev/null -K /root/duckdns.curl`. Say so in step 2.
+
+6. MEDIUM. Location: D9 worker Dockerfile. "copies `worker/sleepworker` ... into `/app` (`REPO_ROOT` resolves to `/app`)". `REPO_ROOT = Path(__file__).resolve().parents[2]`. With `/app/sleepworker/config.py`, that is `/`, not `/app`. The default `rules_file()` and `research_dir()` then point at `/worker/rules/...` and `/data/research`. The loop in `__main__.main` keeps going after a failed pass, so the worker looks healthy and plans nothing. G9 only line-scans the Dockerfile and cannot catch this. Smallest fix: copy to `/app/worker/sleepworker`, `/app/worker/rules`, `/app/data/research` and `/app/docs/label-spec.md`, run with `WORKDIR /app/worker`, and add a G9 assertion on those COPY destinations.
+
+7. LOW. Location: D9 gateway env `TOKEN_ENC_KEY`. A bare name gives an empty string when unset, and `loadSealer` then returns nil. The gateway starts, the restored sealed tokens cannot be opened, and the Oura and Google schedulers log "not configured" and stay off. The invariant "key comes from the environment" holds, but it fails silently on the real data. Smallest fix: `TOKEN_ENC_KEY: ${TOKEN_ENC_KEY:?...}`. Add it to G9's line list.
+
+8. LOW. Location: D10 EDGE.md step 7 and D1 ("A client IP is never logged"), invariant "Request logs hold method, route pattern, status and duration". The Caddyfile has no `log` directive. Caddy's journald output still holds the client IP in its error and TLS lines. The plan never says that this is outside the gateway rule. Smallest fix: one line in EDGE.md that names it ("Caddy's own journal holds client IPs; no access log is enabled; the journal rotates by default"). Do not claim "never logged" for the host.
+
+9. LOW. Location: D11 and Q6. Moving the real data to the server changes the facts in `docs/project.md` "Databases" ("`sleep_planner`: the user's real Oura data. Ask before reading it", demo-snapshot "run once") and `~/SERVER.md` ("stays on the Mac"). Only the SERVER.md line is raised. Smallest fix: add to D11 an update to the "Databases" bullet for the server copy, keeping "agents never read it". Note in Q6 that "Done when" cannot require the user's SERVER.md edit.
+
+11. MEDIUM. From gates #3 and #4. Location: G4 and G6. G4 does not say it runs through `NewServerWithConfig`. Nothing checks that `run()` uses `newHTTPServer` or that `apiConfig` carries `TrustedProxies`, `PublicURL` and `SignupClosed`. A `run()` that keeps its inline `http.Server` (main.go:369) or drops a field passes every gate, and then HSTS, the limits and closed sign-up never reach production. Fix: as gates #3 and #4 say.
+
+12. LOW. From scope #3. Location: header "no route shape changes". New answers (403 `signup_closed`, 413 `too_large`, 429 with `Retry-After`) reach the auth contract that the mobile client relies on. They should be named in `docs/architecture.md` and the PR.
+
+DISPUTE scope #2: the /64 key is a security measure, not extra. Keying IPv6 by full address lets one host with a /64 take unlimited keys and evade the limit, and that is the very flood the plan defends against. Keep /64. Dropping the sweep is not smaller: the map then fills and fails closed (see my finding 2).
+
+10. LOW. Location: Gates (no gate covers D1's "`X-Forwarded-Proto` is never read" and the Caddy overwrite). Part of U1's approved invariant text has no test. Smallest fix: add a G1 row: peer `127.0.0.1:1` with `X-Forwarded-Proto: https` and `X-Forwarded-Host: evil.example` changes neither the key nor any redirect or URL the API builds. Also add an XFF entry `::ffff:10.0.0.2` (IPv4-mapped, trusted) to G1, which D1 should unmap before the prefix check.
+
+### gates
+
+1. **High** — G7 and D1/D2: nothing gates an empty `TRUSTED_PROXIES`. The compose passes `TRUSTED_PROXIES` by name, so an unset host variable can reach the gateway as `""`. If the loader turns `""` into an empty non-nil slice, "nil means default" no longer holds. Nobody is trusted. Every caller then shares the edge's bridge address as one key, so one flood locks out every login and every demo start. G1 and G7 pass with that bug. Fix: add to G7 that `TRUSTED_PROXIES=""` and unset both give nil, so `DefaultTrustedProxies` applies. Add a G1 or G3 row showing that a nil `Config.TrustedProxies` honours `X-Forwarded-For` from `127.0.0.1`. Also say whether compose writes `${TRUSTED_PROXIES:-}`.
+
+2. **Medium** — G5: a 2 MiB body with `Content-Length: 2097152` over a live `httptest.Server` is flaky. `withEdge` answers 413 without reading the body, and Go then closes the connection. The client can see a write error or reset instead of the 413. Fix: say G5 drives `NewServerWithConfig(...).ServeHTTP` with `httptest.NewRecorder`, or sends a small body with a forged `ContentLength`. Add a chunked case (ContentLength -1, over 1 MiB) that asserts the status, since `MaxBytesReader` in `withEdge` is the only guard there. The plan does not say which status that is today (400 `invalid_json` from `decodeJSON`).
+
+3. **Medium** — G4 does not say it goes through `NewServerWithConfig`. If it tests `withEdge` alone, the chain in D3 (`withMiddleware(withEdge(cfg, withCORS(...)))`) is not gated, and a handler wired without it passes. D4 promises headers on a recovered panic and G4 omits that case. Fix: G4 uses `NewServerWithConfig` for every case, and adds a panic route. A panic needs a mux hook, so use the `withMiddleware(withEdge(...))` pair as `TestPanicLogsNoID` does. The 204 preflight needs `CORSOrigins` set and an `Origin` header, so say so.
+
+4. **Medium** — Nothing gates that `run()` uses `newHTTPServer` and `apiConfig` carries the new fields. G6 tests the constructor only. A `run()` that keeps its inline `&http.Server{...}` (main.go:369) passes every gate. Fix: a G6 check that `apiConfig(c)` carries `TrustedProxies`, `PublicURL`, `SignupClosed`. For `run()`, either extract the wiring into a function the test calls, or add a source scan that main.go has no `http.Server{` literal besides `newHTTPServer`.
+
+5. **Medium** — G9 checks only file text. Nothing builds the worker image or parses the compose. D9 claims `REPO_ROOT` resolves to `/app` and that the pip step works with `--only-binary`. Both are checked by nothing but the first deploy. `USER` passes with `USER root`. Fix: G9 asserts the `USER` value is not `root` or `0`. Add a verify step the agent can run in rootless Docker: `docker build -f worker/Dockerfile .`, then `docker run --rm <img> python -c "import sleepworker"`. Add `docker compose -f deploy/homeserver/compose.yaml config` with dummy `PUBLIC_URL` and `DB_PASSWORD` values. Report both in the PR.
+
+6. **Medium** — G1 leaves rows that D1 spells out. Missing:
+   - Every entry trusted: the client is the leftmost entry.
+   - A garbage entry in the middle (`198.51.100.7, garbage`): the walk ends and the client is the last trusted address seen.
+   - Empty entries (`a,,b`).
+   - An IPv6 entry with brackets and a port (`[2001:db8::1]:443`).
+   - A mapped peer that is trusted (`[::ffff:127.0.0.1]:1` with a forged header).
+   - An IPv6 trusted peer (`::1`, `fc00::/7`) with an IPv4 header.
+   - Case-insensitive header name, and a header over 1 line mixed with spaces.
+
+   Fix: add these rows with expected keys. The "leftmost if all trusted" rule is the only one with a security reading, so it needs a test.
+
+7. **Medium** — G2 and G8 use `newLimiter` and `Server` in ways the plan does not define:
+   - G2 calls `newLimiter(10, 30s, 100000)`, but D2's signature takes a fourth `now func() time.Time`. The fake clock has no way in.
+   - G8's "`maxKeys` 1 limiter that fills writes 1 warning" needs a way to set `maxKeys`. `Config` gives no knob (fixed at 100000), and the limiter has no `group` argument for the `slog.Warn("rate limit keys full","group",g)` line. So the warning must live in `limited()`, and the test must build a `Server` by hand with its own limiter.
+
+   Fix: write the exact signature in G2 (`newLimiter(10, 30*time.Second, 100000, clock.now)`). State that the warn is in `s.limited`. State that G8 builds `&Server{...}` with a 1-key limiter map and the `rateGroups` entry for one pattern.
+
+8. **Medium** — G7 compiles against names the plan does not give. The plan names only `loadPublicURL`, `apiConfig(c).PublicURL`, `RateLimitOff` and "2 prefixes". Not named: the loader for `TRUSTED_PROXIES`, the loader for `SIGNUP`, the field the test reads for the prefix count, `Config.SignupClosed`, `Config.TrustedProxies`. Compile-only stubs cannot be written from the plan, so the gates-first commit gets guessed names. Fix: list the symbol names and signatures (for example `loadTrustedProxies(v string) ([]netip.Prefix, error)`, `loadSignup(v string) (closed bool, err error)`). Say G7 reads them via `loadConfig()` with `t.Setenv`, including `DATABASE_URL`.
+
+9. **Low** — Two G7 assertions pass before the work exists, so they are not gates. `apiConfig(c).RateLimitOff` false holds with a zero-value field. "New settings are in `configEnv`" holds until non-test code reads them, and `TestConfigEnvCleared` finds them only through literal `os.Getenv("X")` or `envOr("X"`. Fix: mark both as regression guards, not gates. Say the loaders must read `PUBLIC_URL`, `TRUSTED_PROXIES` and `SIGNUP` with a literal `os.Getenv("...")`, so the scan sees them. Add `PUBLIC_URL`, `TRUSTED_PROXIES`, `SIGNUP` to `configEnv` in the gates commit.
+
+10. **Low** — G10 does not cover the order in D7 ("first step", before the body is read). Add a case with `Mail` nil and `SignupClosed` true: it must be 403 `signup_closed`, not 503 `not_configured`. Today the 503 comes first. Also add that the 403 comes from the real chain with the limiter on, so one IP making more than 10 calls gets a 429 rather than a 403. That is the same bytes as takeSlot, so no account signal.
+
+11. **Low** — G3 does not say how the test gets the `takeSlot` 429 bytes. In `package api_test` it cannot reach the private `takeSlot`. Fix: say G3 sits in `package api` and fills `hashSlots` through `newServer`, as the existing internal tests do. Or it compares to the literal JSON `{"error":{"code":"rate_limited","message":"too many sign-in tries right now; try again in a moment"}}`. Also add: `GET /v1/demo` and `/healthz` are never limited after 20 calls, and a token route is not limited. D2 says the limits apply only to the six patterns, but nothing checks that.
+
+13. **Medium** — Cross-check, from invariants #2 and #3. G2 (`maxKeys` 2, c denied) and G8 (one warning line) pin the fail-closed behaviour and a warning with no rate limit. A full map then locks out every new IP, and the warning writes one line per request. Whichever way the plan settles #2, G2 and G8 must change with it. Fix: after the decision, G2 asserts the chosen full-map behaviour (allow, or evict). G8 uses the fake clock to assert at most 1 warning per group per minute over 50 rejected requests.
+
+14. **Low** — Cross-check, from invariants #7 and #10, and scope #1. G9 should assert `TOKEN_ENC_KEY: ${TOKEN_ENC_KEY:?` in the gateway block, because an empty key starts the gateway silently with no sealer. G1 should gain an `X-Forwarded-Proto: https` plus `X-Forwarded-Host: evil.example` row that changes neither the key nor any URL built (the U1 invariant text). It should also gain an IPv4-mapped trusted entry (`::ffff:10.0.0.2`). G9 should assert the worker COPY destinations (`/app/worker/sleepworker`, and so on), since `REPO_ROOT` is `parents[2]` of `config.py`. This supports my #5, which asked for a worker image build and run check: the line scan alone cannot catch it.
+
+SAME AS invariants #4 (my #1). SAME AS invariants #6 and scope #1 (the `REPO_ROOT` fault, my #5 and #14).
+
+12. **Low** — G9's "Today it fails because these files do not exist" fails on a missing file, not on missing behaviour (AGENTS.md "Tests first"). The gate is still a gate here, since the deliverable is the file. But two scans, "no `trusted_proxies` in the Caddyfile" and "no `ANTHROPIC` in the gateway block", pass trivially on an empty block. Fix: assert the service blocks and the `reverse_proxy` line are found before checking absences, so an empty or misparsed block cannot pass.
+
+### scope
+
+1. **Medium.** D9 worker image. The plan says it copies `worker/sleepworker`, `worker/rules`, `data/research` and `docs/label-spec.md` into `/app`, and that "`REPO_ROOT` resolves to `/app`". `worker/sleepworker/config.py` sets `REPO_ROOT = Path(__file__).resolve().parents[2]`. A package at `/app/sleepworker/config.py` gives `/`, not `/app`. The defaults `data/research` and `worker/rules/rules-2.toml` then resolve to `/data/research` and `/worker/rules/...`, so the worker would fail to start or find no rules. Fix: say the COPY keeps the repo layout (`/app/worker/sleepworker`, `/app/worker/rules`, `/app/data/research`, `/app/docs/label-spec.md`) and the CMD runs from `/app/worker`. Add a G9 line for those destination paths.
+
+2. **Low.** Goal and D1 against "smallest change". The `/64` IPv6 grouping, the multi-line `X-Forwarded-For` join and the swept key map (D2) are more than the goal needs. Goal 1 asks for the real client, read safely. Fix: keep them only if the user asked for them. Otherwise key IPv6 by full address and drop the sweep. A full map would then give 429 with no sweep, and the cap would be the only guard.
+
+3. **Low.** The header says "no route shape changes" for `mobile/`. New answers exist: 403 `signup_closed` on signup, 413 `too_large`, and 429 with `Retry-After` on the auth and demo routes. The `mobile-app` session calls these routes and must handle them. Fix: list the three new answers in the `docs/architecture.md` Gateway section and in the handoff. Name them in the PR body for `mobile-app`. Do not edit `mobile/`.
+
+4. **Low.** D11 edits `docs/project.md` "ports", a Style line and the Invariants bullet (U1, Q7). `AGENTS.md` allows only the plan's own sections. Fix: state that Q7's wording is the only Invariants edit besides U1's, and that the new auth-invariant sentence from U3 is an addition, not a rewrite of "send one mail either way". If it is a rewrite, that item is Stop-and-ask. The plan's own words, "the reword ... waits on Q7", say it is a rewrite, but Q7 does not exist in the plan (only Q6). Fix: add Q7 to Open questions, or state that U3 settles it.
+
+5. **Low.** `D11` sets `HTTP_ADDR=127.0.0.1:18470` in `.env.example`. A dev port is not needed by the goal, since the stack publishes 18471. It also changes the example for every other checkout, including the Mac where 8080 is free. Fix: drop it, or add it as a comment line for homeserver only.
+
+## Cross-check
+
+SAME AS invariants #6 (finding 1: worker REPO_ROOT layout). Also SAME AS gates #5 on the REPO_ROOT point.
+
+SAME AS invariants #1 (finding 4: Q7 undefined; reword of the auth invariant is Stop-and-ask).
+
+6. **Medium.** Invariants #2 (full map fails closed) shows that my finding 2 is worse than extra code: the sweep and the 100000-key cap create a lockout path for new IPs. Smallest fix: drop the sweep and the cap (the 4-hash cap guards CPU), or fail open when full. Either one also removes invariants #3 (warning flood) and the gates G2/G8 maxKeys cases.
+
+7. **Low.** Gates #5 asks for `docker build`, `docker run` and `docker compose config` as verify steps. This is in scope (rootless Docker is allowed, deploy/ is this feature's) but must stay a one-time check reported in the PR, not a new Makefile target or a new `docs/project.md` command. Fix: say so in G9.
+
+DISPUTE invariants #9: the "Databases" bullet in `docs/project.md` describes the Mac's `sleep_planner`; the server copy is not a database agents can name or reach, and the move itself is the user's step. Adding a server-copy line there widens scope. Smallest fix: only note in `DATA-MOVE.md` and the PR that SERVER.md and the bullet go stale after the move (Q6 already covers it).

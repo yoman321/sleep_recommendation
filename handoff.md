@@ -2,7 +2,15 @@
 
 _Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
+## Current work: public-api (branch `public-api`, plan `plans/public-api.md`, risk high)
+
+- Asked by the user, 2026-12-25, through the top session: "no make an open api for everybody, make it secure, make no mistake"; "the data should be living in the server now".
+- User decisions (asked here, 2026-12-25): Caddy on a DuckDNS name; invite only (`SIGNUP=closed`, `PLANNER=none` on the server); demo on; new invariant text approved; worker image `python:3.14-slim` approved. Plan `## User decisions`.
+- Later answer (2026-12-25): invite codes instead of closed signup ("I will generate to you a code that you can use on sign up"), and "add also the invite only sign up with the code for the website too" (web/ is not this session's: handed to the top session as an exact change).
+- Plan grading round 1 agents: invariants `a94930dcef3249205`, gates `a9f9674b86e45622f`, scope `a7b6899a61d3b2c7c`.
+- homeserver has no Go or Node: tests run in a dev container (`sp-dev`, toolchain only) on dev's rootless Docker, with Postgres in container `sp-pg` on network `spdev`.
+
+## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
 - Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
 - Plan: three grading rounds, all findings decided, frozen in 653b8ba.
