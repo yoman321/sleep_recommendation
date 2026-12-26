@@ -10,7 +10,8 @@ _Last updated: 2026-12-25 (mobile-app build review). Older detail: `git show 5a9
 - Plan: three grading rounds, all decided; frozen 2026-12-25. Build-time choices under `## Build notes` (note 1 is a plan defect: the I1 cite, sent to the build review).
 - Gates G1–G14 committed red (0b7e6ef; output in the PR body). Built: phone lib, lint, `deleteUser`, app root, five screen files, Dashboard (04942d9).
 - Verified 2026-12-25 in Docker: `make test-full` 0 (Go all ok, 100 API database tests passed and 0 skipped, worker 283 passed, web 105, phone 45); `vet`, `lint`, `build` 0. `expo export` for Android and iOS bundles both (637/635 modules) and both hold web's "Can't reach the sleep planner right now".
-- Next: build review (three lenses, risk high), decide findings, rebase on `origin/main`, push, open the PR. Nothing checked on a real phone yet: that is the user's step after merge (README "Phone app").
+- Build review round 1 reviewers: security `a474d7016a356ee48`, gates-plan `ac30bf63c29ddad20`, rules `ab88cabe39183c6a5`; each writes `plans/mobile-app.impl-review-<lens>.md`.
+- Next: finish the build review (three lenses, risk high), decide findings, rebase on `origin/main`, push, open the PR. Nothing checked on a real phone yet: that is the user's step after merge (README "Phone app").
 - Baseline on main, in the Docker dev image (`sleepplanner-dev`: make, Go 1.25, Node 26, Python 3.14; Postgres container `mobileapp-testdb` on 127.0.0.1:55433): `make test-full`, `vet`, `lint`, `build` all exit 0. The dev wrapper mounts the main repo so git works in the worktree (`TestSnapshotIgnored` needs it).
 - Packages installed in `mobile/node_modules` (471, Node 26 container). Checked: RN 0.88 `URLSearchParams(obj).toString()` encodes like the browser; `expo start` has `--port`, `--localhost`, `--offline`.
 

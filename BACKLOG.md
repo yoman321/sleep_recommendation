@@ -50,6 +50,7 @@ Work not yet started. Roughly in build-plan order.
 - Delete my account on the web page (`api.deleteUser` exists; only the phone uses it).
 - `make build` could also export the phone bundle (`expo export`).
 - Push notifications for bedtime (phone).
+- Invite code on sign-up, web and phone together, once the public-api PR merges: its `POST /v1/auth/signup` takes an optional `invite_code` and answers 403 `invalid_invite` without one. Add the field to `signup` in `web/src/lib/api.ts` and an "Invite code" box on both sign-up forms. Until then both apps show the 403 message as is. The 429 `rate_limited` and 413 `too_large` answers already show a message, with no retry (mobile-app).
 
 - Real sunrise and sunset for the sky, and following the OS dark-mode preference: both left out of `plans/option-e-screen.md` (sunrise needs a location, a privacy stop-and-ask).
 - Option E was not checked in a browser by the agent that built it (macOS refused the dev server's read of the Desktop folder). Look at the sign-in sky, the hero, the day line and the Look card at dawn, noon, dusk and midnight, on a phone width too. Out of `plans/option-e-screen.md`.
