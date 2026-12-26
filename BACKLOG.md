@@ -2,7 +2,7 @@
 
 Work not yet started. Roughly in build-plan order.
 
-- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs a public HTTPS URL, so it comes after TLS and a public URL (API auth exists).
+- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs the public HTTPS URL (`deploy/homeserver`, `plans/public-api.md`).
 - Scheduled sync phase 5 (`plans/oura-scheduled-sync.md`): check a real `daily` run on the user's ring. Needs a human.
 - Web app: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
@@ -25,8 +25,8 @@ Work not yet started. Roughly in build-plan order.
 - Parquet export of nights.
 - Write the plan back into the person's calendar.
 - Webhooks from providers, with verification.
-- TLS, CORS and a public URL for the gateway. Token auth exists (`plans/api-auth.md`); the gateway stays on 127.0.0.1 until TLS.
-- Rate limits on failed tokens (401s). Needed once the gateway is reachable beyond localhost.
+- A public web app: serve `web/` from the public host and add its exact origin to `CORS_ORIGINS`. TLS, the public URL and the edge exist (`plans/public-api.md`, D6 kept CORS as it was).
+- Rate limits on failed tokens (401s), per IP, on the token routes. Tokens are 256-bit random, so guessing is hopeless; this is only about load. Out of `plans/public-api.md`.
 - `CORS_ORIGINS` takes any 1 to 5 digit port, so `http://localhost:0` or `:99999` is accepted (it never matches a real `Origin`). Check 1..65535 (`plans/fe-ready.impl-review.md` 1).
 - CORS for origins beyond this machine, once there is TLS (`plans/fe-ready.md` A1).
 - Show `last_used_at` in `make admin ARGS='token list'` (the column exists since `plans/worker-scale.md`).
@@ -38,7 +38,7 @@ Work not yet started. Roughly in build-plan order.
 
 - Out of `plans/worker-scale.md`: batch the re-plans too, if real runs show most nights re-plan; `plan_due` reads every active person each minute (skip people before their `PLAN_AT_LOCAL` first); plans made only when the page is opened; webhooks instead of polling.
 
-- Email sign-in follow-ups (out of `plans/email-auth.md`): sign-up from other devices (needs TLS); a mail queue, so a slow SMTP server never holds a request.
+- Email sign-in follow-ups (out of `plans/email-auth.md`): a mail queue, so a slow SMTP server never holds a request.
 - Web app follow-ups (out of `plans/web-app.md`): serve `web/dist` from the gateway; a "sync now" button and sync notices; deleting one's account from the page; themes.
 
 ## Found while working
@@ -94,3 +94,12 @@ Work not yet started. Roughly in build-plan order.
 - The prompt's rule list now offers the 8 day knobs of `rules-2` as citable rules (12 in all). Harmless, as the checks accept them, but the list is longer than Claude needs. Found while building `plans/day-plan.md` phase 2.
 - A day item with no reasons (no calendar block that day, last night's sleep not synced yet) has an empty `why`, so the page shows no "Why now" for it. Seen on the real plan of 2026-12-16 for `coffee_by` and `lunch_by`. Decide whether code adds a fallback reason (the rule itself). Found while testing `plans/day-plan.md` phase 3 with Google.
 - Demo follow-ups (out of `plans/demo-account.md`): refresh the snapshot by itself; email sign-up inside the demo; a busy-block editor; model plans for demo users; hosting the demo beyond this machine.
+
+- Public API follow-ups (out of `plans/public-api.md`):
+  - Hand-over: the web sign-up form (`web/`) and the phone app (`mobile/`) need an "Invite code" field, sent as `invite_code`. A 403 `invalid_invite` shows its `message` as plain text. A 429 `rate_limited` says to wait `Retry-After` seconds. This session could not edit `web/` or `mobile/`.
+  - An invite life other than 7 days (`invite create --days`).
+  - Account lockout used as a DoS: a caller on many IPs can keep a known email's login locked.
+  - A healthcheck for the distroless gateway container (it has no shell or curl).
+  - An OAuth return deep link for the phone: the Oura and Google callbacks end on a gateway page, not in the app.
+  - Deleting the Mac's copy of the data, once the homeserver copy has run a while (`deploy/homeserver/DATA-MOVE.md`).
+  - TLS inside the gateway; Tailscale Funnel or Cloudflare Tunnel instead of Caddy (not chosen, U2).

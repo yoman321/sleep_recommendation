@@ -39,7 +39,7 @@ func (s *Server) mountDemo() {
 	// Plain HandleFunc, as /healthz: handle, handleSelf and handleAuth refuse
 	// these patterns, and they need no token.
 	s.mux.HandleFunc("GET /v1/demo", s.demoAvailable)
-	s.mux.HandleFunc("POST /v1/demo/start", s.demoStart)
+	s.mux.HandleFunc("POST /v1/demo/start", s.limited("POST /v1/demo/start", s.demoStart)) // per-IP limit (plans/public-api.md, D2)
 }
 
 func (s *Server) demoAvailable(w http.ResponseWriter, r *http.Request) {

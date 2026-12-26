@@ -1,0 +1,7 @@
+# Copy to /home/apps/stacks/sleep-planner/compose.yaml (the stack's root; never tracked in git).
+# deploy-app wants a compose.yaml at the stack root; this one pulls in the real file and
+# feeds it the stack's own .env (DEPLOY.md).
+name: sleep-planner
+include:
+  - path: deploy/homeserver/compose.yaml
+    env_file: .env

@@ -61,7 +61,7 @@ demo-snapshot: ## Write the demo's fixed snapshot of one person's data (once): m
 run: ## Run the gateway locally on 127.0.0.1:8080 (needs DATABASE_URL)
 	cd gateway && go run ./cmd/gateway
 
-admin: ## Run a gateway user or token command: make admin ARGS='token create --user <id>'
+admin: ## Run a gateway user, token or invite command: make admin ARGS='token create --user <id>'
 	cd gateway && go run ./cmd/gateway $(ARGS)
 
 build: ## Build the gateway binary into gateway/bin, and the web app into web/dist

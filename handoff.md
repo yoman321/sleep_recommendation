@@ -1,8 +1,24 @@
 # Handoff
 
-_Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: option-e-screen (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
+## Current work: public-api (branch `public-api`, plan `plans/public-api.md`, risk high)
+
+- Asked by the user, 2026-12-25, through the top session: "no make an open api for everybody, make it secure, make no mistake"; "the data should be living in the server now".
+- User decisions (asked here, 2026-12-25): Caddy on a DuckDNS name (U2); invite-only signup with codes the owner makes (U3, then "I will generate to you a code that you can use on sign up"); demo on (U4); the new edge invariant and the worker image approved (U1, U5); the invite invariant sentence approved (U6). Plan `## User decisions`.
+- "add also the invite only sign up with the code for the website too": `web/` is not this session's. Handed to the top session as an exact change (BACKLOG "Public API follow-ups", first line).
+- Plan: three grading rounds, every finding decided, frozen 2026-12-25. Gates G1–G13 red in 04bfc22 (37 gate tests failed on values).
+- Build: limiter hook (4bb66c0); edge part (client IP, limits, headers) and invite part (migration 0012, codes, store, signup/verify, CLI) by two build agents; `cmd/gateway` wiring, `deploy/homeserver/`, `worker/Dockerfile` and docs by this session.
+- homeserver has no Go or Node: tests run in a dev container (`sp-dev`, toolchain only) on dev's rootless Docker, with Postgres in container `sp-pg` on network `spdev`.
+- Build commits: 8708004 (edge), 15d7cac (invites), 0c7e566 (wiring, deploy, worker image), 62f5d15 (docs).
+- Verified 2026-12-26 in the dev container on `sleep_planner_test` (migrated to 0012): `make test-full` exit 0 (Go all ok, no SKIP or FAIL in `go test -v ./...`; worker 283 passed; web 105 pass); `vet`, `lint`, `build` exit 0. B1: worker image builds, runs as 10001:10001, finds its rules and research; gateway image builds; `docker compose -f deploy/homeserver/compose.yaml config -q` passes with dummy values. Live: the gateway image with `PUBLIC_URL` and `SIGNUP=invite` sends HSTS and the headers, answers a wrong invite 403, and the 11th login from one address 429 with `Retry-After`.
+- Build review round 1 reviewers: security `a8b91bcb085449c57`, gates-plan `af64d5c6da02da637`, rules `a4b3038ec7e8289c9`.
+- Build review round 1 (three lenses, cross-checked, verified): 5 confirmed (1 medium: the data move used `/tmp` on a shared host; 4 low: runbook count, two doc lines, `.env.example` redirects), all fixed in be1723d; 1 rejected (plan D7 and G11 fix the 400 for a code over 64 characters). Round 2 (fresh lenses, since 22cc1e8): 0 findings. Files: `plans/public-api.impl-review.md`, `.r2.md`.
+- Verified again after be1723d: `make test-full`, `vet`, `lint`, `build` all exit 0.
+- Pull request open from `public-api` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section, and Stop-and-ask items came up. The user checks and merges.
+- After merge, the user runs the runbooks in order: `deploy/homeserver/EDGE.md` (DuckDNS, router, Caddy), `DEPLOY.md` (stack, `.env`, OAuth redirect URIs, invite codes, checks from outside), `DATA-MOVE.md` (Mac data into the stack). Agents cannot: `dev` has no sudo and no `/data/clients`.
+
+## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
 
 - Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
 - Plan: three grading rounds, all findings decided, frozen in 653b8ba.
@@ -82,6 +98,7 @@ _Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older deta
 
 ## Needs the user
 
+- public-api: merge the PR, then run `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Update the `~/SERVER.md` line "the sleep planner's real Oura data stays on the Mac" once the data has moved (Q6; agents cannot edit it). Hand out invite codes with `docker compose exec gateway /gateway invite create`.
 0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed). After PR B merges: `make migrate` (0011), then restart the gateway and the worker.
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.

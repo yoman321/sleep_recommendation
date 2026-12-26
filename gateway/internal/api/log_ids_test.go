@@ -7,9 +7,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"sleepplanner/gateway/internal/store"
 )
 
 // G1 and G2 (plans/log-ids-localhost.md): error and panic log lines carry the
@@ -113,5 +117,113 @@ func TestPanicLogsNoID(t *testing.T) {
 	}
 	if p := logField(t, got[0], "pattern"); p != pattern {
 		t.Errorf("panic line pattern = %v, want %q", p, pattern)
+	}
+}
+
+// G8 (plans/public-api.md, D1 and D2): request lines stay method, pattern,
+// status and duration behind the edge. No client IP, forwarded or peer.
+func TestRequestLogsNoClientIP(t *testing.T) {
+	const client = "203.0.113.77"
+	lines := logLines(t)
+	h := NewServerWithConfig(store.New(nil), Config{})
+
+	want := []int{http.StatusOK, http.StatusNotFound, http.StatusRequestEntityTooLarge}
+	reqs := []*http.Request{
+		fromEdge("GET", "/v1/demo", client, nil),
+		fromEdge("GET", "/nope", client, nil),
+		fromEdge("POST", "/v1/auth/login", client, strings.NewReader("{}")),
+	}
+	reqs[2].ContentLength = 2 << 20
+	for i := 0; i < 11; i++ {
+		reqs = append(reqs, fromEdge("POST", authRoutes[i%len(authRoutes)], client, nil))
+		if i < 10 {
+			want = append(want, http.StatusBadRequest)
+		} else {
+			want = append(want, http.StatusTooManyRequests)
+		}
+	}
+	for i, r := range reqs {
+		if w := serve(h, r); w.Code != want[i] {
+			t.Errorf("request %d (%s %s): status %d, want %d", i+1, r.Method, r.URL.Path, w.Code, want[i])
+		}
+	}
+
+	var requests, limited int
+	for _, l := range lines() {
+		for _, ip := range []string{client, "127.0.0.1"} {
+			if strings.Contains(l, ip) {
+				t.Errorf("log line holds %s: %s", ip, l)
+			}
+		}
+		if logField(t, l, "msg") != "request" {
+			continue
+		}
+		requests++
+		if logField(t, l, "status") == float64(http.StatusTooManyRequests) {
+			limited++
+		}
+	}
+	if requests != 14 {
+		t.Errorf("%d request lines, want 14", requests)
+	}
+	if limited != 1 {
+		t.Errorf("%d request lines with status 429, want 1", limited)
+	}
+}
+
+// G8: a full key map warns at most once a minute per group, naming the group
+// and never a key.
+func TestRateLimitKeysFullWarnsOncePerMinute(t *testing.T) {
+	lines := logLines(t)
+	clock := newFakeClock()
+	l := newLimiter("auth", 10, 30*time.Second, 1, clock.now)
+	for i := 0; i < 10; i++ {
+		if ok, _ := l.allow("203.0.113.200"); !ok {
+			t.Fatalf("key a, call %d: denied, want allowed", i+1)
+		}
+	}
+	keys := []string{"203.0.113.200"}
+	for i := 1; i <= 50; i++ {
+		k := "203.0.113." + strconv.Itoa(i)
+		keys = append(keys, k)
+		if ok, _ := l.allow(k); !ok {
+			t.Errorf("new key %d on a full map: denied, want allowed (fail open)", i)
+		}
+		if i < 50 {
+			clock.advance(time.Second) // 50 keys within one minute
+		}
+	}
+	full := func() []string {
+		var out []string
+		for _, line := range lines() {
+			if logField(t, line, "msg") == "rate limit keys full" {
+				out = append(out, line)
+			}
+		}
+		return out
+	}
+	got := full()
+	if len(got) != 1 {
+		t.Fatalf("after 50 new keys in one minute: %d %q lines, want 1: %q", len(got), "rate limit keys full", got)
+	}
+	if g := logField(t, got[0], "group"); g != "auth" {
+		t.Errorf("warning group = %v, want auth", g)
+	}
+
+	clock.advance(12 * time.Second) // +61 s: the first warning came with key 1, at +0 s
+	keys = append(keys, "203.0.113.99")
+	if ok, _ := l.allow("203.0.113.99"); !ok {
+		t.Errorf("new key at +61 s: denied, want allowed")
+	}
+	got = full()
+	if len(got) != 2 {
+		t.Errorf("at +61 s: %d %q lines, want 2: %q", len(got), "rate limit keys full", got)
+	}
+	for _, line := range got {
+		for _, k := range keys {
+			if strings.Contains(line, k) {
+				t.Errorf("warning holds key %s: %s", k, line)
+			}
+		}
 	}
 }

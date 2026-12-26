@@ -1,0 +1,87 @@
+# The sleep planner on homeserver, as a client stack (plans/public-api.md, D9).
+# Made from ~/templates/client-compose.yaml. Deployed with `sudo deploy-app sleep-planner <ref>`
+# from /home/apps/stacks/sleep-planner, a git checkout of this repo whose root compose.yaml is
+# root-compose.example.yaml (it includes this file and feeds it the stack's .env). DEPLOY.md has the steps.
+#
+# Rules this file keeps (cmd/gateway/compose_test.go checks them):
+#  - The only published port is the gateway's, on 127.0.0.1. Caddy on the host is the HTTPS edge (EDGE.md).
+#  - The database port is never published.
+#  - Every service has memory and CPU limits.
+#  - Data lives under /data/clients/sleep-planner/; the database carries the backup.postgres labels.
+#  - Each service gets only the settings it needs, listed by name: no env_file.
+name: sleep-planner
+
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: gateway/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://sleep:${DB_PASSWORD:?set DB_PASSWORD in .env}@db:5432/sleep_planner?sslmode=disable
+      MIGRATE_ON_START: "true"
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in .env, e.g. https://name.duckdns.org}
+      SIGNUP: ${SIGNUP:-invite}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TOKEN_ENC_KEY: ${TOKEN_ENC_KEY:?set TOKEN_ENC_KEY in .env, the same key as the Mac}
+      OURA_CLIENT_ID: ${OURA_CLIENT_ID:-}
+      OURA_CLIENT_SECRET: ${OURA_CLIENT_SECRET:-}
+      GCAL_CLIENT_ID: ${GCAL_CLIENT_ID:-}
+      GCAL_CLIENT_SECRET: ${GCAL_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PLAN_AT_LOCAL: ${PLAN_AT_LOCAL:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DEMO_SNAPSHOT: /demo/snapshot.jsonl
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-18471}:8080"
+    volumes:
+      - /data/clients/sleep-planner/demo:/demo:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    cpus: 0.5
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://sleep:${DB_PASSWORD:?set DB_PASSWORD in .env}@db:5432/sleep_planner?sslmode=disable
+      PLAN_AT_LOCAL: ${PLAN_AT_LOCAL:-}
+      PLANNER: ${PLANNER:-none}
+      PLANNER_MODEL: ${PLANNER_MODEL:-}
+      PLANNER_BATCH: ${PLANNER_BATCH:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+    mem_limit: 1g
+    cpus: 1.0
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sleep
+      POSTGRES_DB: sleep_planner
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - /data/clients/sleep-planner/pg:/var/lib/postgresql/data
+    labels:
+      backup.postgres: "true"
+      backup.postgres.user: sleep
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sleep -d sleep_planner"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 0.5
