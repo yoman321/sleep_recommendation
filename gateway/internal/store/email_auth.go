@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -18,12 +20,20 @@ type SignupInput struct {
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
 	Timezone    string `json:"timezone"`
-	// InviteCode: stub for the public-api gates.
+	// InviteCode is optional; only SIGNUP=invite reads it (plans/public-api.md, D7).
 	InviteCode string `json:"invite_code"`
 }
 
+// maxInviteCodeLen bounds what Normalize reads; a code is 19 characters shown.
+const maxInviteCodeLen = 64
+
+// inviteReading reads a typed invite code the Crockford way: spaces and
+// dashes dropped, O as 0, I and L as 1 (after upper-casing).
+var inviteReading = strings.NewReplacer(" ", "", "-", "", "O", "0", "I", "1", "L", "1")
+
 // Normalize checks the email, then the name and zone as UserInput does, since
-// verify makes the user from them.
+// verify makes the user from them. The invite code has no format rule: a
+// wrong one is the signup 403, not a 400.
 func (in *SignupInput) Normalize() error {
 	if err := validEmail("email", &in.Email); err != nil {
 		return err
@@ -33,6 +43,10 @@ func (in *SignupInput) Normalize() error {
 		return err
 	}
 	in.DisplayName, in.Timezone = u.DisplayName, u.Timezone
+	if utf8.RuneCountInString(in.InviteCode) > maxInviteCodeLen {
+		return invalid("invite_code", "must be at most %d characters", maxInviteCodeLen)
+	}
+	in.InviteCode = inviteReading.Replace(strings.ToUpper(in.InviteCode))
 	return nil
 }
 
@@ -232,7 +246,7 @@ type NewAuthEmail struct {
 	Timezone    *string
 	CodeHash    []byte // nil for a notice
 	CodeSalt    []byte
-	InviteID    *string // stub for the public-api gates
+	InviteID    *string // signup in invite mode: the invite verify uses up
 }
 
 // AuthCode is the newest code row of an email. Usable: not used, not
@@ -247,6 +261,7 @@ type AuthCode struct {
 	CodeSalt    []byte  `db:"code_salt"`
 	Tries       int32   `db:"tries"`
 	Usable      bool    `db:"usable"`
+	InviteID    *string `db:"invite_id"`
 }
 
 // Send limits and code life: constants spliced into SQL, never input.
@@ -289,11 +304,11 @@ func (s *AuthEmails) Add(ctx context.Context, m NewAuthEmail) (bool, error) {
 			return nil
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO auth_emails (email, kind, user_id, display_name, timezone, code_hash, code_salt, expires_at)
-			VALUES (@email, @kind, @user_id, @display_name, @timezone, @code_hash, @code_salt,
+			INSERT INTO auth_emails (email, kind, user_id, display_name, timezone, code_hash, code_salt, invite_id, expires_at)
+			VALUES (@email, @kind, @user_id, @display_name, @timezone, @code_hash, @code_salt, @invite_id,
 				CASE WHEN @code_hash::bytea IS NULL THEN NULL ELSE now() + interval '`+codeLife+`' END)`,
 			pgx.NamedArgs{"email": m.Email, "kind": m.Kind, "user_id": m.UserID, "display_name": m.DisplayName,
-				"timezone": m.Timezone, "code_hash": m.CodeHash, "code_salt": m.CodeSalt})
+				"timezone": m.Timezone, "code_hash": m.CodeHash, "code_salt": m.CodeSalt, "invite_id": m.InviteID})
 		added = err == nil
 		return err
 	})
@@ -304,7 +319,7 @@ func (s *AuthEmails) Add(ctx context.Context, m NewAuthEmail) (bool, error) {
 // UPDATE: call it in a transaction. ErrNotFound when there is none.
 func (s *AuthEmails) NewestCode(ctx context.Context, email string) (AuthCode, error) {
 	return queryOne[AuthCode](ctx, s.db, `
-		SELECT id, kind, user_id, display_name, timezone, code_hash, code_salt, tries,
+		SELECT id, kind, user_id, display_name, timezone, code_hash, code_salt, tries, invite_id,
 			(used_at IS NULL AND expires_at > now() AND tries < `+maxCodeTries+`) AS usable
 		FROM auth_emails
 		WHERE email = @email AND kind IN ('signup', 'reset')

@@ -1,5 +1,6 @@
-// Package cli runs the gateway's user and token commands (plans/api-auth.md).
-// They run on the server, never over HTTP: no route makes users or tokens.
+// Package cli runs the gateway's user, token and invite commands
+// (plans/api-auth.md, plans/public-api.md D7). They run on the server, never
+// over HTTP: no route makes users, tokens or invite codes.
 //
 //	user create --name N [--timezone TZ]   prints the new user's id
 //	user list                              id, name, timezone, created_at
@@ -7,6 +8,9 @@
 //	token create --user ID [--name N]      prints the new token, once
 //	token list --user ID                   id, name, created_at, expires_at, revoked_at or -
 //	token revoke --id TOKEN_ID
+//	invite create                          id, the code (shown once), expires_at
+//	invite list                            id, created_at, expires_at, used_at or -; never the code
+//	invite revoke --id INVITE_ID           expires an open code now; prints nothing
 //
 // Output is tab-separated, times in UTC RFC 3339. Commands write no log lines.
 package cli
@@ -24,7 +28,7 @@ import (
 	"sleepplanner/gateway/internal/store"
 )
 
-const usage = "want: user create|list|set-email, token create|list|revoke"
+const usage = "want: user create|list|set-email, token create|list|revoke, invite create|list|revoke"
 
 // Run runs one command. On error it writes nothing to stdout.
 func Run(ctx context.Context, st *store.Store, args []string, stdout, stderr io.Writer) error {
@@ -68,6 +72,19 @@ func Run(ctx context.Context, st *store.Store, args []string, stdout, stderr io.
 		id := fs.String("id", "", "token id")
 		if err = parse(fs, rest); err == nil {
 			err = tokenRevoke(ctx, st, *id)
+		}
+	case "invite create":
+		if err = parse(fs, rest); err == nil {
+			err = createInvite(ctx, st, &out)
+		}
+	case "invite list":
+		if err = parse(fs, rest); err == nil {
+			err = listInvites(ctx, st, &out)
+		}
+	case "invite revoke":
+		id := fs.String("id", "", "invite id")
+		if err = parse(fs, rest); err == nil {
+			err = revokeInvite(ctx, st, *id)
 		}
 	default:
 		return fmt.Errorf("unknown command %q (%s)", cmd, usage)
@@ -163,6 +180,46 @@ func tokenRevoke(ctx context.Context, st *store.Store, id string) error {
 	err := st.APITokens.Revoke(ctx, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return fmt.Errorf("no token with id %s", id)
+	}
+	return err
+}
+
+// createInvite makes an invite code that works for 7 days. The code is shown
+// here once; only its hash is stored.
+func createInvite(ctx context.Context, st *store.Store, out io.Writer) error {
+	code, hash, err := auth.NewInviteCode()
+	if err != nil {
+		return err
+	}
+	inv, err := st.Invites.Create(ctx, hash)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "%s\t%s\t%s\n", inv.ID, code, utc(inv.ExpiresAt))
+	return err
+}
+
+func listInvites(ctx context.Context, st *store.Store, out io.Writer) error {
+	invites, err := st.Invites.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, inv := range invites {
+		used := "-"
+		if inv.UsedAt != nil {
+			used = utc(*inv.UsedAt)
+		}
+		fmt.Fprintf(out, "%s\t%s\t%s\t%s\n", inv.ID, utc(inv.CreatedAt), utc(inv.ExpiresAt), used)
+	}
+	return nil
+}
+
+// revokeInvite stops a leaked or mis-sent code. Only an open code can be
+// revoked, so it never claims a revoke that changed nothing.
+func revokeInvite(ctx context.Context, st *store.Store, id string) error {
+	err := st.Invites.Revoke(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return errors.New("no open invite with that id")
 	}
 	return err
 }

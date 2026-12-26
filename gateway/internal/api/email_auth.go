@@ -18,6 +18,12 @@ import (
 // answer the same 202 and send one mail either way; login has one 401 body;
 // every bad code is one 400 body; none answers 409. Passwords and codes are
 // never logged, returned or stored in clear.
+//
+// With SIGNUP=invite (Config.SignupInvite, plans/public-api.md D7), signup
+// needs an invite code: a missing, wrong, used or expired one gets one 403
+// body for every caller, decided before the email is read, with no mail and
+// no row. The signup row keeps the invite's id, and verify uses the invite up
+// when it makes the account. In open mode invite_code is accepted and ignored.
 
 // authPatterns are the only routes handleAuth takes.
 var authPatterns = map[string]bool{
@@ -63,6 +69,11 @@ func badCode(w http.ResponseWriter) {
 
 func badLogin(w http.ResponseWriter) {
 	writeError(w, http.StatusUnauthorized, "invalid_login", "wrong email or password; after 5 wrong tries, wait 15 minutes")
+}
+
+// badInvite is the one invite-mode signup refusal, the same for every caller.
+func badInvite(w http.ResponseWriter) {
+	writeError(w, http.StatusForbidden, "invalid_invite", "That invite code is wrong, used or expired. Ask for a new one.")
 }
 
 func mailOff(w http.ResponseWriter) {
@@ -142,16 +153,35 @@ func (s *Server) authSignup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	ctx := r.Context()
+	// Invite first, before the Mail check and the email lookup, so the answer
+	// says nothing about the server or the address.
+	var inviteID *string
+	if s.cfg.SignupInvite {
+		if in.InviteCode == "" {
+			badInvite(w)
+			return
+		}
+		id, err := s.store.Invites.Usable(ctx, auth.HashInviteCode(in.InviteCode))
+		if errors.Is(err, store.ErrNotFound) {
+			badInvite(w)
+			return
+		}
+		if err != nil {
+			internalError(w, r, err)
+			return
+		}
+		inviteID = &id
+	}
 	if s.cfg.Mail == nil {
 		mailOff(w)
 		return
 	}
-	ctx := r.Context()
 	var row store.NewAuthEmail
 	var m mail.Message
 	login, err := s.store.Logins.ByEmail(ctx, in.Email)
 	switch {
-	case err == nil: // taken: tell the owner, send no code
+	case err == nil: // taken: tell the owner, send no code, use no invite
 		row = store.NewAuthEmail{Email: in.Email, Kind: "notice", UserID: &login.UserID}
 		m = takenMail(in.Email)
 	case errors.Is(err, store.ErrNotFound):
@@ -161,7 +191,7 @@ func (s *Server) authSignup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		row = store.NewAuthEmail{Email: in.Email, Kind: "signup", DisplayName: &in.DisplayName, Timezone: &in.Timezone,
-			CodeHash: hash, CodeSalt: salt}
+			CodeHash: hash, CodeSalt: salt, InviteID: inviteID}
 		m = signupMail(in.Email, code)
 	default:
 		internalError(w, r, err)
@@ -255,7 +285,9 @@ func deref(p *string) string {
 
 // authVerify ends a sign-up: the code proves the inbox, and the password
 // comes with it, so whoever holds the inbox sets it. The user, the login and
-// a token are made in one transaction (Users.Create, the CLI's path too).
+// a token are made in one transaction (Users.Create, the CLI's path too). In
+// invite mode the code row must carry an invite, and using it up must change
+// one row; otherwise the one 400, so one invite makes at most one account.
 func (s *Server) authVerify(w http.ResponseWriter, r *http.Request) {
 	in, ok := decodeInput[store.VerifyInput](w, r)
 	if !ok || !s.takeSlot(w) {
@@ -282,6 +314,18 @@ func (s *Server) authVerify(w http.ResponseWriter, r *http.Request) {
 		user, err := tx.Users.Create(ctx, u)
 		if err != nil {
 			return err
+		}
+		if s.cfg.SignupInvite {
+			if c.InviteID == nil { // made in open mode
+				return errBadCode
+			}
+			used, err := tx.Invites.Use(ctx, *c.InviteID, user.ID)
+			if err != nil {
+				return err
+			}
+			if !used { // used, expired or revoked since the sign-up
+				return errBadCode
+			}
 		}
 		// Taken since the sign-up (another verify, or user set-email): the one 400.
 		if err := tx.Logins.Create(ctx, user.ID, in.Email, ph.Hash, ph.Salt, ph.Iter); err != nil {
