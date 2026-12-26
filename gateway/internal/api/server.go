@@ -4,7 +4,10 @@
 // Every route but GET /healthz, the Oura and Google callbacks, the five
 // sign-in routes and the two demo routes needs the owner's API token,
 // "Authorization: Bearer <token>" (auth.go). Users are made by email sign-up
-// (email_auth.go), by the gateway's CLI, or as demo users (demo.go).
+// (email_auth.go), by the gateway's CLI, or as demo users (demo.go). The
+// sign-in routes and demo start are limited per client IP (ratelimit.go,
+// clientip.go); every answer carries the security headers and every body is
+// capped at 1 MiB (edge.go).
 //
 //	GET    /healthz
 //	POST   /v1/auth/signup|verify|login|forgot|reset   email sign-in, no token (email_auth.go)
@@ -53,6 +56,9 @@ type Server struct {
 	mux   *http.ServeMux
 	// hashSlots caps the password hashes running at once (email_auth.go).
 	hashSlots chan struct{}
+	// limiters are the per-IP limits by group (ratelimit.go). Nil: nothing
+	// is limited.
+	limiters map[string]*limiter
 }
 
 // Config is what the server needs beyond the store. The zero value serves
@@ -76,16 +82,16 @@ type Config struct {
 	// (plans/demo-account.md, Design 4).
 	Demo *demo.Snapshot
 	// PublicURL is the gateway's https origin (PUBLIC_URL); set, every
-	// answer carries HSTS. Stub for the public-api gates.
+	// answer carries HSTS (edge.go).
 	PublicURL string
 	// TrustedProxies are the peers whose X-Forwarded-For is read; nil means
-	// DefaultTrustedProxies. Stub for the public-api gates.
+	// DefaultTrustedProxies (clientip.go).
 	TrustedProxies []netip.Prefix
-	// SignupInvite: sign-up needs an invite code (SIGNUP=invite). Stub for
-	// the public-api gates.
+	// SignupInvite: sign-up needs an invite code (SIGNUP=invite,
+	// email_auth.go).
 	SignupInvite bool
 	// RateLimitOff turns the per-IP limits off. Tests only; cmd/gateway never
-	// sets it. Stub for the public-api gates.
+	// sets it.
 	RateLimitOff bool
 }
 
@@ -119,13 +125,16 @@ func NewServer(s *store.Store) http.Handler {
 // NewServerWithConfig serves the API with the given settings.
 func NewServerWithConfig(s *store.Store, cfg Config) http.Handler {
 	srv := newServer(s, cfg)
-	return withMiddleware(withCORS(cfg.CORSOrigins, srv.mux))
+	return withMiddleware(withEdge(cfg, withCORS(cfg.CORSOrigins, srv.mux)))
 }
 
 // newServer builds the server with its routes; tests in this package reach
 // its hash slots through it.
 func newServer(s *store.Store, cfg Config) *Server {
 	srv := &Server{store: s, cfg: cfg, mux: http.NewServeMux(), hashSlots: make(chan struct{}, hashSlotCount)}
+	if !cfg.RateLimitOff {
+		srv.limiters = newLimiters() // before routes: limited reads them at registration
+	}
 	srv.routes()
 	return srv
 }
