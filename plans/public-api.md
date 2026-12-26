@@ -1,6 +1,6 @@
 # public-api
 
-_Status: draft 2026-12-25 (round 2 decided). Risk: high._
+_Status: frozen 2026-12-25 (three grading rounds, every finding decided). Risk: high._
 
 Asked by the user, 2026-12-25, through the top session. On access: "no make an open api for everybody, make it secure, make no mistake". On data: "the data should be living in the server now". On sign-up: invite codes (U3). The `mobile-app` session (owns `mobile/`) and the web app call the existing routes. Changes they must handle: `POST /v1/auth/signup` takes an optional `invite_code`; new answers are 403 `invalid_invite` (signup), 413 `too_large` (any route), and 429 `rate_limited` with `Retry-After` (auth routes, demo start). They are named in `docs/architecture.md`, `handoff.md` and the PR body. **Open item, owned by the top session:** with `SIGNUP=invite` (the server default), the web sign-up form cannot make an account until it gains the invite field (Out of scope item 1). This session may not edit `web/`; the PR body lists it as open.
 
@@ -163,7 +163,7 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
   - From `198.51.100.4`: 20 × `GET /v1/demo` give 20 × 200, and 20 × `GET /v1/me` with no token give 20 × 401 (*guard*: unlimited routes stay unlimited).
   - *Guard:* with `RateLimitOff`, 12 auth POSTs give 12 × 400.
 - **G4** `internal/api/edge_test.go`, every case through `NewServerWithConfig` (`ServeHTTP` on a recorder): the five D4 headers, with exact values, on a 200 (`GET /v1/demo`), a 404 (`GET /nope`), the G3 429, a 413, and a preflight 204 (`CORSOrigins: ["http://localhost:5173"]`, that `Origin`, `OPTIONS` with `Access-Control-Request-Method`). A panic route, built as `withMiddleware(withEdge(cfg, panicking))` as `TestPanicLogsNoID` does, gives a 500 with the headers. HSTS is `max-age=31536000` with `PublicURL: "https://x.example"`, and absent with `Config{}`.
-- **G5** `internal/api/edge_test.go`, `NewServerWithConfig(...).ServeHTTP` on a recorder, never a live socket: a POST to `/v1/auth/login` with `ContentLength` 2097152 and a small body gets a 413 with code `too_large`. One declaring 1048576 bytes of `{` gets a 400, not a 413. *Guard:* a chunked body (`ContentLength` -1) of `{"email":"` plus padding to 1 MiB + 1 bytes gets 400 `invalid_json` with message `body is too large` (with no cap it would be `malformed JSON: unexpected EOF`).
+- **G5** `internal/api/edge_test.go`, `NewServerWithConfig(...).ServeHTTP` on a recorder, never a live socket: a POST to `/v1/auth/login` with `ContentLength` 2097152 and a small body gets a 413 with code `too_large`. *Guard:* one declaring 1048576 bytes of `{` gets a 400, not a 413. *Guard:* a chunked body (`ContentLength` -1) of `{"email":"` plus padding to 1 MiB + 1 bytes gets 400 `invalid_json` with message `body is too large` (with no cap it would be `malformed JSON: unexpected EOF`).
 - **G6** `cmd/gateway/server_test.go`: `newHTTPServer` has `MaxHeaderBytes` 32768, `ReadHeaderTimeout` 5 s, `ReadTimeout` 15 s, `WriteTimeout` 30 s and `IdleTimeout` 60 s. On a live listener, through a raw `net.Dial` (the request written in a goroutine, the reply read until the status line), a request with one 40 KiB header gets the status line `HTTP/1.1 431`. 40 KiB is just over the 32 KiB limit plus Go's 4096 slack, so little stays unread; Go writes the 431, half-closes and waits before it closes. Wiring: with `DATABASE_URL=postgres://unused`, `PUBLIC_URL=https://x.example` and `SIGNUP=invite` set by `t.Setenv`, `loadConfig()` then `newGatewayServer(c, store.New(nil), nil, nil)`: `MaxHeaderBytes` is 32768; `GET /v1/demo` carries HSTS; from `127.0.0.1` with `X-Forwarded-For: 198.51.100.1`, the 11th empty-body `POST /v1/auth/login` is a 429; from `198.51.100.2`, a valid signup body with no `invite_code` is 403 `invalid_invite`.
 - **G7** `cmd/gateway/public_config_test.go`, through `loadConfig()` with `t.Setenv` (`DATABASE_URL` set):
   - `PUBLIC_URL=https://sleep.example.net` gives the Oura and Google redirects `https://sleep.example.net/v1/oauth/{oura,gcal}/callback`, and `apiConfig(c).PublicURL` equals it.
@@ -498,3 +498,39 @@ DISPUTE scope #1: accepted (see scope #1). DISPUTE scope #2: noted; scope #2 is 
 5. **Applied.** As invariants #4.
 6. **Applied.** D11 already says "after `DATA-MOVE.md`"; no edit.
 7. **Applied.** #1 was decided first (kept), so invariants #1, #2 and gates #2 apply in full.
+
+## Review round 3
+
+Three fresh graders, on the round-2 changes only. Two low findings, nothing high or medium, so grading stops (no cross-check needed for two lows).
+
+### invariants
+
+Round-2 invariants findings 1 to 4: each fix landed in the plan (G10 (g) both refusals; `Revoke` returns `ErrNotFound` for unknown, used, expired or revoked, with the G12 used-code case; DATA-MOVE step 2 as one sentence; G12 finds lines by the created id, and the web-form gap is in the header). Checked against `authVerify` and `checkCode` in `gateway/internal/api/email_auth.go`: an `errBadCode` return inside `InTx` rolls the user, login and token back and `badCode` writes the one 400, so D7 Verify and G10 (c), (g) hold.
+
+1. LOW. Location: G10 (a), D7 `Invites.Create`. The gate needs an "expired code", but `Create(ctx, hash)` fixes the life at 7 days by the database clock, and the plan does not say how a test makes an expired one. A builder may skip the case or fake the clock, so the invariant "expired gets the one 403" has no gate. Smallest fix: say G10 (a) expires a code with `UPDATE invite_codes SET expires_at = now() - interval '1 second'` on the test pool (or `Revoke`, which sets `expires_at = now()`), and keeps it distinct from the used case.
+
+### gates
+
+Round-2 gates findings 1 to 7: each fix landed as decided. Checked against code: G6 (40960 > 32768 + 4096, so the 431 path leaves little unread), G5 chunked (`decodeJSON` wraps `http.MaxBytesReader`, `jsonErrorMessage` gives "body is too large" for `*http.MaxBytesError`), G12 (uuid names as in `TestCLI`), G13 (`scratchDB` makes its own database; `migrationsUpTo` copies migrations up to a version), G10 (g) (fails today: no `invite_id` check exists).
+
+1. LOW. Location: G5, "One declaring 1048576 bytes of `{` gets a 400, not a 413". `decodeJSON` already caps at `maxBodyBytes` and fails at byte 2 on `{{`, so this passes today and is not marked *guard*. It shares a bullet with the failing 2097152 case, the same class as round-2 gates #6. Fix: mark it *guard*.
+
+### scope
+
+Checked the `## Decisions round 2` changes against `## Review round 2`. All landed in the plan text. No new findings.
+
+- Scope #3 (no `--days`): D7 CLI says `invite create` has no flags; Out of scope item 2 holds the per-code life; grep finds no other `--days`.
+- Scope #4 (why `invite_id` is required): D7 Verify has the sentence.
+- Scope #5 (web form gap): the header carries the open item, owned by the top session; D11 and Out of scope item 1 repeat it; `web/` is not edited.
+- Scope #1 and #2 rejected with reasons; G11 and G12 match the kept shape (`list`, `revoke`, the reading rule).
+- Added gates (G10 g, G12 used-code case, G13 on `scratchDB`) test behavior already in the design and add no files outside the allowed list.
+
+Findings: 0.
+
+## Decisions round 3
+
+Decided by the main session (two lows, nothing to weigh).
+
+- invariants #1 **Applied.** G10 (a) makes the expired code with `UPDATE invite_codes SET expires_at = now() - interval '1 second'` on the test pool, distinct from the used code (used through a real verify) and the revoked one (G10 g).
+- gates #1 **Applied.** G5's 1048576-byte case is marked *guard*.
+- scope: no findings.
