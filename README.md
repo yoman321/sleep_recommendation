@@ -34,6 +34,10 @@ web/                      the web app (plans/web-app.md): Vite, React, TypeScrip
   src/lib/                API client, time and plan logic (tested under node --test)
   src/ui/                 the screens: sign-in, setup, dashboard, settings
   scripts/lint.ts         the web part of make lint
+mobile/                   the phone app (plans/mobile-app.md): Expo, React Native, TypeScript; imports web/src/lib
+  src/lib/                phone-only logic (tested under node --test)
+  src/ui/                 the screens: sign-in, setup, dashboard, settings, privacy
+  scripts/lint.ts         the phone part of make lint
 worker/                   Python worker (plans/oura-nights.md): sleepworker package, tests, requirements.txt
 ```
 
@@ -338,6 +342,36 @@ The five `POST /v1/auth/` routes share a per-address limit: 10 calls, then one m
 
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.
 
+## Phone app (iPhone and Android)
+
+`mobile/` is an Expo (React Native) app with the web page's screens: sign in, the demo, onboarding, the main screen, Settings (with Delete my account) and a Privacy screen. It uses the web page's own logic from `web/src/lib/`. Details: `docs/architecture.md`, "Phone app".
+
+**Before you start.** The phone talks to the gateway only over HTTPS (or to a gateway on the phone itself, which never happens). So the app can load your data only once the gateway has a public HTTPS address (the `public-api` work). Until then it opens, shows the sign-in screen and the Privacy screen, and says it cannot reach the sleep planner.
+
+**Try it on your own phone, free, with Expo Go** (no Apple developer account, no Expo account):
+
+1. On the phone, install **Expo Go** from the App Store or Google Play.
+2. On your Mac (same Wi-Fi as the phone), with Node 26 or newer: `make mobile-setup`.
+3. Start Metro so the phone can reach it, with the gateway's HTTPS address:
+   `cd mobile && EXPO_PUBLIC_API_URL=https://<the gateway's address> node_modules/.bin/expo start --lan --port 8091`
+   This opens port 8091 on your Mac to your Wi-Fi. Metro sends only the app's code, no data and no secrets. It is your call; stop it with Ctrl-C when done.
+4. Scan the QR code it prints: on iPhone with the Camera app, on Android from inside Expo Go. The app opens in Expo Go.
+
+Other ways to reach Metro, each your call:
+
+- **Android by USB, nothing on Wi-Fi:** run `make mobile-dev` (Metro on 127.0.0.1:8091 only), then `adb reverse tcp:8091 tcp:8091`, and open `exp://127.0.0.1:8091` in Expo Go.
+- **Metro on homeserver, relayed by the Mac:** on the server, `cd mobile && REACT_NATIVE_PACKAGER_HOSTNAME=<the Mac's Wi-Fi address> EXPO_PUBLIC_API_URL=https://<the gateway's address> node_modules/.bin/expo start --localhost --port 8091`; on the Mac, `ssh -N -L 0.0.0.0:8091:127.0.0.1:8091 homeserver-dev`. This puts the dev server (not the API) on your Wi-Fi through the Mac.
+
+**On the server for development** (no phone): `HTTP_ADDR=127.0.0.1:8090 make run` (port 8080 here is the shared LLM), then `make mobile-dev` (Metro on 127.0.0.1:8091). With no `EXPO_PUBLIC_API_URL` the app uses `http://127.0.0.1:8090`.
+
+**The API address is a build setting.** `EXPO_PUBLIC_API_URL` must be `https://` with no path, or `http://` on the device itself (127.0.0.1, localhost). Anything else shows an error screen. Expo puts this value into the app's code, so never put a secret in an `EXPO_PUBLIC_` name.
+
+**Your sign-in on the phone** stays in the phone's keychain (iPhone) or keystore (Android) through expo-secure-store, until you sign out or delete your account. It is never in plain storage, a file, a URL or a log.
+
+**For other people:** Android users will get a free `.apk` download (to come, `BACKLOG.md`); iPhone users use the web page from a link, since Apple allows an iPhone app outside Expo Go only through the paid App Store or TestFlight.
+
+Phone checks run with the rest: `make vet`, `make lint`, `make test-unit` and `make test-full` all cover `mobile/`, so they need Node 26+ and `make mobile-setup`.
+
 ## Design rules this follows
 
 - **Safe to run twice.** Core rows are keyed by the provider's own ID, `(user_id, source, source_id)`, and a repeated create updates the row instead of duplicating it.
@@ -354,7 +388,8 @@ Health data and work calendars are both sensitive, so these hold from the first 
 - Every user route needs that user's API token. Tokens are stored only as SHA-256 hashes, shown once by `gateway token create`, never returned by the API and never logged, and they expire after 90 days.
 - The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it. On homeserver it is public only through the HTTPS edge (Caddy), never over plain HTTP. Invite codes are stored only as SHA-256 hashes and shown once.
 - Request logs record the route pattern, status and duration only: no bodies, IDs, tokens or health values.
-- Deleting a user deletes every row they own, raw payloads included.
+- Deleting a user deletes every row they own, raw payloads included. The phone app's Settings has Delete my account.
+- The phone app keeps its sign-in only in the phone's keychain or keystore, has no trackers, analytics or ads, and opens one outside page: the source code link on its Privacy screen.
 - Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
 
 Still to come: per-source consent screens, export of all data as JSON and Parquet, and webhook verification.

@@ -1,36 +1,30 @@
 # Handoff
 
-_Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
+_Last updated: 2026-12-26 (mobile-app, PR #45 open, merged with main after public-api and auto-merge). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: public-api (branch `public-api`, plan `plans/public-api.md`, risk high)
+## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
-- Asked by the user, 2026-12-25, through the top session: "no make an open api for everybody, make it secure, make no mistake"; "the data should be living in the server now".
-- User decisions (asked here, 2026-12-25): Caddy on a DuckDNS name (U2); invite-only signup with codes the owner makes (U3, then "I will generate to you a code that you can use on sign up"); demo on (U4); the new edge invariant and the worker image approved (U1, U5); the invite invariant sentence approved (U6). Plan `## User decisions`.
-- "add also the invite only sign up with the code for the website too": `web/` is not this session's. Handed to the top session as an exact change (BACKLOG "Public API follow-ups", first line).
-- Plan: three grading rounds, every finding decided, frozen 2026-12-25. Gates G1–G13 red in 04bfc22 (37 gate tests failed on values).
-- Build: limiter hook (4bb66c0); edge part (client IP, limits, headers) and invite part (migration 0012, codes, store, signup/verify, CLI) by two build agents; `cmd/gateway` wiring, `deploy/homeserver/`, `worker/Dockerfile` and docs by this session.
-- homeserver has no Go or Node: tests run in a dev container (`sp-dev`, toolchain only) on dev's rootless Docker, with Postgres in container `sp-pg` on network `spdev`.
-- Build commits: 8708004 (edge), 15d7cac (invites), 0c7e566 (wiring, deploy, worker image), 62f5d15 (docs).
-- Verified 2026-12-26 in the dev container on `sleep_planner_test` (migrated to 0012): `make test-full` exit 0 (Go all ok, no SKIP or FAIL in `go test -v ./...`; worker 283 passed; web 105 pass); `vet`, `lint`, `build` exit 0. B1: worker image builds, runs as 10001:10001, finds its rules and research; gateway image builds; `docker compose -f deploy/homeserver/compose.yaml config -q` passes with dummy values. Live: the gateway image with `PUBLIC_URL` and `SIGNUP=invite` sends HSTS and the headers, answers a wrong invite 403, and the 11th login from one address 429 with `Retry-After`.
-- Build review round 1 reviewers: security `a8b91bcb085449c57`, gates-plan `af64d5c6da02da637`, rules `a4b3038ec7e8289c9`.
-- Build review round 1 (three lenses, cross-checked, verified): 5 confirmed (1 medium: the data move used `/tmp` on a shared host; 4 low: runbook count, two doc lines, `.env.example` redirects), all fixed in be1723d; 1 rejected (plan D7 and G11 fix the 400 for a code over 64 characters). Round 2 (fresh lenses, since 22cc1e8): 0 findings. Files: `plans/public-api.impl-review.md`, `.r2.md`.
-- Verified again after be1723d: `make test-full`, `vet`, `lint`, `build` all exit 0.
-- Pull request open from `public-api` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section, and Stop-and-ask items came up. The user checks and merges.
-- After merge, the user runs the runbooks in order: `deploy/homeserver/EDGE.md` (DuckDNS, router, Caddy), `DEPLOY.md` (stack, `.env`, OAuth redirect URIs, invite codes, checks from outside), `DATA-MOVE.md` (Mac data into the stack). Agents cannot: `dev` has no sudo and no `/data/clients`.
+- Asked by the user, 2026-12-25, through the top session: "build the phone app ... reacdt-native". Chose React Native (Expo) over a web app. Runs next to the `public-api` session (gateway HTTPS), which owns the gateway and deploy files.
+- User answers, 2026-12-25: packages approved (expo 58.1.5, react 19.3.0, react-native 0.88.2, expo-secure-store 58.0.4, react-native-safe-area-context 5.11.1; dev typescript 7.0.2, @types/react 19.3.4). Token in the phone keychain through expo-secure-store, kept until sign-out (new invariant). Add "Delete my account" (approves one `deleteUser` method in `web/src/lib/api.ts`) and a Privacy screen. Others get the app free: an Android APK later, iPhone users the web app from a link (no paid Apple account).
+- This server has no Node or Go. Tools run in Docker: `node:26-bookworm`, `golang:1.25-bookworm`, `postgres:16-alpine`.
+- Plan: three grading rounds, all decided; frozen 2026-12-25. Build-time choices under `## Build notes` (note 1 is a plan defect: the I1 cite, sent to the build review).
+- Gates G1–G14 committed red (0b7e6ef; output in the PR body). Built: phone lib, lint, `deleteUser`, app root, five screen files, Dashboard (04942d9).
+- Build review round 1 (`plans/mobile-app.impl-review.md`): 9 low findings, 0 high or medium; 8 fixed (82dbc07: lint counts widened, `globalThis` banned, `Linking` only on Privacy, password dropped after Verify/Reset, docs and plan text), 1 rejected (G9's no-copy guard). No round 2 needed.
+- Verified again after the fixes, 2026-12-25, in Docker: `make test-full` 0 (Go 10 packages ok, 100 API database tests passed and 0 skipped, worker 283 passed, web 105, phone 48); `vet`, `lint`, `build` 0. `expo export` for Android and iOS bundles both (637/635 modules) and both hold web's "Can't reach the sleep planner right now".
+- public-api (merged in #46, and merged into this branch 2026-12-26): sign-up gains `invite_code` (403 `invalid_invite`), auth routes answer 429 `rate_limited`, big bodies 413 `too_large`. The phone already shows 429/413/403 messages; the invite field is in BACKLOG (needs web's `signup` type).
+- Next: the PR is open for the user. After merge: the user tries it in Expo Go (README "Phone app"), and checks Hermes `Intl` times on a real phone (A6). Nothing was checked on a real phone yet.
+- Baseline on main, in the Docker dev image (`sleepplanner-dev`: make, Go 1.25, Node 26, Python 3.14; Postgres container `mobileapp-testdb` on 127.0.0.1:55433): `make test-full`, `vet`, `lint`, `build` all exit 0. The dev wrapper mounts the main repo so git works in the worktree (`TestSnapshotIgnored` needs it).
+- Packages installed in `mobile/node_modules` (471, Node 26 container). Checked: RN 0.88 `URLSearchParams(obj).toString()` encodes like the browser; `expo start` has `--port`, `--localhost`, `--offline`.
 
-## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
+## Done: public-api (PR #46, merged as 11dcab0)
 
-- Asked by the user, 2026-12-25, through the top session: option E main screen, and the whole app coloured by time of day (bright noon, dark midnight, sunrise at wake, sunset at dusk). Mockup copy: `plans/option-e-screen.mockup.html`.
-- Plan: three grading rounds, all findings decided, frozen in 653b8ba.
-- Gates G1–G13 committed red in dc79d22 (23 gate tests failed on values; red lines in the top session's notes folder, `option-e-screen-gates-red.txt`).
-- Built: lib in 4fb1005 (theme, sky, coach, dayline, 14-night debt card, Look setting, previous plan); screen, stylesheet and Settings Look card in 41e7805. Small build choices: plan `## Build notes`.
-- Verified 2026-12-25 on `sleep_planner_test`: `make test-full` (Go all ok with database tests, worker 283 passed, web 105 pass); `vet`, `lint`, `build` exit 0.
-- Not checked in a browser: macOS refused the dev server's read of the Desktop folder (BACKLOG).
-- Build review round 1 (three lenses, cross-checked, verified): 3 confirmed, all low, fixed in 718f730; 1 rejected. Detail: `plans/option-e-screen.impl-review.md`. Nothing high or medium, so no round 2.
-- Verified again on 718f730: `make test-full` (database tests ran), `vet`, `lint`, `build` all exit 0.
-- Pull request open from `option-e-screen` to `main`. Auto-merge off: `docs/project.md` has no `## Auto-merge` section. The user checks and merges.
-- After merge: in the main folder, restart `make web-dev` (no package change, no migration, gateway and worker unchanged).
-- Worktree setup: `web/node_modules` copied from the main checkout, `worker/.venv` linked to it.
+- Public HTTPS edge (Caddy on a DuckDNS name), per-IP limits on the auth routes and `POST /v1/demo/start` (429 with `Retry-After`), a 1 MiB body cap (413), security headers, invite-only signup (`SIGNUP=invite`, migration 0012, `gateway invite create`), the homeserver stack and worker image, and runbooks. Detail: `git show 9501ad1:handoff.md`, `plans/public-api.md`.
+- After merge, the user runs the runbooks in order: `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Agents cannot: `dev` has no sudo and no `/data/clients`.
+- The invite code field for web (and now the phone) is in BACKLOG.
+
+## Done: option-e-screen (PR #44, merged as eecc301)
+
+- Option E main screen, colours by time of day. Detail: `git show 3dc25b7:handoff.md`, `plans/option-e-screen.md`. After merge: restart `make web-dev`.
 
 ## Done: demo-account (PRs #42 and #43, merged; main at 4d59f26)
 
@@ -93,8 +87,8 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 - Built: the GitHub job `checks` (`.github/workflows/ci.yml`), `## Auto-merge` in `docs/project.md`, a README line. Plan: three grading rounds, every finding applied.
 - The user runs, in the worktree: `cp /home/dev/agent-kit/AGENTS.md AGENTS.md` (agents are denied that file). Until that line is on `main`, auto-merge stays off.
 - GitHub settings, both on since 2026-12-26: the ruleset "main needs checks" (id 30544011, no bypass) and `allow_auto_merge`. Proved on the throwaway PR #48: a skipped test turned `checks` red, and `main` then refused the merge. How to undo them: `docs/project.md`, "Auto-merge".
-- Pull request #47 is open. The user merges it: it changes the rules and `.github/`.
-- After PR 45: add `Auto-merge` to the "read this file by heading" line in `docs/project.md`. PR 45 needs `origin/main` merged in once, or `checks` never starts on it.
+- Pull request #47 merged 2026-12-26 (d14fb86).
+- After PR 45: add `Auto-merge` to the "read this file by heading" line in `docs/project.md`. PR 45 has `origin/main` merged in (2026-12-26), so `checks` runs on it.
 
 ## Decisions still in force
 
@@ -107,7 +101,7 @@ _Last updated: 2026-12-25 (public-api built, in review). Older detail: `git show
 
 ## Needs the user
 
-- public-api: merge the PR, then run `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Update the `~/SERVER.md` line "the sleep planner's real Oura data stays on the Mac" once the data has moved (Q6; agents cannot edit it). Hand out invite codes with `docker compose exec gateway /gateway invite create`.
+- public-api: run `deploy/homeserver/EDGE.md`, `DEPLOY.md`, `DATA-MOVE.md`. Update the `~/SERVER.md` line "the sleep planner's real Oura data stays on the Mac" once the data has moved (Q6; agents cannot edit it). Hand out invite codes with `docker compose exec gateway /gateway invite create`.
 0. After demo-account PR A merges: `make demo-snapshot` once in the main folder (reads `sleep_planner` read only; writes `demo/snapshot.jsonl`, never committed). After PR B merges: `make migrate` (0011), then restart the gateway and the worker.
 1. After PR #30, #32, #33 and #36 (merged): `make migrate` (0010) on the real database, restart the gateway and the worker.
 2. The paid speed run on `prompt-test-9` (above), to see if thinking off gets near 10 s with good advice.

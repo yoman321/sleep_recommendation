@@ -9,20 +9,23 @@ Changing or removing a rule under "Invariants" is a Stop-and-ask item (`AGENTS.m
 ## Commands
 
 ```bash
-make setup                                       # .env from .env.example if missing; go mod download; make web-setup; make worker-setup
+make setup                                       # .env from .env.example if missing; go mod download; make web-setup; make worker-setup; make mobile-setup
 make web-setup                                   # web/node_modules from web/package-lock.json (npm ci)
+make mobile-setup                                # mobile/node_modules from mobile/package-lock.json (npm ci)
 make worker-setup                                # worker/.venv from worker/requirements.txt (wheels only)
-make test-unit                                   # test-fast: Go, pytest and web unit tests only, no database
-make test-full                                   # Go, pytest and web tests, with database tests; fails if TEST_DATABASE_URL is unset
+make test-unit                                   # test-fast: Go, pytest, web and phone-app unit tests only, no database
+make test-full                                   # Go, pytest, web and phone-app tests, with database tests; fails if TEST_DATABASE_URL is unset
 make test-one RUN=TestName PKG=./internal/api    # test-single: one Go test, verbose, no cache
-make vet                                         # typecheck: go vet compiles the tests too; byte-compiles the worker; tsc over web/
-make lint                                        # fails if any Go file is not gofmt-formatted, or web/ has a banned call or outside URL
+make vet                                         # typecheck: go vet compiles the tests too; byte-compiles the worker; tsc over web/ and mobile/
+make lint                                        # fails if any Go file is not gofmt-formatted, or web/ or mobile/ has a banned call or outside URL
 make build                                       # binary at gateway/bin/gateway; the web app at web/dist
 ```
 
 One worker test: `cd worker && .venv/bin/python -m pytest -q tests/test_x.py -k name`. Pass `TEST_DATABASE_URL`/`DATABASE_URL` yourself, as `make test-full` does.
 
 One web test file: `cd web && node --test tests/api.test.ts`. All of them: `cd web && node --test 'tests/*.test.ts'`.
+
+One phone-app test file: `cd mobile && node --test tests/config.test.ts`. All of them: `cd mobile && node --test 'tests/*.test.ts'`.
 
 Dev server and database (allowed without asking):
 
@@ -36,6 +39,7 @@ make smoke                                       # curl every endpoint (gateway 
 make worker-run                                  # worker loop: a pass now, then one a minute; Ctrl-C stops it
 make worker-once                                 # one worker pass, then exit
 make web-dev                                     # the web app on http://localhost:5173; VITE_API_URL picks the gateway
+make mobile-dev                                  # Metro for the phone app on 127.0.0.1:8091; EXPO_PUBLIC_API_URL picks the gateway (default http://127.0.0.1:8090)
 make demo-snapshot [FROM=<id>] [FORCE=1]         # the demo's fixed snapshot, read only, to demo/snapshot.jsonl (the user runs it once)
 ```
 
@@ -82,6 +86,7 @@ List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/a
 - Python worker in `worker/` (package `sleepworker`), Python 3.14. It shares the database and the migrations folder; the gateway runs the migrations, the worker never does. Each pass builds `nights`, then tonight's plan in `recommendations`; with `PLANNER=claude` a model proposes the plan and advice and code checks them.
 - Worker dependencies: `psycopg[binary]`, `pandas`, `pytest`, `anthropic`. Nothing else. Pinned, with what they pull in, in `worker/requirements.txt`; installed in `worker/.venv`, source under `worker/.venv/lib`.
 - Web app in `web/`, run by Node 25+ (`.ts` runs as is; tests use `node --test`, no test library). Packages pinned in `web/package.json`, locked in `web/package-lock.json`: `react`, `react-dom`, and dev only `vite`, `typescript`, `@types/react`, `@types/react-dom`. Nothing else: no chart library (`recharts` was removed in `plans/sleep-focus-page.md`), no `@vitejs/plugin-react`, no `@types/node`.
+- Phone app in `mobile/` (`plans/mobile-app.md`): Expo SDK 58, TypeScript, run by Node 26+ (Expo 58's `engines`). Because `make vet`, `lint`, `test-unit` and `test-full` run the phone app's checks, every verify run needs Node 26+ and `make mobile-setup` first. Packages pinned in `mobile/package.json`, locked in `mobile/package-lock.json`: `expo` 58.1.5, `react` 19.3.0, `react-native` 0.88.2, `expo-secure-store` 58.0.4, `react-native-safe-area-context` 5.11.1, and dev only `typescript` 7.0.2, `@types/react` 19.3.4. Nothing else: no svg, chart, navigation or state library. It imports `web/src/lib/` by relative path (Metro `watchFolders` in `mobile/metro.config.cjs`), never copies it. The API base is the build setting `EXPO_PUBLIC_API_URL`: `https://` for any host, `http://` only for `localhost`, `127.0.0.1` or `[::1]`.
 - How each part works (Google Calendar, Oura scheduler, sign-in mail, the worker's plan and advice rules, its settings, the web app's screens): `docs/architecture.md`. Read the part you touch. A change to a part's behavior or settings updates it in the same pull request.
 - Claude credentials are the SDK's own, never a setting of ours: `ANTHROPIC_API_KEY` in `.env`, or a profile from `ant auth login`. The worker never reads, logs or stores a key. Tests never call the network.
 - Paid calls: the worker with `PLANNER=claude` bills `ANTHROPIC_API_KEY`, not the Claude plan (one Messages call or Message Batch request per model plan). A default run (`PLANNER` unset or `none`) and every test reach none. Nothing else costs money.
@@ -104,6 +109,7 @@ List the API routes: `grep -n 'HandleFunc\|mount(\|s.handle(' gateway/internal/a
 - Tests in `gateway/cmd/gateway` start with every gateway setting unset: `TestMain` clears `configEnv`, since `make` exports the person's `.env` (`plans/fix-loadmail-env.md`). A new setting goes in `configEnv`, or `TestConfigEnvCleared` fails.
 
 - Web app: logic lives in `web/src/lib/` as plain functions with no React, tested under `node --test`; screens in `web/src/ui/` stay thin. The page shows only data that can change sleep: no steps, calories or heart-rate series (`plans/sleep-focus-page.md`). `src/lib/focus.ts` mirrors `WORST_ORDER`, `OFF_RULES`, `RESTED_OFF_AT` and the readiness window from `worker/sleepworker/recap.py`, and `web/tests/focus.test.ts` (G8) reads that file to check them: change both together. Imports name the `.ts`/`.tsx` file. All API calls go through `createApi` in `src/lib/api.ts`. Times show in the person's zone (`src/lib/time.ts`), 24-hour. A missing number shows as `DASH`, never 0. Colours: `web/src/styles.css` sets every text colour, and every background text sits on, from a `--t-` variable made by `themeVars` (`src/lib/theme.ts`); a new text/background pair goes in `TEXT_PAIRS`, and G3 (`web/tests/theme.test.ts`) needs it at 4.5:1 at every minute, in every look. Literal colours only on the selectors `web/tests/theme_css.test.ts` allows (decoration and the in-bed block), plus the low sun's inline orange in `Dashboard.tsx` (decoration, no text; G4 reads only `styles.css`); no `opacity` below 1 on text. `useLoad` and `useNow` live in `src/ui/common.tsx`. `make lint` refuses `localStorage`, `document.cookie`, `console.`, `dangerouslySetInnerHTML` and any URL off this machine, in comments too.
+- Phone app: the same split as web. Logic in `mobile/src/lib/` (no React or native import, tested under `node --test` in `mobile/tests/`); screens in `mobile/src/ui/` stay thin. A function web already has is imported from `web/src/lib/`, never copied (G9 and `mobile/scripts/lint.ts` refuse a top-level name a web lib export uses). `greeting` and `message` are copies of web's screen code, checked against web's source by G6. `longDay` (web's `Dashboard.tsx`) and `nightStats` (web's last-night tiles) are copies too, pinned by their values in G6 and G7, not against web's source: change them with web's. Text colours come from web's `themeVars` through `palette` (`src/lib/colors.ts`); a new text/background pair goes in `MOBILE_PAIRS` and must be one of web's `TEXT_PAIRS` (G4). The route is a state value holding web's hash strings, so `chooseScreen` decides every screen but Privacy. `make lint` runs `mobile/scripts/lint.ts`: web's rules, plus `AsyncStorage`, WebView, `innerHTML`, `sessionStorage`, locale time formats, 12-hour clocks, `XMLHttpRequest` and non-sleep fields; no `globalThis`; `Linking` only in `src/ui/Privacy.tsx`; the names `fetch`, `process.env`, `openURL` and `setItemAsync` each once in code, in `src/ui/App.tsx`, `src/config.ts`, `src/ui/Privacy.tsx` (with `SOURCE_URL` on the line) and `src/secure.ts` (with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`), so an alias is a second hit; expo-secure-store imported (static or dynamic) only in `src/secure.ts`; and one outside URL, the source link, only in `src/lib/privacy.ts`. These are text checks: a reviewer still reads each new call. The Privacy text (`src/lib/privacy.ts`) cites the Invariants that make each section true; G13 pins it word for word: change a line only with the rule behind it.
 
 ```go
 func (in *ConnectionInput) Normalize() error {
@@ -137,6 +143,8 @@ func (in *ConnectionInput) Normalize() error {
 - `POST /v1/me/logout` revokes exactly the calling token, no other (`plans/web-app.md`).
 - Demo users (`users.is_demo`, set only by `POST /v1/demo/start`, in no input) come from the snapshot file with no password: `GET /v1/demo` and `POST /v1/demo/start` need no token. A demo user is deleted at the first clean-up after 24 h (at most 25 h while the gateway runs), and no other user is ever deleted by time. A demo user is never sent to a model (`plans/demo-account.md`).
 - The web page keeps its token only in `sessionStorage`: never in a URL, a log, a cookie or `localStorage`. Text from a plan or a model shows only as plain text, never as HTML.
+- The phone app keeps its token and user id only through expo-secure-store: on iOS in the keychain with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, on Android encrypted with an Android Keystore key and, in an app build, kept out of backups by the `expo-secure-store` plugin. Never AsyncStorage, an unencrypted file, a URL or a log. It stays across restarts; signing out or deleting the account deletes it (`plans/mobile-app.md`).
+- The phone app sends data only to the gateway: no analytics, trackers or ads. The one outside page it opens is the source link, on a tap (`mobile/scripts/lint.ts`).
 - Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3), the five `POST /v1/auth/` routes, and `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1). The gateway is reached from outside this machine only through the HTTPS edge (`deploy/homeserver/EDGE.md`), which ends TLS and forwards to a port published on 127.0.0.1 only. Every compose file publishes every port on 127.0.0.1 only, and the API is never served over plain HTTP beyond this machine. `X-Forwarded-For` is read only from peers in `TRUSTED_PROXIES`; `X-Forwarded-Proto` is never read. The `/v1/auth/` routes and `POST /v1/demo/start` are rate-limited per client IP (`plans/public-api.md`).
 
 ## Auto-merge
@@ -162,6 +170,6 @@ Turn it off (the user's call): `gh api -X PATCH repos/yoman321/sleep_recommendat
 
 ## Agents and skills
 
-The shared agents (`planner`, `plan-grader`, `build-reviewer`, `verifier`) and skills (`triage`, `feature`, `investigate`, `project-status`, `research`, `project-setup`) come from the user's agent kit, through `~/.claude/agents/` and `~/.claude/skills/`; each agent's model and effort are set in its own file there; the main session's come from the user's `~/.claude/settings.json`. The shared skills read this file by heading (Commands → Verify, Databases, Routes; Stack → Paid calls; Invariants): keep those headings. A skill for this repo only goes in `.claude/skills/<name>/SKILL.md`, with a name no shared skill uses: a shared skill wins a name clash. This repo's own skill is `test` (`.claude/skills/test/`): a full regression that brings the worker and web packages up to date, then runs `make build`, `vet`, `lint`, `test-full`, and reports each.
+The shared agents (`planner`, `plan-grader`, `build-reviewer`, `verifier`) and skills (`triage`, `feature`, `investigate`, `project-status`, `research`, `project-setup`) come from the user's agent kit, through `~/.claude/agents/` and `~/.claude/skills/`; each agent's model and effort are set in its own file there; the main session's come from the user's `~/.claude/settings.json`. The shared skills read this file by heading (Commands → Verify, Databases, Routes; Stack → Paid calls; Invariants): keep those headings. A skill for this repo only goes in `.claude/skills/<name>/SKILL.md`, with a name no shared skill uses: a shared skill wins a name clash. This repo's own skill is `test` (`.claude/skills/test/`): a full regression that brings the worker, web and phone-app packages up to date, then runs `make build`, `vet`, `lint`, `test-full`, and reports each.
 
 The worker's planner model is a product setting, not an agent's: `PLANNER_MODEL` (`docs/architecture.md`). A costlier default there is a Stop-and-ask item.
