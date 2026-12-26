@@ -13,10 +13,17 @@ export interface Dayline {
   wind: { top: number; height: number };
   sleep: { top: number; height: number };
   now: number;
+  nowTag: number;
 }
 
 const HOUR = 28;
-const PILL = 38;
+export const PILL = 38;
+// stub for the phone-section-tabs gates: the px styles.css sets.
+export const TAG_H = 22;
+export const ROW_H = 22;
+export const SLEEP_PAD = 10;
+export const SLEEP_ROW = 34;
+export const TAG_GAP = 2;
 const GAP = 4;
 const MIN_WIND = 28;
 
@@ -65,11 +72,13 @@ export function dayline(plan: Plan, now: Date, tz: string): Dayline | null {
   };
 
   const n = rel(hours(now.toISOString(), tz) ?? 0);
+  const nowPx = n > span ? -7 : r1(n * HOUR - 7);
   return {
     height, labels,
     coffee: pill("coffee"), workout: pill("workout"),
     wind: { top: r1(windTop), height: r1(bedTop - windTop) },
     sleep,
-    now: n > span ? -7 : r1(n * HOUR - 7),
+    now: nowPx,
+    nowTag: r1(nowPx - 4), // stub for the phone-section-tabs gates
   };
 }
