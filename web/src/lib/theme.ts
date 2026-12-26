@@ -205,14 +205,14 @@ const PAGE = ":root";
 export const TEXT_PAIRS: TextPair[] = [
   // The bare page: top bar, sign-in panel, onboarding head, footer.
   { fg: "footInk", bg: "page", selectors: [":root", ".topbar", ".step-now"], bgSelector: PAGE },
-  { fg: "footSub", bg: "page", selectors: [".auth-panel .muted", ".auth-panel .lead", ".auth-panel .field-hint", ".auth-links", ".steps li", ".topbar-links a", ".topbar-links button", ".loading > p", ".dash-head .eyebrow", ".dash-foot"], bgSelector: PAGE },
+  { fg: "footSub", bg: "page", selectors: [".auth-panel .muted", ".auth-panel .lead", ".auth-panel .field-hint", ".auth-links", ".steps li", ".topbar-links a", ".topbar-links button", ".loading > p", ".dash-head .eyebrow", ".dash-foot", ".tab"], bgSelector: PAGE },
   { fg: "pageLabel", bg: "page", selectors: [".auth-links a"], bgSelector: PAGE },
   // Cards.
   { fg: "ink", bg: "card", selectors: [".card", ".field input", ".field select", ".step-dot", ".head-chip strong", ".stat-icon"], bgSelector: ".card" },
   { fg: "sub", bg: "card", selectors: ["h3", ".muted", ".lead", ".eyebrow", ".field-hint", ".head-chip", ".dl-label", ".schedule th", ".facts dt"], bgSelector: ".card" },
   { fg: "label", bg: "card", selectors: ["a", ".see-night summary", ".steps-all summary"], bgSelector: ".card" },
   { fg: "warn", bg: "card", selectors: [".debt-up"], bgSelector: ".card" },
-  { fg: "btnInk", bg: "btnBg", selectors: [".btn-primary", ".step-now .step-dot", ".ob-done-icon", '.topbar-links a[aria-current="page"]', ".strip li.next"], bgSelector: ".btn-primary" },
+  { fg: "btnInk", bg: "btnBg", selectors: [".btn-primary", ".step-now .step-dot", ".ob-done-icon", '.topbar-links a[aria-current="page"]', ".strip li.next", '.tab[aria-selected="true"]'], bgSelector: ".btn-primary" },
   { fg: "badInk", bg: "badBg", selectors: [".notice-error", ".hero-warnings li", ".focus-lines li.warn"], bgSelector: ".notice-error" },
   { fg: "okInk", bg: "okBg", selectors: [".notice-ok", ".step-done .step-dot"], bgSelector: ".notice-ok" },
   { fg: "chipStrong", bg: "chipBg", selectors: [".notice-info", ".chip", ".ob-points li", ".src", ".strip li", ".stat", ".focus-lines li"], bgSelector: ".chip" },
