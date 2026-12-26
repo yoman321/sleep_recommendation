@@ -83,7 +83,7 @@ New `gateway/internal/api/page.go`, standard library only:
 **B2 Browser** (`mcr.microsoft.com/playwright:v1.66.1-noble`): `make build`, the real gateway on `127.0.0.1:18470` with `WEB_DIR=../web/dist`, `SIGNUP=invite`, `CORS_ORIGINS=http://localhost:5173`, no SMTP, a scratch database.
 - 0 `securitypolicyviolation` events; every request goes to `http://127.0.0.1:18470/`.
 - Sign-up shows the field; a wrong code shows the 403 text; a real code from `gateway invite create` gets past it to the 503 "Email codes are not set up" text; the 11th try says "Wait N seconds", N from 1 to 30.
-- With a CLI token of an `America/Toronto` user, `web/tests/fixtures/plan.json` posted as night 2026-12-15 and the browser clock fixed at 2026-12-14 15:00 Toronto, the day line is drawn in place, and `/?oura=connected` shows the banner.
+- Signed in: make a user and token with the CLI; with that token, `PUT /v1/users/{userID}` `display_name`, `timezone` `America/Toronto` and `settings` `{"onboarding_step":"done"}` (PUT replaces the user, and without the step the page shows onboarding); a Playwright init script puts the token and user id in `sessionStorage` (`TOKEN_KEY`, `USER_KEY`) before the page loads. Then, with `web/tests/fixtures/plan.json` posted as night 2026-12-15 and the browser clock fixed at 2026-12-14 15:00 Toronto, the day line is drawn in place, and `/?oura=connected` shows the banner.
 - `make web-dev` with `VITE_API_URL` on that gateway still works.
 
 ## Assumptions
@@ -220,3 +220,12 @@ Cross-check:
 DISPUTE gates #1: the finding holds (`chooseScreen` in `web/src/lib/screens.ts` shows onboarding unless `stepFrom` is `done`; the page reads its token only from `sessionStorage`), but its fix does not run. There is no `PATCH`: the route is `PUT /v1/users/{userID}` (`gateway/internal/api/server.go` line 327). `PUT` takes a whole `UserInput`, and `Normalize()` turns a missing `timezone` into `UTC` (`gateway/internal/store/users.go` lines 38-39), so a body with only `settings` would lose the Toronto zone that B2 needs. Fix: `GET` the user, then `PUT` it back with `display_name`, `timezone`, `prep_minutes`, `default_sleep_need_minutes` and `settings.onboarding_step: "done"`. The `sessionStorage` part of the gates fix stands.
 
 Nothing to dispute in the invariants file.
+
+## Decisions round 2
+
+One finding, applied. No new Stop-and-ask item.
+
+### gates
+
+1. **Applied.** Checked: `chooseScreen` shows onboarding until `stepFrom` is `done`, `App.tsx` returns it before the banner and the dashboard, and the page reads its token only from `sessionStorage`. B2's third bullet now finishes onboarding by `PUT` and sets `sessionStorage` before the page loads.
+   - DISPUTE (invariants, scope): accepted, and the finding's own text already has it. The route is `PUT` only and replaces the user, so the body names the zone. `prep_minutes` and `default_sleep_need_minutes` are left out: `Normalize` gives them 60 and 480, which is fine for this check, so no `GET` first.
