@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { addDays, clock, dayRange, hhmm, tonight, until, zonedToday } from "../src/lib/time.ts";
-import { DASH, duration, num } from "../src/lib/format.ts";
+import { DASH, duration, num, tooMany } from "../src/lib/format.ts";
 
 const TO = "America/Toronto";
 const hours = (r: { from: string; to: string }) => (Date.parse(r.to) - Date.parse(r.from)) / 3600_000;
@@ -49,4 +49,15 @@ test("numbers, never 0 for a missing value", () => {
   assert.equal(duration(8100), "2 h 15 min");
   assert.equal(duration(3600), "1 h");
   assert.equal(duration(null), DASH);
+});
+
+test("G7 the wait after too many tries: seconds, then minutes from 120 s", () => {
+  const cases: [number, string][] = [
+    [1, "1 second"],
+    [25, "25 seconds"],
+    [119, "119 seconds"],
+    [120, "2 minutes"],
+    [1141, "20 minutes"],
+  ];
+  for (const [s, want] of cases) assert.equal(tooMany(s), `Too many tries. Wait ${want}, then try again.`);
 });

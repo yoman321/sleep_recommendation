@@ -76,6 +76,8 @@ type config struct {
 	trustedProxies []netip.Prefix
 	// signupInvite: sign-up needs an invite code (SIGNUP=invite; D7).
 	signupInvite bool
+	// page: stub for the public-web gates.
+	page *api.Page
 }
 
 func loadConfig() (config, error) {

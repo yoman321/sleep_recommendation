@@ -90,6 +90,8 @@ type Config struct {
 	// SignupInvite: sign-up needs an invite code (SIGNUP=invite,
 	// email_auth.go).
 	SignupInvite bool
+	// Page: stub for the public-web gates.
+	Page *Page
 	// RateLimitOff turns the per-IP limits off. Tests only; cmd/gateway never
 	// sets it.
 	RateLimitOff bool

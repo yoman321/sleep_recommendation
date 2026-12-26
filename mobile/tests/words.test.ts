@@ -59,3 +59,40 @@ test("G6 zoneOk", () => {
   assert.equal(zoneOk("Mars/Base"), false);
   assert.equal(zoneOk(""), false);
 });
+
+// G8 (plans/public-web.md, D4 and D5).
+test("G8 a 429 with a wait says how long", () => {
+  assert.equal(message(new ApiError(429, "rate_limited", "slow down", null, 25)), "Too many tries. Wait 25 seconds, then try again.");
+});
+
+test("G8 both sign-up forms have a bound, optional invite field", () => {
+  const phone = readFileSync(join(import.meta.dirname, "../src/ui/Auth.tsx"), "utf8");
+  for (const [who, src] of [["web", web("Auth.tsx")], ["phone", phone]] as const) {
+    const from = src.indexOf("export function Signup");
+    const form = src.slice(from, src.indexOf("export function", from + 1));
+    const fields = form.split("\n").filter((l) => l.includes('label="Invite code"'));
+    assert.equal(fields.length, 1, who + ": one Invite code field");
+    const [, value] = fields[0].match(/ value=\{(\w+)\}/) ?? [];
+    const [, setter] = fields[0].match(/ onChange=\{(\w+)\}/) ?? [];
+    assert.ok(value && setter && form.includes(`const [${value}, ${setter}] = useState("");`), who + ": value and onChange are one state pair");
+    assert.match(form, new RegExp(`api\\.signup\\(\\{[^}]*\\binvite_code: ${value}\\b[^}]*\\}\\)`), who + ": the state is what is sent");
+    const error = fields[0].slice(fields[0].indexOf(" error={"));
+    assert.ok(error.includes('"invalid_invite"') && error.includes('"invite_code"'), who + ": marked wrong on both");
+    if (who === "web") assert.ok(fields[0].includes(" required={false}"), "web: not required");
+  }
+});
+
+test("G8 guard: message is web's, line for line; invalid_invite shows its own words", () => {
+  const body = (src: string) => {
+    const from = src.indexOf("export function message");
+    return src
+      .slice(from, src.indexOf("\n}\n", from))
+      .split("\n")
+      .filter((l) => !l.trim().startsWith("//"));
+  };
+  const phone = body(readFileSync(join(import.meta.dirname, "../src/lib/words.ts"), "utf8"));
+  assert.ok(phone.length > 5);
+  assert.deepEqual(phone, body(web("common.tsx")));
+  const words = "That invite code is wrong, used or expired. Ask for a new one.";
+  assert.equal(message(new ApiError(403, "invalid_invite", words)), words);
+});

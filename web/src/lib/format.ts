@@ -20,3 +20,8 @@ export function duration(seconds: number | null | undefined): string {
   if (h === 0) return `${rest} min`;
   return rest === 0 ? `${h} h` : `${h} h ${rest} min`;
 }
+
+// tooMany: stub for the public-web gates.
+export function tooMany(_seconds: number): string {
+  return "";
+}

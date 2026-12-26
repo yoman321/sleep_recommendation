@@ -30,7 +30,7 @@ interface Call {
   body: string | null;
 }
 
-type Reply = { status: number; body?: unknown; type?: string } | "throw";
+type Reply = { status: number; body?: unknown; type?: string; headers?: Record<string, string> } | "throw";
 
 function setup(replies: Reply[], loggedIn = true) {
   const calls: Call[] = [];
@@ -48,7 +48,7 @@ function setup(replies: Reply[], loggedIn = true) {
     if (r === "throw") throw new TypeError("network down");
     if (r.status === 204) return new Response(null, { status: 204 });
     const text = r.type === "text/html" ? String(r.body) : JSON.stringify(r.body ?? {});
-    return new Response(text, { status: r.status, headers: { "Content-Type": r.type ?? "application/json" } });
+    return new Response(text, { status: r.status, headers: { "Content-Type": r.type ?? "application/json", ...r.headers } });
   };
   const api = createApi({ base: BASE, fetch, storage, onLoggedOut: () => loggedOut++ });
   return { api, calls, storage, loggedOut: () => loggedOut };
@@ -352,5 +352,37 @@ test("G11 oneRefresh: false or a rejection calls no onFresh", async () => {
     else h.reject();
     await tick();
     assert.equal(calls, 0);
+  }
+});
+
+// G7 (plans/public-web.md, D3 to D5).
+test("G7 a production build calls its own origin, whatever VITE_API_URL says", () => {
+  for (const v of [undefined, "http://localhost:18080", "https://example.com"]) assert.equal(apiBase(v, true), "", String(v));
+});
+
+test("G7 signup sends a typed invite code trimmed, and leaves out a blank one", async () => {
+  const { api, calls } = setup([{ status: 202, body: {} }, { status: 202, body: {} }], false);
+  const b = { email: "pat@example.com", display_name: "Pat", timezone: "America/Toronto" };
+  await api.signup({ ...b, invite_code: " abcd-efgh " });
+  await api.signup({ ...b, invite_code: "  " });
+  assert.deepEqual(JSON.parse(calls[0].body!), { ...b, invite_code: "abcd-efgh" });
+  assert.deepEqual(Object.keys(JSON.parse(calls[1].body!)).sort(), ["display_name", "email", "timezone"]);
+});
+
+test("G7 a 429 keeps Retry-After as whole seconds, else null", async () => {
+  const cases: [Record<string, string>, number | null][] = [
+    [{ "Retry-After": "25" }, 25],
+    [{}, null],
+    [{ "Retry-After": "0" }, null],
+    [{ "Retry-After": "soon" }, null],
+  ];
+  for (const [headers, want] of cases) {
+    const { api } = setup([{ status: 429, body: { error: { code: "rate_limited", message: "slow down" } }, headers }], false);
+    await assert.rejects(api.login({ email: "a@b.co", password: "x" }), (e: unknown) => {
+      assert.ok(e instanceof ApiError);
+      assert.equal(e.code, "rate_limited");
+      assert.equal(e.retryAfter, want, JSON.stringify(headers));
+      return true;
+    });
   }
 });
