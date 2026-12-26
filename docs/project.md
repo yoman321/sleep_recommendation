@@ -147,6 +147,27 @@ func (in *ConnectionInput) Normalize() error {
 - The phone app sends data only to the gateway: no analytics, trackers or ads. The one outside page it opens is the source link, on a tap (`mobile/scripts/lint.ts`).
 - Every API route but `GET /healthz`, the Oura callback, the Google Calendar callback (`plans/day-plan.md` Q3), the five `POST /v1/auth/` routes, and `GET /v1/demo` and `POST /v1/demo/start` (`plans/demo-account.md`) needs a Bearer token (`plans/api-auth.md`, `plans/email-auth.md` D1). The gateway is reached from outside this machine only through the HTTPS edge (`deploy/homeserver/EDGE.md`), which ends TLS and forwards to a port published on 127.0.0.1 only. Every compose file publishes every port on 127.0.0.1 only, and the API is never served over plain HTTP beyond this machine. `X-Forwarded-For` is read only from peers in `TRUSTED_PROXIES`; `X-Forwarded-Proto` is never read. The `/v1/auth/` routes and `POST /v1/demo/start` are rate-limited per client IP (`plans/public-api.md`).
 
+## Auto-merge
+
+<!-- The forbidden list. Add to it freely. Removing a line is the user's call. -->
+
+A `feature` pull request turns on GitHub auto-merge by itself (`feature` skill, step 10) unless it touches anything below. Then it waits for the user to merge.
+
+- All of `gateway/`: auth, tokens, keys, who can reach the API, and every read, write and delete of user data.
+- All of `worker/`, plus `data/research/` and `docs/label-spec.md`, which it loads: anything that can charge, changes what is sent to a model, or rewrites stored nights. Its tests too: their fakes keep the paid client out.
+- Deploy, Docker, CI, server config: `.github/`, `deploy/`, `.dockerignore`.
+- The web app's token, sign-in, settings and page shell: `web/index.html`, `web/src/main.tsx`, `web/src/config.ts`, `web/src/lib/api.ts`, `web/src/lib/demo.ts`, `web/src/lib/onboarding.ts`, `web/src/lib/screens.ts`, `web/src/lib/settings.ts`, `web/src/ui/App.tsx`, `web/src/ui/Auth.tsx`, `web/src/ui/Onboarding.tsx`, `web/src/ui/Settings.tsx`, `web/src/ui/common.tsx`.
+- Other ways to leak or delete user data: `scripts/` (runs with every setting of the secrets file), and `.gitignore`, which keeps that file and the health-data snapshot out of this public repo.
+- The phone app: its token storage, gateway address and HTTPS check, sign-in, account, settings, privacy and onboarding code, shared input code, app shell and entry point, lint script, TypeScript, bundler and app config, and package files.
+- Any migration: `db/migrations/`. Any new delete of stored data.
+- Dependencies: `web/package.json`, `web/package-lock.json`, or any new package file (Go's and Python's are under the folders above).
+- The check itself: `Makefile`, `.env.example`, `web/scripts/lint.ts`, `web/tsconfig.json`, `web/vite.config.ts`, `web/src/node-shims.d.ts`, `web/src/vite-env.d.ts`, or any new type-declaration file, makefile, .env file or build config file; any test deleted, skipped or loosened. A pull request runs its own copy of these, so it could turn its own check green.
+- The rules: `AGENTS.md`, `CLAUDE.md`, `.claude/`, and in `docs/project.md` the Commands, Style, Invariants, Auto-merge, and Agents and skills sections and the Paid calls line.
+
+The check is the GitHub job `checks` (`.github/workflows/ci.yml`): `make setup`, `test-full` with database tests (a test that is skipped, marked todo or expected to fail turns it red), `vet`, `lint`, `build`. A ruleset on `main` requires it for every merge, the owner's too. A branch made before `ci.yml` needs `origin/main` merged in, or the check never starts.
+
+Turn it off (the user's call): `gh api -X PATCH repos/yoman321/sleep_recommendation -F allow_auto_merge=false`. Drop the rule on `main`: `gh api repos/yoman321/sleep_recommendation/rulesets` lists its id, then `gh api -X DELETE repos/yoman321/sleep_recommendation/rulesets/<id>`.
+
 ## Agents and skills
 
 The shared agents (`planner`, `plan-grader`, `build-reviewer`, `verifier`) and skills (`triage`, `feature`, `investigate`, `project-status`, `research`, `project-setup`) come from the user's agent kit, through `~/.claude/agents/` and `~/.claude/skills/`; each agent's model and effort are set in its own file there; the main session's come from the user's `~/.claude/settings.json`. The shared skills read this file by heading (Commands → Verify, Databases, Routes; Stack → Paid calls; Invariants): keep those headings. A skill for this repo only goes in `.claude/skills/<name>/SKILL.md`, with a name no shared skill uses: a shared skill wins a name clash. This repo's own skill is `test` (`.claude/skills/test/`): a full regression that brings the worker, web and phone-app packages up to date, then runs `make build`, `vet`, `lint`, `test-full`, and reports each.

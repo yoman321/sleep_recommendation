@@ -11,6 +11,7 @@ The full design is in the project's architecture doc ("Sleep planner: system arc
 ```
 AGENTS.md                 rules for coding agents (CLAUDE.md imports it)
 LICENSE                   MIT license
+.github/workflows/ci.yml  the check every pull request must pass: tests, vet, lint, build
 BACKLOG.md                work not yet started
 handoff.md                where the work stands, next step
 plans/                    one spec per feature (made by plan sessions)
