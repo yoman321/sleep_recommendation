@@ -1,6 +1,6 @@
 # phone-section-tabs: a bottom tab bar on phones and tablets, and two layout bugs
 
-_Status: draft 2026-12-26. Risk: high._ Asked by the user, 2026-12-26, through the top session, after seeing the main screen at phone size: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section".
+_Status: frozen 2026-12-26. Risk: high._ Asked by the user, 2026-12-26, through the top session, after seeing the main screen at phone size: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section".
 
 **Decided by the user (D-user, 2026-12-26):** 5 tabs: Now (hero: sky, Right now, Why now, Coach, warnings), Sleep (debt + last night, "See the night"), Day (Rest of today + Every step), Today (Today, before bed), Why (How we picked these times). A tap switches the view; only that section shows; a tall section scrolls in its own box; the document never scrolls vertically. Now is selected on open, always. Tabs at viewport width ≤ 1024 px; wider keeps today's layout.
 
@@ -238,3 +238,29 @@ Cross-check: no new findings, no disputes.
 - gates 2: **Applied.** G5 asserts `className="dash dash-tabbed"`, `className="tab-panel"`, `className="tabbar"` and `className="tab"`. Design 1's tab button now names `className="tab"`, which it left out.
 - gates 3: **Applied.** Design 1 now spells out `onClick={() => setTab(id)}` and an `onKeyDown` that calls `nextTab`, `setTab` and `.focus()`. G5 asserts `onClick` with `setTab(` and `onKeyDown` on the `role="tab"` opening tag, and `nextTab(` and `.focus()` in the file.
 - gates 4: **Applied.** Checked: today the hero shows `tonight.loading`/`tonight.error`/`Notice` (`Dashboard.tsx:153-154`) and the zone line is `.dash-foot` (`Dashboard.tsx:93`). G5 asserts `tonight.loading`, `tonight.error`, `<Notice` and `className="card"` in the Why panel body, and `dash-foot` in the Day panel body.
+
+## Review round 3
+
+### invariants
+
+No findings.
+
+Limit: this grader had no shell, so `git diff` was not run. The changed parts were taken from `## Decisions round 2` and read in the current plan (Design 1, G2, G5). A change that no decision names was not isolated.
+
+### gates
+
+No findings. All round 2 fixes are in the plan text (G2, G5, Design 1).
+
+Limit: no shell in this session, so no `git log` or diff was run. The changed parts were taken from `## Decisions round 2`.
+
+### scope
+
+No findings.
+
+Round 2 fixes, checked in the plan text: all landed (invariants 1 / gates 5 / scope 1: Design 1 and G5; gates 1: G2; gates 2: G5 and Design 1; gates 3: Design 1 and G5; gates 4: G5).
+
+Limit: this session had no shell, so `git log` and the diff were not run. The changed parts were taken from `## Decisions round 2`; a change not listed there was not looked for.
+
+## Decisions round 3
+
+No findings in any lens, so nothing to decide and no cross-check. The plan freezes here (no high or medium finding left, no open question).
