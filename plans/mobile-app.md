@@ -454,3 +454,16 @@ DISPUTE scope #2: upheld.
 DISPUTE invariants #3: rejected. The fix is one awaited call, one small function and one gate pair, and it makes I1's promise hold.
 
 Round 3 is the last. Nothing high or medium is left open; Q5 is conditional on A6 and blocks nothing now. Status set to frozen.
+
+## Build notes
+
+Choices made while building, after the freeze. The first is a plan defect, fixed and sent to the build review to grade (`AGENTS.md`: "the fix is graded again and logged"). The rest settle details the plan left open.
+
+1. **Plan defect: the I1 cite.** Design 6 cites I1 by its full sentence. That sentence holds the word `AsyncStorage`, which Design 4's lint refuses in any file under `mobile/src`. So `src/lib/privacy.ts` cites I1 by its two parts that back the lines (`I1_WHERE`: up to "an Android Keystore key"; `I1_DELETE`: "It stays across restarts; signing out or deleting the account deletes it"). G13 still checks each cite is in `docs/project.md` `## Invariants` word for word, and still checks I1 and I2 there whole. The lint rule is not relaxed.
+2. **`backRoute(screen, from)`** takes the screen name from `mobileScreen`, not the route. Screens like onboarding and dashboard have no route of their own; G3's cases are unchanged.
+3. **Privacy headings** are stored without the trailing period Design 6 prints in bold (`"Where"`, not `"Where."`). The 21 lines are word for word.
+4. **G4** also asserts `MOBILE_PAIRS.length >= 1`, so an empty list cannot pass "every pair is in `TEXT_PAIRS`".
+5. **G5** also asserts `arcDots(4)` has 5 dots on the curve, a second size besides 10.
+6. **G9's first test** ("no mobile declaration is named like a web lib export") passed before the work existed. It is a guard: with no code, there is nothing to clash. Its pair, "exactly one file calls `createApi(`", failed red as it should. Kept as is.
+7. **`Button` gets `selected`.** Settings' Look buttons set `accessibilityState.selected`, so a screen reader says which look is on. No colour change.
+8. **Dashboard, things a plain View cannot draw:** no stars on the dark sky (decoration), the moon is a `☾` glyph, the in-bed chip is an outline so its words stay on `#4338CA`, and the your-nights reason pill uses `chipStrong` on `chipBg` (a `MOBILE_PAIRS` pair) in place of web's `chipHiInk`/`chipHiBg`. With no timeline, the step list shows open under a plain label. A return to the front re-reads the four reads (`active`), but does not start a new Oura refresh: `oneRefresh` runs once per sign-in, as web.
