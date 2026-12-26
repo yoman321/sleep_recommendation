@@ -2,7 +2,14 @@
 
 _Last updated: 2026-12-26 (mobile-app, PR #45 open, merged with main after public-api and auto-merge). Older detail: `git show 5a92c39:handoff.md` (fix-flaky-second-runner), `git show b54159a:handoff.md` (sleep-focus-page), `git show 61b9df6:handoff.md` (oura-fetch-times), `git show 08d2934:handoff.md` (trim-rules), `git show 92406c9:handoff.md` (shared-skills), `git show e510ce2:handoff.md` (short-night-warning), `git show caf0b85:handoff.md` (test-skill, fix-loadmail-env), `git show f3fe6f1:handoff.md` (one-plan-a-day), `git show 1adfe2b:handoff.md` (worker-scale)._
 
-## Current work: mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
+## Current work: phone-section-tabs (branch `phone-section-tabs`, plan `plans/phone-section-tabs.md`, risk high)
+
+- Asked by the user, 2026-12-26, through the top session: "we shouldn't need to scroll, make bottom sections icons to click which navigates to the corresponding section". Plus two phone bugs: "See the night" makes the page 415 px wide; the day line's Now tag covers the wind-down/bed time.
+- User answers, 2026-12-26: 5 tabs (Now, Sleep, Day, Today, Why); a tap switches the view; Now always first; tab bar at width <= 1024 px.
+- Plan grading round 1 (three lenses): invariants a9a3f5dbae8d6eeb1, gates a1cec0be1cd3213f8, scope a35399fb83e675e3f.
+- Tools here run in Docker (`sleepplanner-dev`); own test Postgres container `tabs-testdb` on 127.0.0.1:55434 (user postgres, password test). Browser check harness in the session scratch area (fake gateway on 127.0.0.1:5180, Playwright image).
+
+## Done (PR #45 merged as 1f313f3): mobile-app (branch `mobile-app`, plan `plans/mobile-app.md`, risk high)
 
 - Asked by the user, 2026-12-25, through the top session: "build the phone app ... reacdt-native". Chose React Native (Expo) over a web app. Runs next to the `public-api` session (gateway HTTPS), which owns the gateway and deploy files.
 - User answers, 2026-12-25: packages approved (expo 58.1.5, react 19.3.0, react-native 0.88.2, expo-secure-store 58.0.4, react-native-safe-area-context 5.11.1; dev typescript 7.0.2, @types/react 19.3.4). Token in the phone keychain through expo-secure-store, kept until sign-out (new invariant). Add "Delete my account" (approves one `deleteUser` method in `web/src/lib/api.ts`) and a Privacy screen. Others get the app free: an Android APK later, iPhone users the web app from a link (no paid Apple account).
