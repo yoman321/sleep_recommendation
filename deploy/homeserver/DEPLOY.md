@@ -37,8 +37,8 @@ The demo shows your own data, time-shifted, to anyone who presses "Try the demo"
 repo, `make demo-snapshot` wrote `demo/snapshot.jsonl` (see the main README). Copy it over:
 
 ```bash
-scp demo/snapshot.jsonl homeserver:/tmp/snapshot.jsonl                       # on the Mac
-sudo install -o apps -g apps -m 0644 /tmp/snapshot.jsonl /data/clients/sleep-planner/demo/snapshot.jsonl && rm /tmp/snapshot.jsonl   # on homeserver
+ssh homeserver 'install -d -m 0700 ~/sp-move' && scp demo/snapshot.jsonl homeserver:sp-move/   # on the Mac
+sudo install -o apps -g apps -m 0644 ~/sp-move/snapshot.jsonl /data/clients/sleep-planner/demo/snapshot.jsonl && rm ~/sp-move/snapshot.jsonl   # on homeserver
 ```
 
 The gateway runs as uid 65532, hence `0755` on the folder and `0644` on the file. With no file, the
@@ -69,7 +69,8 @@ SMTP_USERNAME=
 SMTP_PASSWORD=
 SMTP_FROM=
 # Optional: PLAN_AT_LOCAL=05:00, LOG_LEVEL=info, GATEWAY_PORT=18471 (then change the Caddyfile too).
-# PLANNER stays unset (rule plans, no cost). PLANNER=claude bills ANTHROPIC_API_KEY per person per night.
+# PLANNER stays unset (rule plans, no cost). PLANNER=claude bills ANTHROPIC_API_KEY per person per night,
+# for every person with AI advice on: then give invite codes only to people you accept paying for.
 ```
 
 Copy the Oura, Google and SMTP values from the Mac's `.env`. Without SMTP, sign-up and Forgot password
@@ -156,7 +157,8 @@ done
 ```
 
 Want ten `400` lines, then `429`, `429`. Ten 400s then more 400s would mean the fake header got through:
-stop and tell an agent.
+stop and tell an agent. The signup check above shares the same budget, so wait 5 minutes after it
+before this loop (or expect nine `400` lines, then three `429`).
 
 Then, from a second network (another phone, or Wi-Fi elsewhere), once:
 

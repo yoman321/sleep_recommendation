@@ -29,9 +29,13 @@ migrations itself when it starts (`MIGRATE_ON_START`). You run no migration by h
 From the repo on the Mac:
 
 ```bash
-psql -d sleep_planner -At -F ' ' -f deploy/homeserver/rowcounts.sql > /tmp/rowcounts-mac.txt
-cat /tmp/rowcounts-mac.txt
+install -d -m 0700 ~/sp-move
+psql -d sleep_planner -At -F ' ' -f deploy/homeserver/rowcounts.sql > ~/sp-move/rowcounts-mac.txt
+cat ~/sp-move/rowcounts-mac.txt
 ```
+
+Every file of the move lives in a `0700` folder, `~/sp-move`, on both machines, never in `/tmp`:
+homeserver has other users, and `/tmp` lets them read a file made with the default mode.
 
 Counts only, no values.
 
@@ -40,11 +44,13 @@ Counts only, no values.
 On the Mac (add `-h localhost -p 55432 -U sleep` if your database is the Docker one):
 
 ```bash
-pg_dump -Fc --no-owner --no-acl -d sleep_planner -f /tmp/sleep_planner.dump
-scp /tmp/sleep_planner.dump /tmp/rowcounts-mac.txt homeserver:/tmp/
+(umask 077 && pg_dump -Fc --no-owner --no-acl -d sleep_planner -f ~/sp-move/sleep_planner.dump)
+ssh homeserver 'install -d -m 0700 ~/sp-move'
+scp -p ~/sp-move/sleep_planner.dump ~/sp-move/rowcounts-mac.txt homeserver:sp-move/
 ```
 
-The dump holds your health data and sealed tokens. Delete the copies in `/tmp` when you are done (step 7).
+The dump holds your health data and sealed tokens. `umask 077` makes it `0600`, and `scp -p` keeps that
+mode. Delete both copies when you are done (step 7).
 
 ## 5. Restore into the stack's database (as failingengine)
 
@@ -54,17 +60,17 @@ On homeserver. The stack runs as `apps`, so every compose command runs as `apps`
 cd /home/apps/stacks/sleep-planner
 sudo -u apps -H docker compose up -d db
 sudo -u apps -H docker compose exec -T db pg_isready -U sleep -d sleep_planner
-sudo -u apps -H docker compose exec -T db pg_restore --no-owner --no-acl -U sleep -d sleep_planner < /tmp/sleep_planner.dump
+sudo -u apps -H docker compose exec -T db pg_restore --no-owner --no-acl -U sleep -d sleep_planner < ~/sp-move/sleep_planner.dump
 ```
 
-`pg_restore` reads the dump from your shell, so `apps` needs no access to `/tmp`. It prints nothing
+`pg_restore` reads the dump from your shell, so `apps` needs no access to `~/sp-move`. It prints nothing
 when all is well.
 
 ## 6. Count the rows on the server and compare
 
 ```bash
-sudo -u apps -H docker compose exec -T db psql -U sleep -d sleep_planner -At -F ' ' < deploy/homeserver/rowcounts.sql > /tmp/rowcounts-server.txt
-diff /tmp/rowcounts-mac.txt /tmp/rowcounts-server.txt && echo SAME
+sudo -u apps -H docker compose exec -T db psql -U sleep -d sleep_planner -At -F ' ' < deploy/homeserver/rowcounts.sql > ~/sp-move/rowcounts-server.txt
+diff ~/sp-move/rowcounts-mac.txt ~/sp-move/rowcounts-server.txt && echo SAME
 ```
 
 Want: `SAME`. Any line that differs names the table. Stop and look before you go on.
@@ -72,8 +78,8 @@ Want: `SAME`. Any line that differs names the table. Stop and look before you go
 ## 7. Clean up
 
 ```bash
-rm /tmp/sleep_planner.dump /tmp/rowcounts-*.txt          # on homeserver
-rm /tmp/sleep_planner.dump /tmp/rowcounts-mac.txt        # on the Mac
+rm -r ~/sp-move          # on homeserver
+rm -r ~/sp-move          # on the Mac
 ```
 
 Then go on with `DEPLOY.md` step 6. The Mac's database stays as it was; deleting it is your call.
