@@ -91,6 +91,11 @@ function SignedIn({ store, base }: { store: TokenStore; base: string }) {
     [route, from],
   );
 
+  // The typed password is needed only on Verify and Reset; leaving them drops it.
+  useEffect(() => {
+    if (route !== "#/verify" && route !== "#/reset") setPending(null);
+  }, [route]);
+
   const finish = useCallback((after: After) => {
     setMe(null);
     setPending(null);
