@@ -394,3 +394,71 @@ DISPUTE on scope #2: accepted. The /64 key and the sweep stay.
 7. **Applied.** B1 is a one-time check reported in the PR. No Makefile target and no `docs/project.md` command.
 
 DISPUTE on invariants #9: rejected (see invariants #9).
+
+## Review round 2
+
+Three fresh graders (invariants, gates, scope), on the changes since round 1 and the invite design, cross-checked. Findings copied as written.
+
+### invariants
+
+Round-1 invariants findings 1 to 12: each fix landed in the plan (Q7 is now U6, approved; fail open on a full map; warning once a minute; blank `TRUSTED_PROXIES` gives nil; `0600` curl file; worker layout; `TOKEN_ENC_KEY:?`; Caddy journal; Databases sentence; XFP/XFH row; wiring through `newGatewayServer`; new answers named). The invite-code design (D7, U3, U6, G10 to G13, migration 0012) keeps the invariants, with the findings below.
+
+1. MEDIUM. Location: D7 "Verify" and G10. The U6 invariant says verify "uses the code up when it makes the account". D7 gives two refusals: a code row with no `invite_id`, and `Invites.Use` changing no row (revoked or expired between signup and verify). G10 (b) and (c) test only the happy path and a second verify after the first used the code. A verify that skips the `invite_id` check, or one that does not re-test expiry or revoke, passes every gate. That would let a sign-up row made in open mode, or a revoked code, make an account under `SIGNUP=invite`. Smallest fix: add G10 (g): under `SignupInvite`, (1) an `auth_emails` signup row with no `invite_id` (written with `AuthEmails.Add`, as an open-mode row would be) plus the right code gives the bad-code 400 and no user; (2) a valid signup, then `Invites.Revoke`, then verify gives the same 400 and no user. Both fail today.
+
+2. LOW. Location: D7 `Revoke`, G12. "An unknown id is `ErrNotFound`" and "`expires_at = now()` on an unused code". A used code is not said. If it matches zero rows and returns `ErrNotFound`, the CLI says the id is unknown for a real used code. If it returns nil, it claims a revoke that changed nothing. Smallest fix: say a used or already revoked code is `ErrNotFound`, and add a G12 case for a used code.
+
+DISPUTE scope #1: `Revoke` is the only way to kill a leaked or mis-sent code before its 7 days end. U6's invariant says a revoked code gets the one 403 body, so the control belongs to the security design. Keep `revoke`. `list` is what finds the id, so keep it too, or print the id in `create`. If scope's smaller shape is chosen anyway, my #1 test (2) can expire the code by a direct SQL update.
+
+DISPUTE scope #2: low cost and harmless to the invariants; not a defect. Take no side beyond that.
+
+SAME AS gates #5 on my #3's test side: G13 must run on `scratchDB(t)`. A down on the shared `sleep_planner_test` would drop `invite_codes` under the parallel api and cli tests that use it. It also must check that an existing `auth_emails` row survives up, down, up.
+
+4. LOW. From gates #2 and scope #5. Location: G12 and the header. G12's line count on the shared test database fails at random, which weakens the "shown once, never listed" invariant gate: it should assert on the line holding the created id, not on totals. Separately, `SIGNUP: ${SIGNUP:-invite}` means the shipped web form cannot create accounts until the top session adds the field. That is a product effect that should be an open item in the PR body, not only in BACKLOG. Smallest fix: both as those findings say.
+
+3. LOW. Location: DATA-MOVE.md step 2 and migration 0012. "Check both sides are on the same newest migration". The Mac's database is at 0011 and the gateway image has 0012. As written, step 2 fails, or it is read as "run 0012 on the real Oura database first". Smallest fix: say the dump is restored as it is, and `MIGRATE_ON_START` applies 0012 on the server (the migration is additive). Step 2 then checks that the Mac's newest migration is not newer than the image's.
+
+### gates
+
+Round-1 gates findings 1-14: each fix landed in the plan (empty `TRUSTED_PROXIES`, G5 on a recorder, G4 through `NewServerWithConfig`, `newGatewayServer` wiring, G1 rows, G2/G8 signatures and fail-open, G7 names, guards marked, G9 block-found checks, B1). New findings only.
+
+1. MEDIUM. G6, "On a live listener, a 64 KiB header gets a 431". The server reads about 36 KiB, answers 431 and closes with the rest of the header unread. The client can get a write error or a reset before it reads the answer. This is the same flake round 1 removed from G5. Fix: drive it with a raw `net.Dial` that writes the request and reads until the status line, and accept a 431 status line only; or send a header of 40 KiB, just over the limit plus Go's 4096 slack, so little stays unread. Say which in G6.
+
+2. MEDIUM. G12, "`invite list` has one line per invite". `sleep_planner_test` is shared. G10 and G13-style tests in `internal/api` run in parallel with `internal/cli` under `go test ./...` and make their own invites. A count of lines fails at random. `TestCLI` in `cli_test.go` avoids this with uuid names. Fix: G12 asserts on the line holding the created id (exactly one, no code, no dash-free form), never on the total. Same for "an unknown id is an error": use a fresh uuid.
+
+3. LOW. G1 guard, "no non-test file in `internal/api` or `cmd/gateway` holds `X-Forwarded-Proto`". D1 and D4 invite a comment such as "X-Forwarded-Proto is never read" in `clientip.go`, and the scan then fails on its own comment. Fix: the scan skips comment lines, or the plan says no comment names these headers.
+
+4. LOW. G5 chunked guard, "a chunked body of 1 MiB + 1 bytes gets 400 `invalid_json`". If the body is `{{{...`, the decoder fails at byte 2 and the 400 appears with or without any cap, so it guards nothing. Fix: say the body is a valid JSON prefix, for example `{"email":"` then padding, so only the cap can stop it.
+
+5. LOW. G13 says "on `migrationsUpTo(t, "0012")`" and does not name `scratchDB(t)`. `TestMigration0011RoundTrip` runs on `scratchDB`, its own database. Down on the shared test database would drop `invite_codes` under the parallel api and cli tests. Fix: say G13 uses `scratchDB(t)`, migrates to 0011, inserts an `auth_emails` row, then up, down, up, and checks the row survives.
+
+6. LOW. Unmarked lines that pass today, against "a gate that passes before the work exists is not a gate": G3 "With `RateLimitOff`, 12 auth POSTs give 12 x 400"; G7 "With `PUBLIC_URL` unset, both defaults stay `http://localhost:8080/...`"; G7 "Unset, `""` and `" "` give nil" and "`SIGNUP` unset or `open` gives false". Each shares a bullet with a failing check, but is not marked. Fix: mark these *guard*, as G1, G5 and G10(d) are.
+
+## Cross-check
+
+7. MEDIUM. From invariants #1 (and #2). G10 has no gate for D7's two verify refusals: a signup row with no `invite_id`, and `Invites.Use` changing no row after a revoke or expiry. A verify that skips either passes every gate, and U6 says verify uses the code up. Fix: add G10 (g) as invariants #1 states, both cases failing today with a stub. Add a G12 case for `invite revoke` of a used code, once D7 says what it returns.
+
+SAME AS invariants #1 on finding 7.
+
+Scope #1 to #3 (drop `list`, `revoke`, `--days`, the Crockford mapping): if the user accepts them, G11 and G12 shrink, and my #2 is moot for `list`. No dispute from the gates lens; the gates must follow whichever way it is decided.
+
+### scope
+
+Round-1 scope fixes checked: #1 (worker layout, G9 and B1), #3 (new answers named in header, D11), #5 (HTTP_ADDR as a comment) and #7 (B1 only, no Makefile target) all landed in the plan text. #2 stays rejected with a reason; accepted. #4 is superseded by U6, which is approved.
+
+1. MEDIUM. Location: D7 CLI (`invite list`, `invite revoke --id`), `Invites.List`, `Invites.Revoke`, G12. The user asked for one thing: "I will generate a code that you can use on sign up". `list` and `revoke` are a second admin surface (two store methods, two CLI verbs, id printing, an `ErrNotFound` path, and gate lines) that nothing in the goal needs. Codes expire in 7 days anyway. Smallest fix: ship `invite create` only. Put `list` and `revoke` in `BACKLOG.md`. If revoke is kept as a safety for a leaked code, keep it alone and drop `list`; then `revoke` needs the id, so print the id in `create`.
+
+2. LOW. Location: D7 Input, A10, G11. The Crockford reading rule (`O` to `0`, `I` and `L` to `1`) is extra code and an extra test for a code a person pastes from a message. Dash and space stripping plus upper-casing is enough. The alphabet already has no `O`, `I` or `L`, so the mapping only forgives typos. Smallest fix: drop the mapping, A10's second sentence and the `ABCDEFGH1JK1MN0P` expectation. Keep strip, upper-case and the 64-character cap.
+
+3. LOW. Location: D7 `--days N` (1 to 30, default 7), G12 (`--days 2`, `0`, `31`). A configurable life with bounds is more than the user asked for. Smallest fix: fix the life at 7 days, with no flag. Or keep the flag and say it is the one thing the user may want to change per code.
+
+4. LOW. Location: D7 Table, `Invites.Usable` plus `Invites.Use`, `auth_emails.invite_id`, G10(c). The two-phase design (check at signup, spend at verify, with a column on `auth_emails` to link them) is the largest part of the invite work. It is justified only by "one invite makes at most one account even if two sign-ups started with it". That is a real edge, but a smaller shape exists: spend the code at verify by looking it up again from the code the person sends. That is not possible, since verify does not carry the code, so the link column is needed. Keep it, but state in D7 why the link is required, so a later reader does not drop it. No change to the design.
+
+5. LOW. Location: Out of scope item 1 and U3 ("the website too"). The user asked for the invite field on the website as well. The plan hands it over by BACKLOG, header and PR body only. With `SIGNUP: ${SIGNUP:-invite}` as the compose default, the shipped web sign-up form cannot create an account until the top session adds the field. That is a product effect the user will notice. Smallest fix: state it in the header and in the PR body as an open item, not only a BACKLOG line, and name the top session as the owner. Do not edit `web/`.
+
+7. LOW. Cross-check. Location: D7 `list` and `revoke`, with invariants #1 and #2 and gates #2. Three findings from the other lenses (invariants #1 part 2 revoke-then-verify case, invariants #2 revoke of a used code, gates #2 the `list` line count) exist only because `revoke` and `list` exist. If finding 1 is applied, all three shrink: invariants #1 keeps only the no-`invite_id` case plus an expired code, invariants #2 and gates #2 go away. Smallest fix: decide finding 1 first, then apply those three to what is left.
+
+DISPUTE invariants #3: partly wrong. The plan's step 2 is not new scope, and the fix is only wording; but do not add a step that runs 0012 anywhere by hand. `MIGRATE_ON_START` already applies it on the server. Keep the fix to one sentence in DATA-MOVE.md.
+
+SAME AS gates #5 is not mine; no other overlap with scope.
+
+6. LOW. Location: D11, `docs/project.md` edits: ports, `deploy/homeserver/`, Style line, never-mounted list, `make admin` comment, Databases sentence, U1 wording, U6 sentence. That is eight edits in one file, each tied to a change in this feature, so none is a drive-by. Only the Databases sentence (round-1 scope DISPUTE) is borderline: it records a fact that becomes true only after the user moves the data. Smallest fix: phrase it as "after `deploy/homeserver/DATA-MOVE.md`" so it is not stated before the move happens. Already worded that way in D11; keep it.

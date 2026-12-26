@@ -8,6 +8,7 @@ _Last updated: 2026-12-25 (option-e-screen built, reviewed, PR open). Older deta
 - User decisions (asked here, 2026-12-25): Caddy on a DuckDNS name; invite only (`SIGNUP=closed`, `PLANNER=none` on the server); demo on; new invariant text approved; worker image `python:3.14-slim` approved. Plan `## User decisions`.
 - Later answer (2026-12-25): invite codes instead of closed signup ("I will generate to you a code that you can use on sign up"), and "add also the invite only sign up with the code for the website too" (web/ is not this session's: handed to the top session as an exact change).
 - Plan grading round 1 agents: invariants `a94930dcef3249205`, gates `a9f9674b86e45622f`, scope `a7b6899a61d3b2c7c`.
+- Plan round 1 decided by planner `a487c2140e59a9b07`. Round 2 graders: invariants `a7c4c4912b11881eb`, gates `a8c166a9ae22dff05`, scope `ad57646ddbed59113`. U6 (invite invariant sentence) approved by the user.
 - homeserver has no Go or Node: tests run in a dev container (`sp-dev`, toolchain only) on dev's rootless Docker, with Postgres in container `sp-pg` on network `spdev`.
 
 ## Done: option-e-screen (PR #44, merged as eecc301) (branch `option-e-screen`, plan `plans/option-e-screen.md`, risk high)
