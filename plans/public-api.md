@@ -237,11 +237,11 @@ The user's answers, 2026-12-25, through the top session.
 - **U4 Demo: on, on the public server.** The snapshot is mounted read only (D8).
 - **U5 Worker image `python:3.14-slim`: approved** (D9).
 
+- **U6 Invite invariant wording (Q7): approved** by the user, 2026-12-25, as written: "With `SIGNUP=invite`, signup needs an invite code from `gateway invite create`: a missing, wrong, used or expired code gets one 403 body for every caller and sends no mail, and verify uses the code up when it makes the account. Invite codes are stored only as SHA-256 and shown once."
+
 ## Open questions
 
 - **Q6 `~/SERVER.md`** says "the sleep planner's real Oura data stays on the Mac". The user's words say to move it. The user should confirm and update that line; agents cannot edit it. Not a code blocker, and not a Done-when item.
-- **Q7 Auth invariant wording (Stop and ask: Invariants).** The user chose the behavior (U3). The current bullet says signup and forgot "answer the same bytes and send one mail either way"; invite mode is an exception, so the bullet changes. Proposed, added after that bullet's first sentence: "With `SIGNUP=invite`, signup needs an invite code from `gateway invite create`: a missing, wrong, used or expired code gets one 403 body for every caller and sends no mail, and verify uses the code up when it makes the account. Invite codes are stored only as SHA-256 and shown once." Still no account signal. Needs the user's yes; the PR names it.
-
 ## Review round 1
 
 Three graders (invariants, gates, scope), cross-checked. Findings copied as written; `SAME AS` marks show duplicates, `DISPUTE` marks sit with the finding they dispute.
