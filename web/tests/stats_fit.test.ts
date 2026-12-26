@@ -51,7 +51,7 @@ function count(cols: string, avail: number, gap: number): number {
   if (rep) return Number(rep[1]);
   const plain = cols.trim().split(/\s+/);
   if (plain.every((p) => p === "1fr")) return plain.length;
-  assert.fail(`unknown .stats columns: ${cols}`);
+  throw new Error(`unknown .stats columns: ${cols}`);
 }
 
 // statMin is the narrowest a stat can get: padding, icon, gap, and its text.

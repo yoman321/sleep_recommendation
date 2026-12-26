@@ -4,6 +4,8 @@
 // night; how the times were picked; and the rest of today on a timeline. Only
 // what can change sleep (plans/sleep-focus-page.md). The logic is in src/lib;
 // this file only places it. Model and plan text shows as plain text only.
+// At 1024 px wide or less the sections become tabs in a bar at the bottom
+// (plans/phone-section-tabs.md, src/lib/tabs.ts).
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { oneRefresh } from "../lib/api.ts";
@@ -20,10 +22,12 @@ import type { Plan, Recommendation } from "../lib/plan.ts";
 import { readDeps } from "../lib/reads.ts";
 import { adviceShown } from "../lib/settings.ts";
 import { arcLabels, hourIn, skyBody, skyTimes } from "../lib/sky.ts";
+import { FIRST_TAB, TABS, TAB_QUERY, nextTab } from "../lib/tabs.ts";
+import type { Tab, TabId } from "../lib/tabs.ts";
 import { clock, until, zonedToday } from "../lib/time.ts";
 import { Notice, message, useLoad } from "./common.tsx";
 import type { Loaded } from "./common.tsx";
-import { Bed, Bolt, Bowl, Coffee, Glass, Heart, Leaf, Moon, Screen, Sun } from "./Icons.tsx";
+import { Alarm, Bed, Bolt, Bowl, Calendar, Coffee, Glass, Heart, Info, Leaf, Moon, Screen, Sun } from "./Icons.tsx";
 
 export type Tonight = { plan: Recommendation | null; latest: Recommendation | null; previous: Recommendation | null };
 
@@ -34,6 +38,32 @@ function greeting(tz: string, now: Date): string {
 
 function longDay(day: string): string {
   return new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" });
+}
+
+// useTabbed is true while the screen is TAB_QUERY wide or less, kept current
+// as a phone turns or a window is resized.
+function useTabbed(): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(TAB_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(TAB_QUERY);
+    const change = () => setOn(mq.matches);
+    mq.addEventListener("change", change);
+    change();
+    return () => mq.removeEventListener("change", change);
+  }, []);
+  return on;
+}
+
+const TAB_ICONS: Record<Tab["icon"], ReactNode> = { alarm: <Alarm />, moon: <Moon />, calendar: <Calendar />, bolt: <Bolt />, info: <Info /> };
+
+// TabPanel is one tab's section. Hidden panels stay mounted, so an open
+// "See the night" and each panel's scroll survive a switch.
+function TabPanel({ id, tab, children }: { id: TabId; tab: TabId; children: ReactNode }) {
+  return (
+    <div role="tabpanel" id={"panel-" + id} aria-labelledby={"tab-" + id} tabIndex={0} className="tab-panel" hidden={tab !== id}>
+      {children}
+    </div>
+  );
 }
 
 // The tonight read runs in App.tsx, so one read feeds the colours and this page.
@@ -61,9 +91,18 @@ export function Dashboard({ api, me, tonight, now }: { api: Api; me: User; tonig
   const body = skyBody(hourIn(tz, now), times.wake, times.bed);
   const plan = isTonight && tonight.data?.plan ? adviceShown(tonight.data.plan.plan, me.settings) : null;
   const left = plan ? until(body.kind === "sun" ? plan.bedtime_target_utc : plan.wake_time_utc, now) : "passed";
+  const tabbed = useTabbed();
+  // React state only: Now on every open, never kept in the URL or storage.
+  const [tab, setTab] = useState<TabId>(FIRST_TAB);
 
-  return (
-    <div className="dash">
+  const heroProps = {
+    tonight, plan, now, tz, body, labels: arcLabels(times, body.kind),
+    coach: last.loading ? null : coachLine(last.data?.main_sleep?.total_sleep_seconds ?? null, needHours, change),
+  };
+  const debtProps = { last, nights, logs, needHours, today: day, tz };
+  const restProps = { plan, change, now, tz };
+  const zone = tz.replaceAll("_", " ");
+  const head = (
       <header className="dash-head">
         <div>
           <p className="eyebrow">
@@ -80,17 +119,72 @@ export function Dashboard({ api, me, tonight, now }: { api: Api; me: User; tonig
           </span>
         )}
       </header>
+  );
+
+  if (tabbed) {
+    return (
+      <div className="dash dash-tabbed">
+        {head}
+        <TabPanel id="now" tab={tab}>
+          <Hero {...heroProps} />
+        </TabPanel>
+        <TabPanel id="sleep" tab={tab}>
+          <DebtCard {...debtProps} />
+        </TabPanel>
+        <TabPanel id="day" tab={tab}>
+          <RestOfToday {...restProps} />
+          <p className="dash-foot">Times are in {zone}.</p>
+        </TabPanel>
+        <TabPanel id="today" tab={tab}>
+          <TodayCard tonight={tonight} workouts={workouts} last={last} today={day} />
+        </TabPanel>
+        <TabPanel id="why" tab={tab}>
+          {/* The hero shows loading and errors on its own tab, so this tab says them too. */}
+          {tonight.loading ? (
+            <div className="skeleton" />
+          ) : tonight.error != null ? (
+            <Notice kind="error">{message(tonight.error)}</Notice>
+          ) : !tonight.data?.plan && !tonight.data?.latest ? (
+            <section className="card">
+              <p className="muted">How the times were picked shows here once a plan is made.</p>
+            </section>
+          ) : (
+            <PickedCard tonight={tonight} settings={me.settings} />
+          )}
+        </TabPanel>
+        <div role="tablist" aria-label="Sections" className="tabbar">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" className="tab" id={"tab-" + t.id} aria-selected={tab === t.id} aria-controls={"panel-" + t.id}
+              tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}
+              onKeyDown={(e) => {
+                const n = nextTab(t.id, e.key);
+                if (!n) return;
+                e.preventDefault();
+                setTab(n);
+                document.getElementById("tab-" + n)?.focus();
+              }}>
+              {TAB_ICONS[t.icon]}
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="dash">
+      {head}
       <div className="dash-grid">
         <div className="dash-left">
-          <Hero tonight={tonight} plan={plan} now={now} tz={tz} body={body} labels={arcLabels(times, body.kind)}
-            coach={last.loading ? null : coachLine(last.data?.main_sleep?.total_sleep_seconds ?? null, needHours, change)} />
-          <DebtCard last={last} nights={nights} logs={logs} needHours={needHours} today={day} tz={tz} />
+          <Hero {...heroProps} />
+          <DebtCard {...debtProps} />
           <PickedCard tonight={tonight} settings={me.settings} />
           <TodayCard tonight={tonight} workouts={workouts} last={last} today={day} />
         </div>
-        <RestOfToday plan={plan} change={change} now={now} tz={tz} />
+        <RestOfToday {...restProps} />
       </div>
-      <p className="dash-foot">Times are in {tz.replaceAll("_", " ")}.</p>
+      <p className="dash-foot">Times are in {zone}.</p>
     </div>
   );
 }
@@ -304,11 +398,14 @@ function RestOfToday({ plan, change, now, tz }: { plan: Plan | null; change: num
             <span key={l.text} className="dl-label num" style={{ top: l.top + "px" }}>{l.text}</span>
           ))}
           {d.now >= 0 && (
-            <div className="dl-now" style={{ top: d.now + "px" }}>
-              <span className="dl-now-dot" />
-              <span className="dl-now-line" />
-              <span className="dl-now-tag num">Now {clock(now.toISOString(), tz)}</span>
-            </div>
+            <>
+              <div className="dl-now" style={{ top: d.now + "px" }}>
+                <span className="dl-now-dot" />
+                <span className="dl-now-line" />
+              </div>
+              {/* At nowTag, clear of the wind-down and bed times (src/lib/dayline.ts). */}
+              <span className="dl-now-tag num" style={{ top: d.nowTag + "px" }}>Now {clock(now.toISOString(), tz)}</span>
+            </>
           )}
           {PILLS.map(([key, label, at, cls]) => {
             const p = d[key];

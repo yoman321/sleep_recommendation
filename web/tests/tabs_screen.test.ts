@@ -68,7 +68,7 @@ test("G5 each tab's panel holds its section, once, and no other tab's", () => {
     for (const c of PANELS[t.id] ?? []) assert.match(bodies[0], new RegExp(`<${c}\\b`), `${t.id} holds ${c}`);
     for (const [other, cs] of Object.entries(PANELS)) {
       if (other === t.id) continue;
-      for (const c of cs ?? []) assert.doesNotMatch(bodies[0], new RegExp(`<${c}\\b`), `${t.id} must not hold ${c}`);
+      for (const c of cs ?? []) assert.ok(!new RegExp(`<${c}\\b`).test(bodies[0]), `${t.id} must not hold ${c}`);
     }
   }
   assert.equal(TABS.length, 5);
