@@ -13,10 +13,19 @@ export interface Dayline {
   wind: { top: number; height: number };
   sleep: { top: number; height: number };
   now: number;
+  nowTag: number;
 }
 
 const HOUR = 28;
-const PILL = 38;
+export const PILL = 38;
+// The px styles.css sets for the Now tag and the time texts
+// (plans/phone-section-tabs.md, Design 3); web/tests/dayline.test.ts checks
+// the CSS against them.
+export const TAG_H = 22;
+export const ROW_H = 22;
+export const SLEEP_PAD = 10;
+export const SLEEP_ROW = 34;
+export const TAG_GAP = 2;
 const GAP = 4;
 const MIN_WIND = 28;
 
@@ -65,11 +74,40 @@ export function dayline(plan: Plan, now: Date, tz: string): Dayline | null {
   };
 
   const n = rel(hours(now.toISOString(), tz) ?? 0);
+  const nowPx = n > span ? -7 : r1(n * HOUR - 7);
+  const coffee = pill("coffee");
+  const workout = pill("workout");
+  const windBox = { top: r1(windTop), height: r1(bedTop - windTop) };
   return {
     height, labels,
-    coffee: pill("coffee"), workout: pill("workout"),
-    wind: { top: r1(windTop), height: r1(bedTop - windTop) },
+    coffee, workout,
+    wind: windBox,
     sleep,
-    now: n > span ? -7 : r1(n * HOUR - 7),
+    now: nowPx,
+    nowTag: nowTag(nowPx, height, timeRows(coffee, workout, windBox, sleep)),
   };
+}
+
+// timeRows are the boxes [top, bottom] of the right-aligned time texts: each
+// pill's, the wind block's, and the in-bed and wake rows of the sleep block.
+function timeRows(coffee: { top: number } | null, workout: { top: number } | null, wind: { top: number; height: number }, sleep: { top: number; height: number }): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of [coffee, workout]) if (p) out.push([p.top + (PILL - ROW_H) / 2, p.top + (PILL + ROW_H) / 2]);
+  out.push([wind.top + (wind.height - ROW_H) / 2, wind.top + (wind.height + ROW_H) / 2]);
+  out.push([sleep.top + SLEEP_PAD, sleep.top + SLEEP_PAD + SLEEP_ROW]);
+  out.push([sleep.top + sleep.height - SLEEP_PAD - SLEEP_ROW, sleep.top + sleep.height - SLEEP_PAD]);
+  return out;
+}
+
+// nowTag is the Now tag's top: centred on the line when that spot is clear,
+// else the clear spot nearest to it (ties go up). Clear is inside the line and
+// TAG_GAP from every time, since the tag and the times share the right edge.
+function nowTag(now: number, height: number, rows: [number, number][]): number {
+  const want = now - 4;
+  const clear = (t: number) => t >= 0 && t <= height - TAG_H && rows.every(([a, b]) => t + TAG_H + TAG_GAP <= a || t >= b + TAG_GAP);
+  if (clear(want)) return r1(want);
+  const spots = [0, height - TAG_H, ...rows.flatMap(([a, b]) => [b + TAG_GAP, a - TAG_GAP - TAG_H])].filter(clear);
+  if (!spots.length) return r1(Math.max(0, Math.min(want, height - TAG_H)));
+  spots.sort((x, y) => Math.abs(x - want) - Math.abs(y - want) || x - y);
+  return r1(spots[0]);
 }

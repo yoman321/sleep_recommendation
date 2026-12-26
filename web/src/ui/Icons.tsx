@@ -85,3 +85,9 @@ export const Screen = (p: { size?: number }) => (
     <path d="M11 18.5h2" />
   </Icon>
 );
+export const Info = (p: { size?: number }) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v6M12 7.5v.01" />
+  </Icon>
+);
