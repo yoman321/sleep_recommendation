@@ -11,24 +11,24 @@ _Status: draft 2026-12-26. Risk: high._ Asked by the user, 2026-12-26, through t
 3. The day line's "Now" tag covers the wind-down or in-bed time (about 22:35–00:30). Why: it hides the time the person needs most then.
 4. The page must clear the iPhone notch and home bar once it draws edge to edge. Why: the tab bar sits at the bottom edge.
 
-**Done when** G1–G4 fail first, then pass; `make test-full`, `vet`, `lint`, `build` exit 0; the browser check (Design 5) shows its numbers in the PR; `docs/architecture.md` (Web app) and `handoff.md` are updated.
+**Done when** G1–G5 fail first, then pass; `make test-full`, `vet`, `lint`, `build` exit 0; the browser check (Design 5) shows its numbers in the PR; `docs/architecture.md` (Web app) and `handoff.md` are updated.
 
 ## Design
 
 ### 1. Tabs at ≤ 1024 px
 
-- New `web/src/lib/tabs.ts`, no React: `TABS` = `[{id:"now",label:"Now",icon:"alarm"}, {id:"sleep",label:"Sleep",icon:"moon"}, {id:"day",label:"Day",icon:"calendar"}, {id:"today",label:"Today",icon:"bolt"}, {id:"why",label:"Why",icon:"info"}]`; `FIRST_TAB = "now"`; `TAB_MAX = 1024`; `TAB_QUERY = "(max-width: 1024px)"`, built from `TAB_MAX`; `nextTab(id, key)`: `ArrowRight`/`ArrowLeft` move one, wrapping; `Home` gives the first tab, `End` the last; any other key gives null.
+- New `web/src/lib/tabs.ts`, no React: `TABS` = `[{id:"now",label:"Now",icon:"alarm"}, {id:"sleep",label:"Sleep",icon:"moon"}, {id:"day",label:"Day",icon:"calendar"}, {id:"today",label:"Today",icon:"bolt"}, {id:"why",label:"Why",icon:"info"}]`; `FIRST_TAB = "now"`; `TAB_MAX = 1024`; `TAB_QUERY = "(max-width: 1024px)"`, built from `TAB_MAX`; `nextTab(id, key)`: `ArrowRight`/`ArrowLeft` move one, wrapping; `Home` gives the first tab, `End` the last; any other key gives null. `PANELS`, the D-user map of tab to the screen's components: `{now:["Hero"], sleep:["DebtCard"], day:["RestOfToday"], today:["TodayCard"], why:["PickedCard"]}`. G1 and G5 read it.
 - `Dashboard.tsx`: a local `useTabbed()`. Its `useState` starts from `window.matchMedia(TAB_QUERY).matches`, and a `change` listener keeps it current (DOM lib, in `tsconfig.json`). It lives here, not in `common.tsx`, which is on the Auto-merge list and needs no edit. `const [tab, setTab] = useState(FIRST_TAB)`: React state only. No storage (lint bans `localStorage`), no hash (`screens.ts` owns the hash). It starts at Now on every mount.
-- Not tabbed: today's JSX, unchanged. Tabbed: `<div className="dash dash-tabbed">` holds `.dash-head`, then five `<div role="tabpanel" id="panel-<id>" aria-labelledby="tab-<id>" tabIndex={0} className="tab-panel" hidden={tab !== id}>`, then `<div role="tablist" aria-label="Sections" className="tabbar">` with one `<button role="tab" id="tab-<id>" aria-selected aria-controls="panel-<id>" tabIndex={selected ? 0 : -1}>` per tab: icon, then a `<span>` label. Panels: Now `Hero`; Sleep `DebtCard`; Day `RestOfToday`, then the `.dash-foot` zone line; Today `TodayCard`; Why `PickedCard`, or, when it renders nothing, `<p className="muted">How the times were picked shows here once a plan is made.</p>` (A5).
+- Not tabbed: today's JSX, unchanged. Tabbed: `<div className="dash dash-tabbed">` holds `.dash-head`, then five panels written out one by one as `<TabPanel id="<id>" tab={tab}>…</TabPanel>`, then `<div role="tablist" aria-label="Sections" className="tabbar">` with one `<button role="tab" id="tab-<id>" aria-selected aria-controls="panel-<id>" tabIndex={selected ? 0 : -1}>` per tab: icon, then a `<span>` label. `TabPanel`, local to `Dashboard.tsx`, renders `<div role="tabpanel" id={"panel-" + id} aria-labelledby={"tab-" + id} tabIndex={0} className="tab-panel" hidden={tab !== id}>{children}</div>`. Panels: Now `Hero`; Sleep `DebtCard`; Day `RestOfToday`, then the `.dash-foot` zone line; Today `TodayCard`; Why branches on `tonight`, since `PickedCard` leaves loading and errors to the hero, which is on another tab: loading shows `<div className="skeleton" />`; an error shows `<Notice kind="error">{message(tonight.error)}</Notice>`; no `plan` and no `latest` shows `<section className="card"><p className="muted">How the times were picked shows here once a plan is made.</p></section>` (A5); otherwise `PickedCard`. The line sits in a card so it paints the listed `sub`/`card` pair; bare on the page `.muted` would be an unlisted pair, about 3.2:1 near dusk.
 - Why tabs, not `aria-pressed` buttons: the bar picks which one region shows; readers say "Sleep, tab 2 of 5, selected". Arrow keys select and focus (`nextTab`, then `.focus()`). Panels stay mounted and `hidden`, so "See the night" and each panel's scroll survive a switch.
 - `Icons.tsx`: new `Info` (circle, "i"). The screen maps the lib's icon names to `Alarm`, `Moon`, `Calendar`, `Bolt`, `Info`.
 - `styles.css`, with no media query. `.dash-tabbed` exists only when `TAB_QUERY` matches, so the number lives once, in `tabs.ts`:
   - `body:has(.dash-tabbed) { min-height: 0 }`. On iOS, `100vh` is taller than the visible area, so the body would scroll.
-  - `.shell:has(.dash-tabbed) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden }`. `.content` there: `flex: 1; min-height: 0; display: flex; flex-direction: column; padding-top: 12px; padding-bottom: 0`. `.dash-tabbed`: `flex: 1; min-height: 0; display: flex; flex-direction: column`.
+  - `.shell:has(.dash-tabbed) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden }`. `.content` there (`.shell:has(.dash-tabbed) .content`): `flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; padding-top: 12px; padding-bottom: 0`. `.shell:has(.dash-tabbed) .banner-wrap`: `width: 100%`. Why the width: both have auto side margins (`styles.css:129-130`), which turn off stretch in a column flexbox, so a short panel would give a narrow, centred column and a tab bar whose width changes per tab. `.dash-tabbed`: `flex: 1; min-height: 0; display: flex; flex-direction: column`. Every box from `.shell` to `.tab-panel` passes down a bounded height, or the panel cannot scroll and its bottom and the tab bar are cut off.
   - `.tab-panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px }`; `.tab-panel[hidden] { display: none }`.
   - `.tabbar`: `display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 4px; padding-left: 8px; padding-right: 8px; padding-top: 6px; padding-bottom: max(6px, env(safe-area-inset-bottom))`; `margin: 0 calc(-1 * clamp(16px, 4vw, 40px))`, so it runs edge to edge; `background: var(--t-page)`; `border-top: 1px solid var(--t-pageLine)`.
   - `.tab`: a column of icon and label; `min-height: 56px; min-width: 44px`; `background: transparent; color: var(--t-footSub)`; 0.75rem, weight 700, radius 14px. `.tab[aria-selected="true"] { background: var(--t-btnBg); color: var(--t-btnInk) }`, the top bar's current-page look.
-- Colours: no new pair. In `web/src/lib/theme.ts` `TEXT_PAIRS`, `.tab` joins the footSub/page entry and `.tab[aria-selected="true"]` joins the btnInk/btnBg entry: two selector strings, no colour change (A8). G3 and G4 of `plans/option-e-screen.md` then cover them.
+- Colours: no new pair. In `web/src/lib/theme.ts` `TEXT_PAIRS`, `.tab` joins the footSub/page entry and `.tab[aria-selected="true"]` joins the btnInk/btnBg entry: two selector strings, no colour change (A8). G3 and G4 of `plans/option-e-screen.md` then cover them. Every other new text sits in a card (the Why line) or uses an already listed pair (`Notice`, the skeleton has no text).
 - Header: `.dash-head` stays above the panel, compact. `.dash-tabbed .dash-head` has `margin-bottom: 8px`, and its h1 is 1.2rem with `margin: 0`. In `@media (max-height: 500px)` (landscape phones) the h1 greeting is hidden. The date, the time and the "Bedtime in" chip stay (A4). The "Times are in" line moves to the end of the Day panel.
 
 ### 2. Stats fit (bug 1)
@@ -48,7 +48,17 @@ _Status: draft 2026-12-26. Risk: high._ Asked by the user, 2026-12-26, through t
 
 ### 5. Browser check (manual, not a gate)
 
-The harness lives in the session scratch area, not the repo: a one-off that would need a browser CI lacks. `make build` with `VITE_API_URL=http://127.0.0.1:5199`. In `mcr.microsoft.com/playwright:v1.66.1-noble`, a Node script serves `web/dist` and a fake API (fixture JSON for every route `App`/`Dashboard` call, per `src/lib/api.ts`) on 127.0.0.1:5199 inside the container, never 8080. It puts a token in `sessionStorage` before load and fixes the clock at 22:40 with wind 22:00 and bed 23:00. Read the image's Playwright API first. Sizes 360×800, 390×844, 430×932, 844×390, 1280×800. On each tab, with "See the night" open too, record: `scrollWidth ≤ innerWidth`; `scrollHeight ≤ innerHeight` (≤ 1024); each tab box ≥ 44×44; the tag box against the wind and in-bed time boxes; no `.tabbar` at 1280. A failure (for example the `.schedule` table at 360) is a plan defect: fix, re-grade, log.
+The harness already exists, in the session scratch area, not the repo: a one-off that needs a browser CI lacks. `playwright-core@1.66.1` is installed in a scratch folder (not in `web/package.json`; no new dependency). It runs in `mcr.microsoft.com/playwright:v1.66.1-noble`, which holds the browsers. `make build` with `VITE_API_URL=http://127.0.0.1:5180`. A Node fake gateway serves `web/dist` and fixture JSON for every route `App`/`Dashboard` call (per `src/lib/api.ts`) on 127.0.0.1:5180 inside the container; never 8080, the LLM's port. It puts a token in `sessionStorage` before load. The plan is `web/tests/fixtures/plan.json` (wind 23:30, bed 00:30, Toronto). The clock is fixed with Playwright's `page.clock.setFixedTime` at 15:00, 23:00, 23:45 and 00:20, Toronto time. Read the installed `playwright-core` source before calling any API. Sizes 360×800, 390×844, 430×932, 844×390, 1280×800.
+
+At each time and size, on each tab, with "See the night" open too, record:
+
+- `scrollWidth ≤ innerWidth`, and for the shown panel `panel.scrollWidth ≤ panel.clientWidth` (a panel with `overflow-y: auto` scrolls sideways inside itself, so the document check alone misses bug 1);
+- `scrollHeight ≤ innerHeight` (≤ 1024), the `.tabbar` bottom ≤ `innerHeight`, and the shown panel's bottom ≤ the `.tabbar` top (`.shell` hides overflow, so `scrollHeight` alone passes a cut-off bar);
+- each tab box ≥ 44×44;
+- the Now tag's box against the wind and in-bed time boxes: no overlap;
+- no `.tabbar` at 1280.
+
+Baseline, measured on main with this harness: with "See the night" open the page is 415 px wide at 360 and 390 px. The Now tag overlaps the wind time at 23:45, and both the wind and bed times at 00:20, at every size. After the change all of these must clear. A failure (for example the `.schedule` table at 360) is a plan defect: fix, re-grade, log.
 
 ## Invariants this keeps
 
@@ -60,9 +70,9 @@ The harness lives in the session scratch area, not the repo: a one-off that woul
 
 ## Gates
 
-All unit tests under `node --test`. Stubs first: `tabs.ts` with `TABS = []`, `FIRST_TAB = ""`, `TAB_QUERY = ""`, `TAB_MAX = 0`, and `nextTab` giving null. `dayline` returns `nowTag = now − 4` (today's spot) and exports the constants. Each gate then fails on numbers.
+All unit tests under `node --test`. Stubs first: `tabs.ts` with `TABS = []`, `FIRST_TAB = ""`, `TAB_QUERY = ""`, `TAB_MAX = 0`, `PANELS = {}`, and `nextTab` giving null. `Dashboard.tsx` is not touched before the gates run. `dayline` returns `nowTag = now − 4` (today's spot) and exports the constants. Each gate then fails on numbers.
 
-- **G1** `web/tests/tabs.test.ts`: `TABS` ids are `["now","sleep","day","today","why"]` and labels `["Now","Sleep","Day","Today","Why"]`; 5 unique ids. `FIRST_TAB` is `"now"`. `TAB_MAX` is 1024 and `TAB_QUERY` is `"(max-width: 1024px)"`. `nextTab`: ("now","ArrowRight") gives "sleep"; ("why","ArrowRight") gives "now"; ("now","ArrowLeft") gives "why"; ("day","Home") gives "now"; ("day","End") gives "why"; ("day","Enter") and ("day","a") give null.
+- **G1** `web/tests/tabs.test.ts`: `TABS` ids are `["now","sleep","day","today","why"]` and labels `["Now","Sleep","Day","Today","Why"]`; 5 unique ids. `FIRST_TAB` is `"now"`. `TAB_MAX` is 1024 and `TAB_QUERY` is `"(max-width: 1024px)"`. `nextTab`: ("now","ArrowRight") gives "sleep"; ("why","ArrowRight") gives "now"; ("now","ArrowLeft") gives "why"; ("day","Home") gives "now"; ("day","End") gives "why"; ("day","Enter") and ("day","a") give null. `PANELS` equals `{now:["Hero"], sleep:["DebtCard"], day:["RestOfToday"], today:["TodayCard"], why:["PickedCard"]}`, its keys are the `TABS` ids, and no component is in two tabs.
 - **G2** `web/tests/tabs_css.test.ts` reads `styles.css` and `index.html`:
   - The viewport meta contains `viewport-fit=cover`.
   - `.tab` has `min-height` ≥ 44 and `min-width` ≥ 44 (px).
@@ -70,16 +80,24 @@ All unit tests under `node --test`. Stubs first: `tabs.ts` with `TABS = []`, `FI
   - `.tabbar` `padding-bottom` contains `env(safe-area-inset-bottom)`, and `.topbar` `padding-top` contains `env(safe-area-inset-top)`.
   - `body` `padding-left` and `padding-right` contain the left and right insets.
   - `.shell:has(.dash-tabbed)` has its last `height` equal to `100dvh` and `overflow: hidden`. `body:has(.dash-tabbed)` has `min-height: 0`. `.tab-panel` has `overflow-y: auto` and `min-height: 0`.
+  - The flex chain: `.shell:has(.dash-tabbed) .content` and `.dash-tabbed` each have `flex: 1`, `min-height: 0`, `display: flex` and `flex-direction: column`. `.shell:has(.dash-tabbed) .content` and `.shell:has(.dash-tabbed) .banner-wrap` have `width: 100%`.
+- **G5** `web/tests/tabs_screen.test.ts` reads `Dashboard.tsx` as text, the way `focus.test.ts` reads other files (`node --test` cannot render `.tsx`):
+  - It imports `TAB_QUERY`, `FIRST_TAB` and `PANELS` from `../lib/tabs.ts`, and contains `matchMedia(TAB_QUERY)` and `useState` called with `FIRST_TAB` (an optional type argument allowed).
+  - It contains `role="tablist"`, `role="tab"`, `role="tabpanel"`, `aria-selected`, `aria-controls` and `hidden={tab !== id}`.
+  - For each tab id, the body of `<TabPanel id="<id>" …>…</TabPanel>` occurs exactly once, contains `<X` for each component X in `PANELS[id]`, and no component of another tab.
+  - It contains none of `location.hash`, `history.`, `sessionStorage`, `localStorage` (the tab is React state only).
+  - Today `Dashboard.tsx` has none of this, so G5 fails.
 - **G3** `web/tests/stats_fit.test.ts`, for every W from 360 to 1024 px (rem = 16). `avail = W − 2·clamp(16, 0.04W, 40) − 2·clamp(18, 0.024W, 28)`, with those numbers read from `.content` and `.card`.
   - The `.stats` columns are taken from the last rule whose `max-width` media holds. For `repeat(auto-fit, minmax(Apx, 1fr))`, N = ⌊(avail + gap)/(A + gap)⌋. For `repeat(K, …)` or K plain `1fr`, N = K. Any other form fails. Column = (avail − (N−1)·gap)/N.
   - statMin = 2·`.stat` padding + `.stat-icon` width + `.stat` column-gap + text. Text is 1 em of `.stat-value` (20.8 px) when both value and label have `overflow-wrap: anywhere`, neither has `nowrap`, and `.stat`'s second track is `minmax(0, 1fr)`. Otherwise it is 11 × 0.6 em = 137.28 px, the unbroken "10 h 30 min".
   - Assert column ≥ statMin at every W. Today at 360 that is 141 against 213.28, so it fails. After the fix it is 141 against 96.8.
 - **G4** `web/tests/dayline.test.ts`, new tests. The old G10 asserts are unchanged.
   - Fixtures: (a) wind 22:00, bed 23:00; (b) wind 23:30, bed 00:30; (c) wind 22:30, bed 22:45 (forced to 28 px); (d) workout 21:15 (pill pushed against the wind block). Wake 06:45, every minute from 12:00 to 06:45.
-  - Where `d.now ≥ 0`: `nowTag` is finite, and `[nowTag, nowTag+22]` overlaps no time row (Design 3, built by the test from `d`'s px and the constants) by more than 0.05 px.
+  - Where `d.now ≥ 0`: `nowTag` is finite; `0 ≤ nowTag ≤ height − TAG_H`; and `[nowTag, nowTag+22]` is at least `TAG_GAP − 0.05` px from every time row (Design 3, built by the test from `d`'s px and the constants), so touching a row or sitting above the top fails.
   - A brute force over t = 0 … height−22 in 0.1 px steps (clear = ≥ 2 px from every row) gives `best`. Assert |nowTag − (now−4)| ≤ best + 0.1.
   - At 12:40 on the mockup plan, `nowTag` is 7.7.
-  - `styles.css`: `.dl-now-tag` height is `TAG_H`px, `.dl-pill` height is `PILL`px, `.dl-pill, .dl-wind` line-height is `ROW_H`px, `.dl-sleep-row` height is `SLEEP_ROW`px, and `.dl-sleep` top padding is `SLEEP_PAD`px.
+  - `styles.css`: `.dl-now-tag` height is `TAG_H`px, `.dl-pill` height is `PILL`px, `.dl-pill, .dl-wind` line-height is `ROW_H`px, `.dl-sleep-row` height is `SLEEP_ROW`px, `.dl-sleep` top padding is `SLEEP_PAD`px, and `.dl-now-tag` has `position: absolute`.
+  - `Dashboard.tsx`, read as text: the opening tag that holds `dl-now-tag` also holds `d.nowTag` (its `top`), and the element with class `dl-now` no longer holds `dl-now-tag`. Today both fail.
 
 Existing guards stay green: G4 of option-e (`theme_css.test.ts`) holds that `.tab` and `.tab[aria-selected="true"]` are in `TEXT_PAIRS`, and G3 (`theme.test.ts`) checks their contrast.
 
@@ -89,12 +107,14 @@ Existing guards stay green: G4 of option-e (`theme_css.test.ts`) holds that `.ta
 - A2 The narrowest phone is 360 px. 320 px is out of scope.
 - A3 Bugs 1 and 2 are fixed at every width, desktop included. Apart from them, desktop is unchanged.
 - A4 Landscape phones (height ≤ 500 px) hide the greeting line.
-- A5 The Why panel's empty line is new copy.
+- A5 The Why panel's empty line is new copy. It sits in a `.card`, and shows only when the read finished with no `plan` and no `latest`; loading and errors show the skeleton and the `Notice` there too, as the hero does.
 - A6 Tab icons: Alarm, Moon, Calendar, Bolt, and the new Info.
 - A7 "When the page opens" means each time `Dashboard` mounts: a load, or coming back from Settings.
 - A8 `web/src/lib/theme.ts` gets two selector strings. It is not in the brief's owned list, and no running task in `handoff.md` owns it.
 - A10 `web/src/lib/dayline.ts` and `web/tests/dayline.test.ts` are edited (bug 2's px maths). Not in the brief's owned list (only new lib files are); no running task owns them.
 - A9 In the blue block the tag avoids the in-bed and wake rows, not the chip or the "of sleep" line, whose spot only the browser knows. Both are left-aligned.
+- A11 G5 checks the screen as text, not as rendered: that the tabbed layout shows at ≤ 1024 px and the old one above is left to `matchMedia(TAB_QUERY)` and the browser check.
+- A12 The browser check's `playwright-core@1.66.1` lives in a scratch folder, outside the repo; it is a tool run once, not a project dependency.
 
 ## Out of scope
 
@@ -153,3 +173,16 @@ No new findings, no disputes, and no finding of another lens repeats mine. One l
 4. **Low.** Design 5, "In `mcr.microsoft.com/playwright:v1.66.1-noble`, a Node script ...".
    Why it breaks: per Playwright's Docker docs, the image holds the browsers and system libraries, not the `playwright` npm package. The script as described has nothing to import, and the plan does not say where the package comes from. The numbers this check gives are part of "Done when".
    Smallest fix: say that `playwright@1.66.1` is installed into a scratch folder inside the container (not into `web/package.json`).
+
+## Decisions round 1
+
+- invariants 1: **Applied.** Checked: `.muted` is `--t-sub` (`styles.css:34`), listed only on `card` (`theme.ts:212`), and `sub` is made readable against `card` alone (`theme.ts:130`). The Why line now sits in `<section className="card">` (Design 1, Colours, A5).
+- gates 1: **Applied.** Checked: `Dashboard.tsx` has no tab code, so G1–G3 pass with it untouched. `PANELS` added to `tabs.ts` and asserted in G1; new G5 reads `Dashboard.tsx` as text (as `focus.test.ts` reads files): `matchMedia(TAB_QUERY)`, `useState(FIRST_TAB)`, tab roles, `hidden={tab !== id}`, each `PANELS` component in its own `TabPanel`, no hash, history or storage. Panels are written out as `<TabPanel id="…">` so the test can find each one.
+- gates 2: **Applied.** Checked: the tag is inside `.dl-now` today (`Dashboard.tsx:307-311`) and `.dl-now-tag` is not positioned (`styles.css:198`). G4 now asserts `position: absolute` on `.dl-now-tag`, `d.nowTag` on the tag's opening tag, and no tag inside `.dl-now`.
+- gates 3: **Applied.** Checked: `.content` has `margin: 0 auto` (`styles.css:129`). Design 1 adds `width: 100%` to `.content` and `.banner-wrap` under `.shell:has(.dash-tabbed)`; G2 asserts the four flex declarations on that `.content` and on `.dash-tabbed`, and `width: 100%` on both rules.
+- gates 4: **Applied.** G4 asserts `0 ≤ nowTag ≤ height − TAG_H` and a gap of at least `TAG_GAP − 0.05` px to every row, every minute.
+- gates 5: **Applied.** Design 5 records `.tabbar` bottom ≤ `innerHeight` and the shown panel's bottom ≤ the `.tabbar` top.
+- scope 1: **Applied.** Same fix as gates 3, `.banner-wrap` included (it sits in `.shell`, `App.tsx:152`).
+- scope 2: **Applied.** Checked: `PickedCard` returns null on loading, error and no row (`Dashboard.tsx:242`). The Why panel branches on `tonight`: skeleton, `Notice`, the carded line only with no `plan` and no `latest`, else `PickedCard` (Design 1, A5).
+- scope 3: **Applied.** Design 5 records `panel.scrollWidth ≤ panel.clientWidth` for the shown panel.
+- scope 4: **Applied another way.** The harness already exists: it uses `playwright-core@1.66.1` (not `playwright`) in a scratch folder, outside `web/package.json`. Design 5 now says so, with the real port (5180), fixture, `page.clock.setFixedTime` times and the baseline measured on main (A12).
