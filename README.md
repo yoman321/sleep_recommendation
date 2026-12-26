@@ -27,6 +27,7 @@ gateway/                  Go service
   internal/db/            Postgres pool (UTC everywhere) and the migration runner
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
+deploy/homeserver/        the public stack on homeserver (gateway, worker, Postgres), the Caddy edge, and the runbooks
 scripts/smoke.sh          curl walkthrough of every endpoint
 web/                      the web app (plans/web-app.md): Vite, React, TypeScript
   src/lib/                API client, time and plan logic (tested under node --test)
@@ -110,7 +111,7 @@ make admin ARGS='token create --user <user id> --name laptop'
 
 **Sign in with email** (`plans/email-auth.md`). Put `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` in `.env` (with Gmail: `smtp.gmail.com` and an app password, never your real one). The gateway needs STARTTLS and a valid certificate, or it sends nothing; port 465 is refused at start. With no `SMTP_HOST` the gateway still starts, and sign-up and forgot-password answer 503 `not_configured`.
 
-1. `POST /v1/auth/signup` with `{"email", "display_name", "timezone"}` mails a 6-digit code. No account is made yet.
+1. `POST /v1/auth/signup` with `{"email", "display_name", "timezone"}` mails a 6-digit code. No account is made yet. With `SIGNUP=invite` (the public server) it also needs `"invite_code"`: see "Invite codes" below.
 2. `POST /v1/auth/verify` with `{"email", "code", "password"}` makes the user and answers `{"token", "user_id", "expires_at"}`. The password is 10 to 128 characters.
 3. Later, `POST /v1/auth/login` with `{"email", "password"}` answers a new token the same way.
 4. Forgot the password: `POST /v1/auth/forgot` with `{"email"}` mails a code; `POST /v1/auth/reset` with `{"email", "code", "password"}` sets a new one, and every older token of that user stops working.
@@ -118,6 +119,8 @@ make admin ARGS='token create --user <user id> --name laptop'
 A code works for 15 minutes and dies after 5 wrong tries; only the newest one counts. One email gets at most one mail a minute and five an hour, and the server sends at most 100 an hour in all. Five wrong passwords lock the login for 15 minutes. These routes never say whether an email has an account: an address that is taken gets a short notice instead of a code.
 
 Signed in, a person can see their own login email (`GET /v1/me/login`), sign out (`POST /v1/me/logout`, which ends only that token) and change their password (`POST /v1/me/password`, which ends every token they have and answers a new one). Five wrong current passwords lock the login for 15 minutes, as at sign-in.
+
+**Invite codes** (`plans/public-api.md`). With `SIGNUP=invite`, sign-up needs a code: `make admin ARGS='invite create'` prints one line, the id, the code (`XXXX-XXXX-XXXX-XXXX`) and its expiry. Each code makes one account and works for 7 days; only its SHA-256 hash is stored, so it is shown once. `invite list` shows id, made, expires and used, never the code; `invite revoke --id <id>` stops an open code now. A missing, wrong, used or expired code gets one 403 `invalid_invite` for everyone, and no mail. The person types the code on the sign-up form; dashes, spaces and case do not matter, and `O`, `I`, `L` read as `0`, `1`, `1`. `SIGNUP` unset or `open`: anyone may sign up, as before.
 
 A user made with `make admin` gets a login email with `make admin ARGS='user set-email --user <user id> --email you@example.com'` (it prints nothing and sends no mail), then sets a password with forgot and reset.
 
@@ -127,11 +130,21 @@ To connect Oura, get the link with your token, then open its `authorize_url` in 
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/connections/oura/authorize
 ```
 
-The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. Keep it that way until the API has TLS.
+The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. The only way in from outside is the HTTPS edge of the homeserver stack (see "Run it on homeserver"), which forwards to a port on 127.0.0.1. On homeserver, 8080 is the shared LLM: set `HTTP_ADDR=127.0.0.1:18470` in `.env` there for `make run`; the deployed stack uses `127.0.0.1:18471`.
 
 **A web page on this machine.** A browser refuses calls from a page on another port unless the gateway allows that page's origin. Set `CORS_ORIGINS` to the page's exact origin, for example `CORS_ORIGINS=http://localhost:5173` (a comma list for more). Only `http` or `https` on `localhost`, `127.0.0.1` or `[::1]` is taken, with no path; anything else stops the gateway at start with an error naming `CORS_ORIGINS`. Unset: no CORS headers. The page sends its token as `Authorization: Bearer`, and `GET /v1/me` tells it which user that token belongs to.
 
 **Back to the page after Oura.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the Oura callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or the gateway stops at start naming the var. Unset: the callback answers JSON, as below.
+
+## Run it on homeserver (public)
+
+The phone app and the web app reach the gateway at `https://<name>.duckdns.org` (`plans/public-api.md`). The stack is `deploy/homeserver/compose.yaml`: the gateway, the worker and Postgres, with only the gateway published, on `127.0.0.1:18471`. Caddy on the host ends TLS and forwards to it. The person who runs homeserver (as `failingengine`, with `sudo`) follows three runbooks, in this order:
+
+1. `deploy/homeserver/EDGE.md`: the DuckDNS name, the router, the firewall, and Caddy (`deploy/homeserver/Caddyfile`).
+2. `deploy/homeserver/DEPLOY.md`: the stack folder, `.env`, the OAuth return addresses, `sudo deploy-app sleep-planner <ref>`, invite codes, and the checks from outside.
+3. `deploy/homeserver/DATA-MOVE.md`: the real data from the Mac into the stack's database, with row counts on both sides (`deploy/homeserver/rowcounts.sql`).
+
+What a public gateway adds: `PUBLIC_URL` (HSTS on every answer, and the Oura and Google return addresses on the public host), per-IP limits on the five `/v1/auth/` routes (10, then one more every 30 s) and on `POST /v1/demo/start` (3, then one every 20 min), answered with 429 `rate_limited` and `Retry-After`; the caller's address comes from `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`. Every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. A body declared over 1 MiB gets 413 `too_large`; headers over 32 KiB get 431. `SIGNUP=invite` there.
 
 ## Demo
 
@@ -158,13 +171,13 @@ Every route except `GET /healthz`, the Oura and Google Calendar callbacks, the f
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | 200 when the database is reachable |
-| `POST /v1/auth/signup` | Public. `{"email", "display_name"?, "timezone"?}`. Mails a sign-up code, or a notice if the email has an account. Always 202 `{"status":"accepted"}`. No mail set up: 503 `not_configured`. |
+| `POST /v1/auth/signup` | Public. `{"email", "display_name"?, "timezone"?, "invite_code"?}`. Mails a sign-up code, or a notice if the email has an account. Always 202 `{"status":"accepted"}`. With `SIGNUP=invite`, a missing, wrong, used or expired `invite_code`: 403 `invalid_invite`, no mail (checked first). No mail set up: 503 `not_configured`. |
 | `POST /v1/auth/verify` | Public. `{"email", "code", "password"}`. Makes the user and its login: 200 `{"token", "user_id", "expires_at"}`. Any bad code: 400 `invalid_code`. |
 | `POST /v1/auth/login` | Public. `{"email", "password"}`: 200 with a new token, as verify. Anything wrong, or locked: 401 `invalid_login`. |
 | `POST /v1/auth/forgot` | Public. `{"email"}`. Mails a reset code, or a notice if no account uses the email. Always 202 `{"status":"accepted"}`. |
 | `POST /v1/auth/reset` | Public. `{"email", "code", "password"}`. Sets the password, clears a lock, revokes the user's other tokens: 200 with a new token. Any bad code: 400 `invalid_code`. |
 | `GET /v1/demo` | Public. `{"available": bool}`: whether a demo snapshot is loaded. |
-| `POST /v1/demo/start` | Public, no body. Makes a fresh demo user from the snapshot: 200 `{"token", "user_id", "expires_at"}` (`expires_at` is when clean-up may delete it, 24 h on). No snapshot: 503 `not_configured`. 20 live demo users: 429 `demo_full`. |
+| `POST /v1/demo/start` | Public, no body. Makes a fresh demo user from the snapshot: 200 `{"token", "user_id", "expires_at"}` (`expires_at` is when clean-up may delete it, 24 h on). No snapshot: 503 `not_configured`. 20 live demo users: 429 `demo_full`. Over 3 starts from one address (one more every 20 min): 429 `rate_limited` with `Retry-After`. |
 | `GET /v1/me` | The token's own user (same body as `GET /v1/users/{userID}`), for a page that holds only a token. |
 | `GET /v1/me/login` | The token's own login: 200 `{"email", "has_password"}`. No login: `{"email": null, "has_password": false}`. |
 | `POST /v1/me/logout` | Revokes the token that made the call, and no other. 204, no body. |
@@ -320,6 +333,8 @@ SELECT night, confidence, explanation, plan->>'bedtime_target_local' AS bed, pla
 FROM recommendations WHERE user_id = '<user id>' ORDER BY created_at DESC LIMIT 7;
 ```
 
+The five `POST /v1/auth/` routes share a per-address limit: 10 calls, then one more every 30 s; over it, 429 `rate_limited` with `Retry-After` in seconds, before the body is read. A body declared over 1 MiB gets 413 `too_large` on any route.
+
 Errors look like `{"error": {"code": "invalid", "message": "must be after start_at", "field": "end_at"}}`. Unknown JSON fields are rejected, so typos fail loudly. Oura permission errors from the sync route (409 `oura_not_connected` or `oura_reconnect_needed`) also carry an `action_url`, the authorize route above.
 
 ## Design rules this follows
@@ -336,7 +351,7 @@ Health data and work calendars are both sensitive, so these hold from the first 
 - OAuth tokens are stored only encrypted (AES-256-GCM, key from `TOKEN_ENC_KEY`). The API never returns them; a connection only reports `has_tokens`.
 - Passwords are stored only as PBKDF2-HMAC-SHA256 keys (600000 rounds, a salt each), email codes only as salted hashes. Neither is ever returned or logged, and neither is the email address. Sign-in mail goes only over TLS.
 - Every user route needs that user's API token. Tokens are stored only as SHA-256 hashes, shown once by `gateway token create`, never returned by the API and never logged, and they expire after 90 days.
-- The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it.
+- The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it. On homeserver it is public only through the HTTPS edge (Caddy), never over plain HTTP. Invite codes are stored only as SHA-256 hashes and shown once.
 - Request logs record the route pattern, status and duration only: no bodies, IDs, tokens or health values.
 - Deleting a user deletes every row they own, raw payloads included.
 - Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
