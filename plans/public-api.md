@@ -14,7 +14,7 @@ Asked by the user, 2026-12-25, through the top session. On access: "no make an o
 6. Open sign-up on a public host lets anyone make an account. With `PLANNER=claude`, each account costs money. The user wants sign-up by invite code.
 7. Nothing deploys this on homeserver: no stack file, no worker image, no runbook for the edge or the data move.
 
-**Done when** G1–G13 pass and the B1 Docker checks pass. `deploy/homeserver/` holds the stack, the `Caddyfile` and three runbooks. Verify passes. Q7 is answered before merge. (Q6 is the user's own file, not a Done-when item.)
+**Done when** G1–G13 pass and the B1 Docker checks pass. `deploy/homeserver/` holds the stack, the `Caddyfile` and three runbooks. Verify passes. Q7 is answered (U6, approved). (Q6 is the user's own file, not a Done-when item.)
 
 ## Design
 
@@ -103,13 +103,13 @@ No `llm` network. `deploy/homeserver/root-compose.example.yaml` is the stack roo
 ### D11 Docs
 - `.env.example`: `PUBLIC_URL`, `TRUSTED_PROXIES`, `SIGNUP`, and a commented line `# HTTP_ADDR=127.0.0.1:18470  # homeserver only: 8080 there is the LLM`. The code default stays 8080.
 - `docs/architecture.md` Gateway: D1–D5 and D7, with the new request field and answers (header).
-- `docs/project.md`: the ports, `deploy/homeserver/`, a Style line for `s.limited` and `withEdge`, `invite_codes` in the never-mounted list, `invite` in the `make admin` comment, one Databases sentence (the server copy after `DATA-MOVE.md` is the same real data: agents never read it), U1's invariant wording, and Q7's once approved.
+- `docs/project.md`: the ports, `deploy/homeserver/`, a Style line for `s.limited` and `withEdge`, `invite_codes` in the never-mounted list, `invite` in the `make admin` comment, one Databases sentence (the server copy after `DATA-MOVE.md` is the same real data: agents never read it), U1's invariant wording, and the U6 invite sentence.
 - `README.md` deploy section, `BACKLOG.md`, `handoff.md`.
 
 ## Invariants this keeps
 
 - Request logs: method, pattern, status, duration. The gateway adds no client IP (G8). Caddy's journal is named in EDGE.md.
-- `/v1/auth/` sends no account signal. The limit's 429 is decided before the email is read, with the same bytes as the hash-slot 429. The invite 403 is decided before the email is read, one body for every caller. With `SIGNUP=invite` that is an exception to "signup and forgot ... send one mail either way", so its wording waits on Q7.
+- `/v1/auth/` sends no account signal. The limit's 429 is decided before the email is read, with the same bytes as the hash-slot 429. The invite 403 is decided before the email is read, one body for every caller. With `SIGNUP=invite` that is an exception to "signup and forgot ... send one mail either way", its wording is U6 (approved).
 - Deleting a user deletes every row they own. `invite_codes` rows are the owner's, not the user's: `used_by` goes null.
 - At most 4 hashes at once: unchanged. Password reset revokes other tokens: unchanged.
 - Demo users are never sent to a model; demo clean-up after 24 h, and no other user is deleted by time: both unchanged. The demo is on on the server (U4), behind the per-IP limit and the 20-live cap.
