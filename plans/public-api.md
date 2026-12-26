@@ -1,8 +1,8 @@
 # public-api
 
-_Status: draft 2026-12-25 (round 1 decided). Risk: high._
+_Status: draft 2026-12-25 (round 2 decided). Risk: high._
 
-Asked by the user, 2026-12-25, through the top session. On access: "no make an open api for everybody, make it secure, make no mistake". On data: "the data should be living in the server now". On sign-up: invite codes (U3). The `mobile-app` session (owns `mobile/`) and the web app call the existing routes. Changes they must handle: `POST /v1/auth/signup` takes an optional `invite_code`; new answers are 403 `invalid_invite` (signup), 413 `too_large` (any route), and 429 `rate_limited` with `Retry-After` (auth routes, demo start). They are named in `docs/architecture.md`, `handoff.md` and the PR body.
+Asked by the user, 2026-12-25, through the top session. On access: "no make an open api for everybody, make it secure, make no mistake". On data: "the data should be living in the server now". On sign-up: invite codes (U3). The `mobile-app` session (owns `mobile/`) and the web app call the existing routes. Changes they must handle: `POST /v1/auth/signup` takes an optional `invite_code`; new answers are 403 `invalid_invite` (signup), 413 `too_large` (any route), and 429 `rate_limited` with `Retry-After` (auth routes, demo start). They are named in `docs/architecture.md`, `handoff.md` and the PR body. **Open item, owned by the top session:** with `SIGNUP=invite` (the server default), the web sign-up form cannot make an account until it gains the invite field (Out of scope item 1). This session may not edit `web/`; the PR body lists it as open.
 
 ## Goal
 
@@ -49,13 +49,13 @@ A native app sends no `Origin`, so the phone needs no CORS. Opening `CORS_ORIGIN
 `loadSignup(v string) (invite bool, err error)`: unset or `open` is today's flow; `invite` is invite only; anything else stops the gateway, naming `SIGNUP`. It becomes `api.Config.SignupInvite`; the zero value stays open. The homeserver compose sets `SIGNUP: ${SIGNUP:-invite}`.
 
 - **Table.** Migration `0012_invite_codes`, up and down. Additive, no row changed. `invite_codes`: `id uuid` pk, `code_hash bytea NOT NULL UNIQUE CHECK (octet_length(code_hash) = 32)`, `expires_at timestamptz NOT NULL`, `used_at timestamptz`, `used_by uuid REFERENCES users (id) ON DELETE SET NULL`, `created_at`, `updated_at` and the `set_updated_at` trigger. Plus `auth_emails.invite_id uuid REFERENCES invite_codes (id) ON DELETE SET NULL` (nullable, no default: no rewrite). Secret-holding and admin-level, like `api_tokens`: never mounted, no route returns its rows. Not user-owned, so no cascade; `used_by` goes null when that user is deleted.
-- **Codes** (`internal/auth/invite.go`). `NewInviteCode() (shown string, hash []byte, err error)`: 10 random bytes (80 bits) as 16 Crockford base32 characters (`encoding/base32`, alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no padding), shown as `XXXX-XXXX-XXXX-XXXX`. `HashInviteCode(canon string) []byte` is SHA-256 of the 16 characters. 80 random bits cannot be guessed back, so an unsalted hash that can be looked up is enough, as for API tokens. Life: 7 days by default.
-- **Store** `store.Invites` (`internal/store/invites.go`, hand-written). `Create(ctx, hash, days) (Invite, error)`. `Usable(ctx, hash) (id string, err error)`: `ErrNotFound` unless unused and `expires_at > now()`. `Use(ctx, id, userID) (bool, error)`: `UPDATE ... SET used_at = now(), used_by = @user WHERE id = @id AND used_at IS NULL AND expires_at > now()`, true when one row changed. `List`. `Revoke(ctx, id)`: `expires_at = now()` on an unused code; an unknown id is `ErrNotFound`. `Invite` never holds the hash. `NewAuthEmail` and `AuthCode` gain `InviteID *string`; `Add` writes it, `NewestCode` reads it.
+- **Codes** (`internal/auth/invite.go`). `NewInviteCode() (shown string, hash []byte, err error)`: 10 random bytes (80 bits) as 16 Crockford base32 characters (`encoding/base32`, alphabet `0123456789ABCDEFGHJKMNPQRSTVWXYZ`, no padding), shown as `XXXX-XXXX-XXXX-XXXX`. `HashInviteCode(canon string) []byte` is SHA-256 of the 16 characters. 80 random bits cannot be guessed back, so an unsalted hash that can be looked up is enough, as for API tokens. Life: 7 days, fixed.
+- **Store** `store.Invites` (`internal/store/invites.go`, hand-written). `Create(ctx, hash) (Invite, error)`: `expires_at = now() + interval '7 days'`, by the database clock like the checks. `Usable(ctx, hash) (id string, err error)`: `ErrNotFound` unless unused and `expires_at > now()`. `Use(ctx, id, userID) (bool, error)`: `UPDATE ... SET used_at = now(), used_by = @user WHERE id = @id AND used_at IS NULL AND expires_at > now()`, true when one row changed. `List`. `Revoke(ctx, id)`: `UPDATE ... SET expires_at = now() WHERE id = @id AND used_at IS NULL AND expires_at > now()`; no row changed (unknown, used, expired or already revoked) is `ErrNotFound`, so it never claims a revoke that changed nothing. `Invite` never holds the hash. `NewAuthEmail` and `AuthCode` gain `InviteID *string`; `Add` writes it, `NewestCode` reads it.
 - **Input.** `SignupInput` gains `InviteCode string` (`json:"invite_code"`, optional). `Normalize` drops spaces and dashes, upper-cases, and maps `O` to `0` and `I`, `L` to `1` (Crockford's reading rule). Over 64 characters before that is a 400 naming `invite_code`. No other format rule: a wrong code is the 403 below.
 - **Signup.** With `SignupInvite`, `authSignup` checks the invite right after decoding, before the Mail check and before the email is looked up. Empty (no lookup), unknown, used, revoked or expired: one fixed 403 `{"error":{"code":"invalid_invite","message":"That invite code is wrong, used or expired. Ask for a new one."}}` for every caller, no mail, no row. A usable code: today's flow (202, one mail either way). The signup row stores `invite_id`. A taken-email notice row stores none and uses nothing.
-- **Verify.** With `SignupInvite`, in the transaction after the code check: the code row must carry `invite_id`, and `Invites.Use(invite_id, user.ID)` must change one row. Otherwise `errBadCode`: rollback and the one bad-code 400. One invite makes at most one account, even if two sign-ups started with it.
+- **Verify.** With `SignupInvite`, in the transaction after the code check: the code row must carry `invite_id`, and `Invites.Use(invite_id, user.ID)` must change one row. Otherwise `errBadCode`: rollback and the one bad-code 400. One invite makes at most one account, even if two sign-ups started with it. The `invite_id` link is required: verify's body carries the email code, not the invite code, so the row is the only way back to the invite. A row made in open mode has none and cannot verify in invite mode.
 - **Open mode.** `invite_code` is accepted and ignored: no lookup, no `invite_id`.
-- **CLI** (`internal/cli`; `main.go` routes `invite` to `runCLI` like `user` and `token`). `invite create [--days N]` (1–30, default 7) prints the shown code and its expiry, once. `invite list` prints id, created, expires, and used_at or `-`; never the code or hash. `invite revoke --id ID`. Run as `make admin ARGS='invite create'`, or on the server `docker compose exec gateway /gateway invite create`. The owner's old path still works: `user create`, `user set-email`, then Forgot password.
+- **CLI** (`internal/cli`; `main.go` routes `invite` to `runCLI` like `user` and `token`). `invite create` (no flags) prints one line: id, the shown code and its expiry, once. `invite list` prints id, created, expires, and used_at or `-`; never the code or hash, so the owner sees which codes are open. `invite revoke --id ID` stops a leaked code (a revoked code is an expired one, as U6 words it); `ErrNotFound` prints "no open invite with that id" and exits non-zero. Run as `make admin ARGS='invite create'`, or on the server `docker compose exec gateway /gateway invite create`. The owner's old path still works: `user create`, `user set-email`, then Forgot password.
 
 ### D8 Demo
 On, on the server (U4). The compose mounts `/data/clients/sleep-planner/demo:/demo:ro` on the gateway and sets `DEMO_SNAPSHOT: /demo/snapshot.jsonl`. A missing or bad file still means the demo is off (`loadDemo`, unchanged). The snapshot is the user's real data, time-shifted, so two guards stand between it and floods: the D2 `demo` limit (burst 3, then one every 20 min per IP) and the 20-live cap. The gateway image runs as distroless `nonroot` (uid 65532), so DEPLOY.md installs the folder `0755` and the file `0644`. `/data/clients` is apps-only above that.
@@ -91,7 +91,7 @@ No `llm` network. `deploy/homeserver/root-compose.example.yaml` is the stack roo
   - One more login from a second network (a phone on mobile data) must not be 429. This proves the edge keys by the real client and not one shared address.
 - `DATA-MOVE.md`:
   1. Stop the Mac's gateway and worker for good. Two copies refreshing the same Oura tokens would break one.
-  2. Check both sides are on the same newest migration.
+  2. Check the Mac's newest migration is not newer than the image's. The dump is restored as it is; `MIGRATE_ON_START` then applies 0012 (additive) on the server. Never run a migration by hand on the Mac's data.
   3. On the Mac, run `pg_dump -Fc --no-owner --no-acl`, then `scp` the dump.
   4. As failingengine, run `docker compose up -d db` in the stack folder, then `pg_restore --no-owner --no-acl` into it, all before the first `deploy-app` starts the gateway.
   5. Run `rowcounts.sql` (one count per table) on both sides and compare.
@@ -105,6 +105,7 @@ No `llm` network. `deploy/homeserver/root-compose.example.yaml` is the stack roo
 - `docs/architecture.md` Gateway: D1–D5 and D7, with the new request field and answers (header).
 - `docs/project.md`: the ports, `deploy/homeserver/`, a Style line for `s.limited` and `withEdge`, `invite_codes` in the never-mounted list, `invite` in the `make admin` comment, one Databases sentence (the server copy after `DATA-MOVE.md` is the same real data: agents never read it), U1's invariant wording, and the U6 invite sentence.
 - `README.md` deploy section, `BACKLOG.md`, `handoff.md`.
+- PR body: an "Open" list that names the web form's invite field (owner: the top session) and the same for `mobile-app`.
 
 ## Invariants this keeps
 
@@ -148,7 +149,7 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
   | `[fd00::5]:1` | `198.51.100.8` | `198.51.100.8` |
   | `127.0.0.1:1` | `198.51.100.7`, plus `X-Forwarded-Proto: https`, `X-Forwarded-Host: evil.example` | `198.51.100.7` |
 
-  `2001:db8:1:2:aaaa::1` and `2001:db8:1:2:bbbb::9` both give `2001:db8:1:2::/64`. With trusted `[192.0.2.0/24]`, `127.0.0.1:1` plus `X-Forwarded-For: 198.51.100.7` gives `127.0.0.1`. *Guard:* no non-test file in `internal/api` or `cmd/gateway` holds `X-Forwarded-Proto` or `X-Forwarded-Host`.
+  `2001:db8:1:2:aaaa::1` and `2001:db8:1:2:bbbb::9` both give `2001:db8:1:2::/64`. With trusted `[192.0.2.0/24]`, `127.0.0.1:1` plus `X-Forwarded-For: 198.51.100.7` gives `127.0.0.1`. *Guard:* no non-comment line (trimmed, not starting `//`) of a non-test file in `internal/api` or `cmd/gateway` holds `X-Forwarded-Proto` or `X-Forwarded-Host`.
 - **G2** `internal/api/ratelimit_test.go`, fake clock, `newLimiter("auth", 10, 30*time.Second, 100000, clock.now)`:
   - Calls 1–10 are ok. Call 11 is denied with retry 30 s. Another key is ok.
   - At +29 s it is denied, retry 1 s. At +30 s one call is ok, the next is denied.
@@ -160,17 +161,17 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
   - From `198.51.100.2`: a 400.
   - Demo from `198.51.100.3`, with `Demo` nil: three 503s, then a 429 with `Retry-After` from 1 to 1200.
   - From `198.51.100.4`: 20 × `GET /v1/demo` give 20 × 200, and 20 × `GET /v1/me` with no token give 20 × 401 (*guard*: unlimited routes stay unlimited).
-  - With `RateLimitOff`, 12 auth POSTs give 12 × 400.
+  - *Guard:* with `RateLimitOff`, 12 auth POSTs give 12 × 400.
 - **G4** `internal/api/edge_test.go`, every case through `NewServerWithConfig` (`ServeHTTP` on a recorder): the five D4 headers, with exact values, on a 200 (`GET /v1/demo`), a 404 (`GET /nope`), the G3 429, a 413, and a preflight 204 (`CORSOrigins: ["http://localhost:5173"]`, that `Origin`, `OPTIONS` with `Access-Control-Request-Method`). A panic route, built as `withMiddleware(withEdge(cfg, panicking))` as `TestPanicLogsNoID` does, gives a 500 with the headers. HSTS is `max-age=31536000` with `PublicURL: "https://x.example"`, and absent with `Config{}`.
-- **G5** `internal/api/edge_test.go`, `NewServerWithConfig(...).ServeHTTP` on a recorder, never a live socket: a POST to `/v1/auth/login` with `ContentLength` 2097152 and a small body gets a 413 with code `too_large`. One declaring 1048576 bytes of `{` gets a 400, not a 413. *Guard:* a chunked body (`ContentLength` -1) of 1 MiB + 1 bytes gets 400 `invalid_json`.
-- **G6** `cmd/gateway/server_test.go`: `newHTTPServer` has `MaxHeaderBytes` 32768, `ReadHeaderTimeout` 5 s, `ReadTimeout` 15 s, `WriteTimeout` 30 s and `IdleTimeout` 60 s. On a live listener, a 64 KiB header gets a 431. Wiring: with `DATABASE_URL=postgres://unused`, `PUBLIC_URL=https://x.example` and `SIGNUP=invite` set by `t.Setenv`, `loadConfig()` then `newGatewayServer(c, store.New(nil), nil, nil)`: `MaxHeaderBytes` is 32768; `GET /v1/demo` carries HSTS; from `127.0.0.1` with `X-Forwarded-For: 198.51.100.1`, the 11th empty-body `POST /v1/auth/login` is a 429; from `198.51.100.2`, a valid signup body with no `invite_code` is 403 `invalid_invite`.
+- **G5** `internal/api/edge_test.go`, `NewServerWithConfig(...).ServeHTTP` on a recorder, never a live socket: a POST to `/v1/auth/login` with `ContentLength` 2097152 and a small body gets a 413 with code `too_large`. One declaring 1048576 bytes of `{` gets a 400, not a 413. *Guard:* a chunked body (`ContentLength` -1) of `{"email":"` plus padding to 1 MiB + 1 bytes gets 400 `invalid_json` with message `body is too large` (with no cap it would be `malformed JSON: unexpected EOF`).
+- **G6** `cmd/gateway/server_test.go`: `newHTTPServer` has `MaxHeaderBytes` 32768, `ReadHeaderTimeout` 5 s, `ReadTimeout` 15 s, `WriteTimeout` 30 s and `IdleTimeout` 60 s. On a live listener, through a raw `net.Dial` (the request written in a goroutine, the reply read until the status line), a request with one 40 KiB header gets the status line `HTTP/1.1 431`. 40 KiB is just over the 32 KiB limit plus Go's 4096 slack, so little stays unread; Go writes the 431, half-closes and waits before it closes. Wiring: with `DATABASE_URL=postgres://unused`, `PUBLIC_URL=https://x.example` and `SIGNUP=invite` set by `t.Setenv`, `loadConfig()` then `newGatewayServer(c, store.New(nil), nil, nil)`: `MaxHeaderBytes` is 32768; `GET /v1/demo` carries HSTS; from `127.0.0.1` with `X-Forwarded-For: 198.51.100.1`, the 11th empty-body `POST /v1/auth/login` is a 429; from `198.51.100.2`, a valid signup body with no `invite_code` is 403 `invalid_invite`.
 - **G7** `cmd/gateway/public_config_test.go`, through `loadConfig()` with `t.Setenv` (`DATABASE_URL` set):
   - `PUBLIC_URL=https://sleep.example.net` gives the Oura and Google redirects `https://sleep.example.net/v1/oauth/{oura,gcal}/callback`, and `apiConfig(c).PublicURL` equals it.
   - Each of these is refused with an error naming `PUBLIC_URL`: `http://sleep.example.net`, `https://sleep.example.net/`, `…/x`, `https://u@sleep.example.net`, `…?q=1`, `*`, `https://`.
   - An explicit `OURA_REDIRECT_URL=http://localhost:8080/…` gives an error naming it. The same origin given explicitly is ok.
-  - With `PUBLIC_URL` unset, both defaults stay `http://localhost:8080/…`.
-  - `TRUSTED_PROXIES="10.0.0.0/8, 127.0.0.1/32"` gives `len(apiConfig(c).TrustedProxies) == 2`. Unset, `""` and `" "` give nil. `bogus` gives an error naming it.
-  - `SIGNUP`: unset or `open` gives `apiConfig(c).SignupInvite` false, `invite` gives true; `closed` and `maybe` give an error naming `SIGNUP`.
+  - *Guard:* with `PUBLIC_URL` unset, both defaults stay `http://localhost:8080/…`.
+  - `TRUSTED_PROXIES="10.0.0.0/8, 127.0.0.1/32"` gives `len(apiConfig(c).TrustedProxies) == 2`. `bogus` gives an error naming it. *Guard:* unset, `""` and `" "` give nil.
+  - `SIGNUP`: `invite` gives `apiConfig(c).SignupInvite` true; `closed` and `maybe` give an error naming `SIGNUP`. *Guard:* unset or `open` gives false.
   - *Guard:* `apiConfig(c).RateLimitOff` is false. *Guard:* `TestConfigEnvCleared` passes with the three new names in `configEnv`.
 - **G8** `internal/api/log_ids_test.go`, extended. On one server, requests from `127.0.0.1:1` with `X-Forwarded-For: 203.0.113.77`: 1 × 200, 1 × 404, 11 auth posts and 1 × 413. That gives exactly 14 request lines, and exactly 1 of them has status 429. No line holds `203.0.113.77` or `127.0.0.1`. Warning: `newLimiter("auth", 10, 30*time.Second, 1, clock.now)`, key a uses all 10 tokens, then 50 new keys within one minute: all 50 are allowed and exactly 1 line `rate limit keys full` with `"group":"auth"` and none of the keys. At +61 s one more new key gives a 2nd line.
 - **G9** `cmd/gateway/compose_test.go`, extended, a line scan of `deploy/homeserver/compose.yaml`. Each service block and the `reverse_proxy` line must be found and non-empty before any absence is checked:
@@ -193,9 +194,10 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
   - (d) *Guard:* `Config{}` (open): signup with no code gives 202 and 1 mail, as today.
   - (e) `Mail` nil, `SignupInvite`, no code: 403 `invalid_invite`, not 503.
   - (f) `SignupInvite`, limiter on: the 11th signup from one IP is the 429 with the `takeSlot` bytes, not a 403.
+  - (g) `SignupInvite`, verify refusals, each the bad-code 400 bytes and no user made: (1) a signup row with no `invite_id` (written by `AuthEmails.Add`, as open mode does) plus its right code; (2) a valid invite signup, then `Invites.Revoke`, then verify with the right code; the invite's `used_at` stays null.
 - **G11** `internal/auth/invite_test.go` and `internal/store/validate_test.go` (unit): `NewInviteCode` 100 times gives 100 distinct codes of 19 characters matching `^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$`, each with `hash == HashInviteCode(code without dashes)`, 32 bytes. `SignupInput.Normalize` turns ` abcd-efgh ijkl-mnop ` into `ABCDEFGH1JK1MN0P`, and 65 characters into a 400 naming `invite_code`.
-- **G12** database test, `internal/cli/invite_test.go`: `invite create` prints one line holding a 19-character code and an expiry 7 days out (`--days 2`: 2 days; `--days 0` and `31`: error). `invite list` has one line per invite and never holds the code or its dash-free form. After `invite revoke --id`, `Invites.Usable(hash)` is `ErrNotFound`; an unknown id is an error.
-- **G13** database test, `internal/db/migrate_0012_test.go`, on `migrationsUpTo(t, "0012")` (`docs/gotchas.md`): up gives `invite_codes` with its 7 columns and `auth_emails.invite_id`; down removes both and keeps `auth_emails`' other columns; up again works.
+- **G12** database test, `internal/cli/invite_test.go`. The test database is shared, so it never counts totals: it finds lines by the created id, as `TestCLI` uses uuid names. `invite create` prints one line holding an id, a 19-character code and an expiry 7 days out (± 1 min). `invite list` has exactly one line holding that id, and no line holds the code or its dash-free form. After `invite revoke --id`, `Invites.Usable(hash)` is `ErrNotFound`. A used code (`Invites.Use` first) gets the "no open invite" error and keeps its `used_at`. *Guard:* revoking a revoked code, or a fresh `uuid.NewString()`, is an error.
+- **G13** database test, `internal/db/migrate_0012_test.go`, on `scratchDB(t)` (its own database, as `TestMigration0011RoundTrip`), never the shared one. Up to `migrationsUpTo(t, "0011")`, insert one `auth_emails` row, then up to 0012: `invite_codes` has its 7 columns and `auth_emails.invite_id` is null on that row. Down removes both and keeps `auth_emails`' other columns and the row. Up again works and the row is still there.
 
 **B1 Docker checks** (build time, rootless Docker; reported in the PR, not Go tests, no new Makefile target): `docker build -f worker/Dockerfile -t sp-worker .`, then `docker run --rm sp-worker python -c "from sleepworker import config; assert str(config.REPO_ROOT) == '/app' and config.rules_file().is_file() and config.research_dir().is_dir()"`. `docker build -f gateway/Dockerfile .`. `docker compose -f deploy/homeserver/compose.yaml config -q` with dummy `PUBLIC_URL`, `DB_PASSWORD` and `TOKEN_ENC_KEY`.
 
@@ -210,12 +212,13 @@ All are unit tests unless marked. Each fails today on a value, with compile-only
 - **A7** No route needs a body over 1 MiB.
 - **A8** `.dockerignore` stays as it is (not in this feature's files). The COPY lines name exact paths, and `.env` is already ignored.
 - **A9** The router can forward 80 and 443, and the line is not behind CGNAT. EDGE.md step 3 checks this first.
-- **A10** An invite lives 7 days by default, 1–30 with `--days`. Codes read `O` as `0` and `I`, `L` as `1`, so a mistyped letter still works.
+- **A10** An invite lives 7 days, with no flag to change it. Codes read `O` as `0` and `I`, `L` as `1`, so a mistyped letter still works.
 - **A11** Clients always show the invite field; no route tells them the mode.
 
 ## Out of scope (to `BACKLOG.md`)
 
-- Handover to the top session (this session may not edit `web/`): the sign-up form gains an "Invite code" field, sent as `invite_code`; a 403 `invalid_invite` shows its `message` as plain text. The same for `mobile-app` in `mobile/`.
+- Handover to the top session (this session may not edit `web/`): the sign-up form gains an "Invite code" field, sent as `invite_code`; a 403 `invalid_invite` shows its `message` as plain text. The same for `mobile-app` in `mobile/`. Also an open item in the header and the PR body.
+- An invite life other than 7 days (`--days`).
 - Public web app and CORS (D6).
 - Per-IP limits on token routes. Tokens are 256-bit random.
 - Account lockout used as a DoS from many IPs.
@@ -462,3 +465,36 @@ DISPUTE invariants #3: partly wrong. The plan's step 2 is not new scope, and the
 SAME AS gates #5 is not mine; no other overlap with scope.
 
 6. LOW. Location: D11, `docs/project.md` edits: ports, `deploy/homeserver/`, Style line, never-mounted list, `make admin` comment, Databases sentence, U1 wording, U6 sentence. That is eight edits in one file, each tied to a change in this feature, so none is a drive-by. Only the Databases sentence (round-1 scope DISPUTE) is borderline: it records a fact that becomes true only after the user moves the data. Smallest fix: phrase it as "after `deploy/homeserver/DATA-MOVE.md`" so it is not stated before the move happens. Already worded that way in D11; keep it.
+
+## Decisions round 2
+
+Each claim was checked against the code (`email_auth.go` verify and `errBadCode`, `respond.go` `decodeJSON`/`jsonErrorMessage`, `cli_test.go` uuid names, `scratchDB` in `migrate_0003_test.go`, `migrationsUpTo` in `migrate_copy_test.go`, Go's `net/http` 431 path). 15 applied, 1 applied another way, 2 rejected. None is Stop-and-ask.
+
+### invariants
+
+1. **Applied.** G10 (g): a signup row with no `invite_id`, and revoke-then-verify; both the bad-code 400 and no user. D7 Verify already refuses both.
+2. **Applied.** `Revoke` only touches an open code; unknown, used, expired or already revoked is `ErrNotFound`, and the CLI says "no open invite with that id". G12 has the used-code case.
+3. **Applied.** DATA-MOVE step 2: the Mac's newest migration must not be newer than the image's; the dump is restored as is and `MIGRATE_ON_START` applies 0012. No hand-run migration, per the scope DISPUTE.
+4. **Applied.** G12 finds lines by the created id, never totals. The web form gap is an open item in the header, D11's PR body line and Out of scope, owned by the top session.
+
+DISPUTE scope #1: accepted (see scope #1). DISPUTE scope #2: noted; scope #2 is rejected on its own merits.
+
+### gates
+
+1. **Applied.** G6 uses a raw `net.Dial`, a 40 KiB header, and reads only the status line. Checked: Go reads `MaxHeaderBytes + 4096`, writes the 431, then `closeWriteAndWait`.
+2. **Applied.** As invariants #4: one line holding the created id; unknown id is a fresh uuid.
+3. **Applied.** The G1 guard scan skips comment lines, so a "never read" comment cannot fail it.
+4. **Applied another way.** The body is `{"email":"` plus padding, and the guard also asserts the message `body is too large`. Checked: with no cap, the unterminated string still gives 400 `invalid_json` ("malformed JSON: unexpected EOF"), so the prefix alone would guard nothing.
+5. **Applied.** G13 runs on `scratchDB(t)`, migrates to 0011, inserts an `auth_emails` row, and checks it survives up, down, up.
+6. **Applied.** Marked *guard*: G3 `RateLimitOff`, G7 unset `PUBLIC_URL`, unset or blank `TRUSTED_PROXIES`, unset or `open` `SIGNUP`.
+7. **Applied.** Same as invariants #1 and #2.
+
+### scope
+
+1. **Rejected.** `revoke` is the only way to stop a leaked code before 7 days end; U6 counts a revoked code as expired. `list` lets the owner see which codes are open, never the codes. `create` now also prints the id.
+2. **Rejected.** The reading rule is three character swaps and one test line. Codes go person to person and may be typed by hand; the alphabet has no `O`, `I` or `L`, so the swaps cost no entropy.
+3. **Applied.** No `--days`: a fixed 7-day life, set by the database clock in `Invites.Create(ctx, hash)`. A per-code life goes to BACKLOG.
+4. **Applied.** D7 Verify says why `invite_id` is required: verify's body has no invite code.
+5. **Applied.** As invariants #4.
+6. **Applied.** D11 already says "after `DATA-MOVE.md`"; no edit.
+7. **Applied.** #1 was decided first (kept), so invariants #1, #2 and gates #2 apply in full.
