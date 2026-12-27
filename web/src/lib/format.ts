@@ -20,3 +20,9 @@ export function duration(seconds: number | null | undefined): string {
   if (h === 0) return `${rest} min`;
   return rest === 0 ? `${h} h` : `${h} h ${rest} min`;
 }
+
+// tooMany says how long to wait after a 429: seconds, then minutes rounded up.
+export function tooMany(seconds: number): string {
+  const wait = seconds >= 120 ? `${Math.ceil(seconds / 60)} minutes` : seconds === 1 ? "1 second" : `${seconds} seconds`;
+  return `Too many tries. Wait ${wait}, then try again.`;
+}

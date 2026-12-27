@@ -2,4 +2,4 @@
 // import.meta.env exists only under Vite.
 import { apiBase } from "./lib/api.ts";
 
-export const API_BASE = apiBase(import.meta.env.VITE_API_URL);
+export const API_BASE = apiBase(import.meta.env.VITE_API_URL, import.meta.env.PROD);

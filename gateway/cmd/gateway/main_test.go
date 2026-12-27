@@ -5,6 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,6 +77,8 @@ var configEnv = []string{
 	"SMTP_HOST", "SMTP_PORT", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM",
 	// main.go, os.Getenv (plans/public-api.md)
 	"PUBLIC_URL", "TRUSTED_PROXIES", "SIGNUP",
+	// main.go, os.Getenv (plans/public-web.md)
+	"WEB_DIR",
 }
 
 // G3 (plans/fix-loadmail-env.md): configEnv names every setting the package
@@ -213,4 +218,67 @@ func TestCLIProcess(t *testing.T) {
 		t.Errorf("user create: exit %d, stdout %d bytes, stderr %d bytes; want 0, 37, 0 (stdout %q, stderr %q)",
 			code, len(out), len(errOut), out, errOut)
 	}
+}
+
+// G5 (plans/public-web.md, D2): the real gateway loads WEB_DIR when it
+// serves, and stops on a bad one; the CLI and migrate never open it. No child
+// here binds 8080: on homeserver that is the shared LLM.
+func TestWebDirProcess(t *testing.T) {
+	testURL := os.Getenv("TEST_DATABASE_URL")
+	if testURL == "" {
+		t.Skip("TEST_DATABASE_URL not set; skipping database tests")
+	}
+	empty := []string{"DATABASE_URL=" + testURL, "WEB_DIR=" + t.TempDir(), "HTTP_ADDR=127.0.0.1:0", "MIGRATIONS_DIR=../../../db/migrations"}
+
+	// Guard: these commands do not serve the page.
+	for _, args := range [][]string{{"user", "list"}, {"migrate"}} {
+		if code, out, errOut := runGateway(t, empty, args...); code != 0 {
+			t.Errorf("%v with an empty WEB_DIR: exit %d, want 0 (stdout %s, stderr %s)", args, code, out, errOut)
+		}
+	}
+
+	t.Run("empty folder", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, os.Args[0])
+		cmd.Env = append(append(os.Environ(), "GATEWAY_TEST_MAIN=1"), empty...)
+		out, err := cmd.Output()
+		if ctx.Err() != nil {
+			t.Fatal("the gateway was still serving after 20 s, want exit 1")
+		}
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("WEB_DIR")) {
+			t.Errorf("err %v, stdout %s; want exit 1 and a line naming WEB_DIR", err, out)
+		}
+	})
+
+	t.Run("built page", func(t *testing.T) {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr := ln.Addr().String()
+		_ = ln.Close()
+		cmd := exec.Command(os.Args[0])
+		cmd.Env = append(os.Environ(), "GATEWAY_TEST_MAIN=1", "DATABASE_URL="+testURL, "WEB_DIR="+builtPage(t), "HTTP_ADDR="+addr)
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+
+		var res *http.Response
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+			if res, err = http.Get("http://" + addr + "/"); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("the gateway did not answer within 20 s: %v", err)
+			}
+		}
+		defer res.Body.Close()
+		body, _ := io.ReadAll(res.Body)
+		if res.StatusCode != http.StatusOK || string(body) != testPage {
+			t.Errorf("GET /: %d %q, want 200 and the page's exact bytes", res.StatusCode, body)
+		}
+	})
 }

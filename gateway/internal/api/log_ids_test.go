@@ -227,3 +227,29 @@ func TestRateLimitKeysFullWarnsOncePerMinute(t *testing.T) {
 		}
 	}
 }
+
+// G3 (plans/public-web.md, D1): the page's request lines hold the pattern,
+// never the query or the file name asked for.
+func TestPageLogsPatternOnly(t *testing.T) {
+	page := mustLoadPage(t, pageDir(t))
+	lines := logLines(t)
+	h := NewServerWithConfig(store.New(nil), Config{Page: page})
+	for _, p := range []string{"/?oura=connected", "/assets/app-AbC12345.js", "/assets/secret-name.js"} {
+		serve(h, httptest.NewRequest("GET", p, nil))
+	}
+	got := lines()
+	want := []string{"GET /{$}", "GET /assets/{file}", "GET /assets/{file}"}
+	if len(got) != len(want) {
+		t.Fatalf("%d log lines, want %d: %q", len(got), len(want), got)
+	}
+	for i, l := range got {
+		if m, p := logField(t, l, "msg"), logField(t, l, "pattern"); m != "request" || p != want[i] {
+			t.Errorf("line %d: msg %v, pattern %v; want request, %s", i+1, m, p, want[i])
+		}
+		for _, bad := range []string{"connected", "AbC12345", "secret-name"} {
+			if strings.Contains(l, bad) {
+				t.Errorf("line %d holds %q: %s", i+1, bad, l)
+			}
+		}
+	}
+}

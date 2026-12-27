@@ -22,11 +22,14 @@ export class ApiError extends Error {
   status: number;
   code: string;
   field: string | null;
-  constructor(status: number, code: string, message: string, field: string | null = null) {
+  // retryAfter is the seconds to wait (Retry-After), when the answer says.
+  retryAfter: number | null;
+  constructor(status: number, code: string, message: string, field: string | null = null, retryAfter: number | null = null) {
     super(message);
     this.status = status;
     this.code = code;
     this.field = field;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -120,9 +123,13 @@ export interface ReadUrls {
 
 const DEFAULT_BASE = "http://127.0.0.1:8080";
 
-// apiBase is the gateway's origin. It must be on this machine, like the
-// gateway's own CORS_ORIGINS: the gateway has no TLS yet (docs/project.md).
-export function apiBase(v: string | undefined): string {
+// apiBase is the gateway's origin. A production build is served by the
+// gateway itself (WEB_DIR, plans/public-web.md), so it calls its own origin
+// whatever VITE_API_URL says: `make build` exports .env, and a value meant for
+// `make web-dev` must not end up in the page. The dev page's gateway must be
+// on this machine, like the gateway's own CORS_ORIGINS.
+export function apiBase(v: string | undefined, prod = false): string {
+  if (prod) return "";
   if (!v) return DEFAULT_BASE;
   let u: URL;
   try {
@@ -170,7 +177,7 @@ export interface ApiOptions {
 export interface Api {
   hasToken(): boolean;
   userId(): string | null;
-  signup(b: { email: string; display_name: string; timezone: string }): Promise<void>;
+  signup(b: { email: string; display_name: string; timezone: string; invite_code?: string }): Promise<void>;
   verify(b: { email: string; code: string; password: string }): Promise<void>;
   login(b: { email: string; password: string }): Promise<void>;
   demo(): Promise<{ available: boolean }>;
@@ -195,6 +202,13 @@ export interface Api {
 }
 
 const NETWORK = "Can't reach the sleep planner right now. Check that it is running, then try again.";
+
+// waitSeconds reads Retry-After. Null when it is missing or not whole
+// seconds; a page on another origin (make web-dev) cannot read it.
+function waitSeconds(res: Response): number | null {
+  const s = Number(res.headers.get("Retry-After") ?? NaN);
+  return Number.isInteger(s) && s >= 1 ? s : null;
+}
 
 interface TokenAnswer {
   token: string;
@@ -244,7 +258,7 @@ export function createApi(o: ApiOptions): Api {
       clear();
       o.onLoggedOut();
     }
-    throw new ApiError(res.status, e.code ?? "error", e.message ?? "Something went wrong.", e.field ?? null);
+    throw new ApiError(res.status, e.code ?? "error", e.message ?? "Something went wrong.", e.field ?? null, waitSeconds(res));
   }
 
   const base = o.base;
@@ -256,8 +270,10 @@ export function createApi(o: ApiOptions): Api {
   return {
     hasToken: () => o.storage.getItem(TOKEN_KEY) !== null,
     userId: () => o.storage.getItem(USER_KEY),
-    signup: async (b) => {
-      await call("POST", base + "/v1/auth/signup", { body: b });
+    // A blank invite code is left out: open sign-up needs none.
+    signup: async ({ invite_code, ...b }) => {
+      const invite = invite_code?.trim();
+      await call("POST", base + "/v1/auth/signup", { body: invite ? { ...b, invite_code: invite } : b });
     },
     verify: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/verify", { body: b })),
     login: async (b) => keep(await call<TokenAnswer>("POST", base + "/v1/auth/login", { body: b })),

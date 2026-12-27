@@ -3,6 +3,7 @@
 // which live in web's screens, not its lib; G6 reads web's source so the
 // copies cannot drift (BACKLOG: move both into web/src/lib).
 import { ApiError } from "../../../web/src/lib/api.ts";
+import { tooMany } from "../../../web/src/lib/format.ts";
 import { clock } from "../../../web/src/lib/time.ts";
 
 export function greeting(tz: string, now: Date): string {
@@ -24,6 +25,7 @@ export function longDay(day: string): string {
 // message turns an API error into words for the person (web's message).
 export function message(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.code === "rate_limited" && e.retryAfter != null) return tooMany(e.retryAfter);
     if (e.code === "rate_limited") return "Lots of sign-ins at once. Wait a few seconds, then try again.";
     // Oura, Google Calendar and email all answer 503 not_configured; only the message tells them apart.
     if (e.code === "not_configured" && e.message.startsWith("Oura")) return "Oura is not set up on this server yet. Ask whoever runs it to add the Oura settings. You can skip this for now.";

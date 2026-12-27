@@ -2,10 +2,12 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { ApiError } from "../lib/api.ts";
+import { tooMany } from "../lib/format.ts";
 
 // message turns an API error into words for the person.
 export function message(e: unknown): string {
   if (e instanceof ApiError) {
+    if (e.code === "rate_limited" && e.retryAfter != null) return tooMany(e.retryAfter);
     if (e.code === "rate_limited") return "Lots of sign-ins at once. Wait a few seconds, then try again.";
     // Oura, Google Calendar and email all answer 503 not_configured; only the message tells them apart.
     if (e.code === "not_configured" && e.message.startsWith("Oura")) return "Oura is not set up on this server yet. Ask whoever runs it to add the Oura settings. You can skip this for now.";
