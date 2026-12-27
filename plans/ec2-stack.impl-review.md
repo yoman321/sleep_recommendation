@@ -173,3 +173,19 @@ The 15 EC2 tests pass at HEAD. "Survives" below means: in a temp copy, the named
    SAME AS security #6 (the old address part)
 
    CONFIRMED: `BACKUP.md:43-45` says nothing about the old address, firewall, key pair or role, and `grep -rniE 'release' deploy/ec2/*.md` finds only `SETUP.md:437`, inside "Turn it all off", whose `:434` says the address bills until released.
+
+## Decisions
+
+All fixed in fd23d38, except gates-plan 6. Gates first, in the commit before it.
+
+- security 1 **Fixed.** `noclobber`, a "second try" note, and `>|` only for `after.txt`.
+- security 2, gates-plan 8, rules 1 **Fixed.** A 0700 `sp-restore` folder, its `COPY=` line, and its removal here and on the Mac.
+- security 3 **Fixed another way.** `gateway migrate` runs first: a Mac at 0011 has no `invite_codes` table, and `after-restore.sql` would fail on it.
+- security 4 **Fixed another way.** One pattern, `*.env*`, covers every name listed; `git ls-files -ci` shows no tracked file caught.
+- security 5 **Fixed**, and the same for the container's `/tmp`.
+- security 6, rules 5 **Fixed.** `BACKUP.md` says to end the old machine and let its address go, and to keep the old bucket; "Turn it all off" says to use your own `NAME`.
+- gates-plan 1 to 5 **Fixed.** Each named breakage is now caught (13 mutations).
+- gates-plan 6 **No code change.** Named in the pull request; `git diff b81f6e5 a0a1a37 -- gateway/cmd/gateway/ec2_test.go` shows it is not looser.
+- gates-plan 7, rules 2 **Fixed.** The top of `SETUP.md` and step 2 say to type `us-east-1` everywhere.
+- gates-plan 9 **Fixed.** Both pieces tagged. gates-plan 10 **Fixed.** Cells filled.
+- rules 3 **Fixed.** One way back for each kind of safety copy; a second folder copy is not nested. rules 4 **Fixed.** `-n 10`.
