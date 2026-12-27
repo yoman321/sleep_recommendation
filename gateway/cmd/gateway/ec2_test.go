@@ -330,14 +330,17 @@ func opt(call []string, name string) string {
 }
 
 func TestEC2Sp(t *testing.T) {
-	r := newStubs(t, map[string]string{"docker": "exit 0"})
+	r := newStubs(t, map[string]string{"docker": `echo "limit=$COMPOSE_PARALLEL_LIMIT"`})
 	code, out := r.run(t, "sp", []string{"SP_ENV=/x/env", "SP_DIR=/x/repo"}, "ps", "-a")
 	want := [][]string{{"docker", "compose", "--env-file", "/x/env", "-f", "/x/repo/deploy/ec2/compose.yaml", "ps", "-a"}}
 	if got := r.calls(t); code != 0 || !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("sp ps -a: exit %d, calls %q, want %q\n%s", code, got, want, out)
 	}
+	if strings.TrimSpace(out) != "limit=1" {
+		t.Errorf("docker compose sees %q, want limit=1: one image build at a time", out)
+	}
 	src := ec2File(t, "deploy/ec2/sp")
-	for _, d := range []string{"/etc/sleep-planner/env", "/opt/sleep-planner", "COMPOSE_PARALLEL_LIMIT=1"} {
+	for _, d := range []string{"/etc/sleep-planner/env", "/opt/sleep-planner"} {
 		if !strings.Contains(src, d) {
 			t.Errorf("sp does not hold %s", d)
 		}
@@ -667,16 +670,40 @@ func TestEC2CreateMakes(t *testing.T) {
 			Encrypted  bool
 			VolumeType string
 			VolumeSize int
+
+			DeleteOnTermination bool
 		}
 	}
 	bdm := decode[[]mapping](t, "--block-device-mappings", opt(run, "--block-device-mappings"))
-	if len(bdm) != 1 || bdm[0].DeviceName != awsRoot || !bdm[0].Ebs.Encrypted || bdm[0].Ebs.VolumeType != "gp3" || bdm[0].Ebs.VolumeSize != 30 {
-		t.Errorf("disks %+v, want one encrypted 30 GB gp3 on %s", bdm, awsRoot)
+	if len(bdm) != 1 || bdm[0].DeviceName != awsRoot || !bdm[0].Ebs.Encrypted || bdm[0].Ebs.VolumeType != "gp3" || bdm[0].Ebs.VolumeSize != 30 || !bdm[0].Ebs.DeleteOnTermination {
+		t.Errorf("disks %+v, want one encrypted 30 GB gp3 on %s that goes with the machine", bdm, awsRoot)
 	}
 	if a := oneOp(t, r, "ec2 associate-address"); opt(a, "--allocation-id") != "eipalloc-new" || opt(a, "--instance-id") != "i-new" {
 		t.Errorf("associate-address %q, want eipalloc-new on i-new", a)
 	}
 	oneOp(t, r, "ec2 allocate-address")
+
+	// Tags. The look before a second run finds the machine and the address by this tag only.
+	const tag = "Tags=[{Key=Name,Value=sleep-planner}]"
+	for op, want := range map[string][]string{
+		"ec2 create-security-group": {"ResourceType=security-group," + tag},
+		"ec2 import-key-pair":       {"ResourceType=key-pair," + tag},
+		"ec2 run-instances":         {"ResourceType=instance," + tag, "ResourceType=volume," + tag},
+		"ec2 allocate-address":      {"ResourceType=elastic-ip," + tag},
+	} {
+		if got := optWords(oneOp(t, r, op), "--tag-specifications"); !slices.Equal(got, want) {
+			t.Errorf("%s tags %q, want %q", op, got, want)
+		}
+	}
+	for op, name := range map[string]string{"iam create-role": "--tags", "iam create-instance-profile": "--tags", "s3api put-bucket-tagging": "--tagging"} {
+		want := "Key=Name,Value=sleep-planner"
+		if name == "--tagging" {
+			want = "TagSet=[{Key=Name,Value=sleep-planner}]"
+		}
+		if c := ops(r.calls, op); len(c) != 1 || opt(c[0], name) != want {
+			t.Errorf("%s calls %q, want one with %s %s", op, c, name, want)
+		}
+	}
 
 	// The paid pieces come last, and nothing of the other app is named.
 	var order []string
@@ -738,6 +765,28 @@ func TestEC2CreateUndo(t *testing.T) {
 		"create-instance-profile": "delete-instance-profile", "add-role-to-instance-profile": "remove-role-from-instance-profile",
 		"run-instances": "terminate-instances", "allocate-address": "release-address",
 	}
+	// Whole lines: one with a wrong id or region fails when pasted, and the piece keeps billing.
+	const region = " --region ca-central-1"
+	undoLines := map[string][]string{
+		"delete-security-group":             {"aws ec2 delete-security-group --group-id sg-new" + region},
+		"delete-key-pair":                   {"aws ec2 delete-key-pair --key-name sleep-planner" + region},
+		"delete-bucket":                     {"aws s3api delete-bucket --bucket sleep-planner-test-1" + region},
+		"delete-role":                       {"aws iam delete-role --role-name sleep-planner"},
+		"delete-role-policy":                {"aws iam delete-role-policy --role-name sleep-planner --policy-name add-backups"},
+		"delete-instance-profile":           {"aws iam delete-instance-profile --instance-profile-name sleep-planner"},
+		"remove-role-from-instance-profile": {"aws iam remove-role-from-instance-profile --instance-profile-name sleep-planner --role-name sleep-planner"},
+		"terminate-instances": {
+			"aws ec2 modify-instance-attribute --instance-id i-new --no-disable-api-termination" + region,
+			"aws ec2 terminate-instances --instance-ids i-new" + region,
+			"aws ec2 wait instance-terminated --instance-ids i-new" + region,
+		},
+		"release-address": {"aws ec2 release-address --allocation-id eipalloc-new" + region},
+	}
+	for made, u := range undo {
+		if len(undoLines[u]) == 0 {
+			t.Fatalf("no whole undo line known for %s (%s)", made, u)
+		}
+	}
 	good := awsCreate(t, "yes")
 	if good.code != 0 || len(good.writes) < 14 {
 		t.Fatalf("the good run: exit %d, %d writing calls, want 0 and 14 or more\n%s", good.code, len(good.writes), good.out)
@@ -753,6 +802,13 @@ func TestEC2CreateUndo(t *testing.T) {
 		for _, c := range r.writes[:n-1] {
 			if u, ok := undo[c[2]]; ok {
 				want = append([]string{u}, want...)
+			}
+		}
+		for _, op := range want {
+			for _, l := range undoLines[op] {
+				if !slices.Contains(strings.Split(r.out, "\n"), "  "+l) {
+					t.Errorf("call %d (%s) fails: no undo line %q\n%s", n, failed, l, r.out)
+				}
 			}
 		}
 		all := regexp.MustCompile(`(?m)^\s*aws \S+ (\S+)( \S+)?`)
@@ -875,6 +931,10 @@ func TestEC2Backup(t *testing.T) {
 			r := newStubs(t, map[string]string{"docker": dockerStub, "aws": awsUploadStub, "sleep": "exit 0"})
 			dir := filepath.Join(r.dir, "backups")
 			old := oldPairs(t, dir, 9)
+			// What a power loss leaves: health data that no later run would count or prune.
+			if err := os.WriteFile(filepath.Join(dir, ".new-20200101T083000Z-1.dump"), []byte("left"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			code, out := r.run(t, "backup.sh", append([]string{"BACKUP_DIR=" + dir, "BACKUP_BUCKET=b1", "BACKUP_REGION=ca-central-1"}, c.env...))
 			if (code == 0) != c.code0 {
 				t.Errorf("exit %d, want success %v\n%s", code, c.code0, out)
@@ -934,7 +994,11 @@ func TestEC2Backup(t *testing.T) {
 				if u[1] != "s3api" || u[2] != "put-object" || opt(u, "--bucket") != "b1" || opt(u, "--if-none-match") != "*" || opt(u, "--region") != "ca-central-1" {
 					t.Errorf("upload %q, want s3api put-object to b1 with --if-none-match * and the region", u)
 				}
-				keys[opt(u, "--key")] = true
+				key := opt(u, "--key")
+				keys[key] = true
+				if want := filepath.Join(dir, strings.TrimPrefix(key, "db/")); opt(u, "--body") != want {
+					t.Errorf("%s is sent from %q, want %q", key, opt(u, "--body"), want)
+				}
 			}
 			if c.uploads == 2 && (!keys["db/"+newest+".dump"] || !keys["db/"+newest+".counts"]) {
 				t.Errorf("upload keys %v, want db/%s.dump and .counts", keys, newest)
@@ -998,7 +1062,7 @@ case "$all" in
 " run "*) echo c1 ;;
 " rm "*) : ;;
 *" pg_isready "*) : ;;
-*" pg_restore "*) cat > /dev/null; [ "${FAIL:-}" = restore ] && exit 1 ;;
+*" pg_restore "*) cat > "$STUB_DIR/restored"; [ "${FAIL:-}" = restore ] && exit 1 ;;
 *" psql "*) cat > /dev/null; printf '%b' "$COUNTS" ;;
 *) echo "unexpected docker call: $*" >&2; exit 9 ;;
 esac
@@ -1009,9 +1073,11 @@ func TestEC2RestoreCheck(t *testing.T) {
 	for _, c := range []struct {
 		name, counts, fail string
 		noCounts, empty    bool
+		older              bool // the older copy, named as the argument
 		ok                 bool
 	}{
 		{name: "same", counts: saved, ok: true},
+		{name: "older copy named", counts: `users 99\n`, older: true, ok: true},
 		{name: "one count off", counts: `newest_migration 0012\nnights 4\nusers 2\n`},
 		{name: "one table gone", counts: `newest_migration 0012\nusers 2\n`},
 		{name: "restore fails", counts: saved, fail: "restore"},
@@ -1037,7 +1103,15 @@ func TestEC2RestoreCheck(t *testing.T) {
 					write("20200102T083000Z.counts", strings.ReplaceAll(saved, `\n`, "\n"))
 				}
 			}
-			code, out := r.run(t, "restore-check.sh", []string{"BACKUP_DIR=" + dir, "COUNTS=" + c.counts, "FAIL=" + c.fail})
+			var args []string
+			dump := "new"
+			if c.older {
+				args, dump = []string{filepath.Join(dir, "20200101T083000Z.dump")}, "old"
+			}
+			code, out := r.run(t, "restore-check.sh", []string{"BACKUP_DIR=" + dir, "COUNTS=" + c.counts, "FAIL=" + c.fail}, args...)
+			if got, _ := os.ReadFile(filepath.Join(r.dir, "restored")); c.ok && string(got) != dump {
+				t.Errorf("restored %q, want the bytes %q", got, dump)
+			}
 			same := slices.Contains(strings.Split(strings.TrimSpace(out), "\n"), "SAME")
 			if (code == 0) != c.ok || same != c.ok {
 				t.Errorf("exit %d, SAME %v, want ok %v\n%s", code, same, c.ok, out)
@@ -1084,7 +1158,8 @@ func TestEC2IgnoreFiles(t *testing.T) {
 		}
 		return cmd.ProcessState.ExitCode(), string(out)
 	}
-	for _, f := range []string{".env", ".env.swp", ".env.bak", ".env~", ".env.production", ".env copy", "web/.env.local", "gateway/.env.swp", "deploy/ec2/env", "deploy/ec2/backup.env"} {
+	for _, f := range []string{".env", ".env.swp", ".env.bak", ".env~", ".env.production", ".env copy", "web/.env.local", "gateway/.env.swp", "deploy/ec2/env", "deploy/ec2/backup.env",
+		"#.env#", ".#.env", "prod.env", "prod.env.bak", "deploy/ec2/env.bak", "deploy/ec2/env.swp", "deploy/ec2/.env.swp", "deploy/ec2/backup.env.bak"} {
 		// -v also prints a "!" line that un-ignores, so the pattern is read too.
 		code, out := check(f)
 		if code != 0 || !strings.HasPrefix(out, ".gitignore:") || strings.Contains(strings.SplitN(out, "\t", 2)[0], ":!") {
@@ -1104,7 +1179,7 @@ func TestEC2IgnoreFiles(t *testing.T) {
 			t.Errorf(".dockerignore line %q lets something back in", l.text)
 		}
 	}
-	for _, want := range []string{"**/.env*", "demo", ".git"} {
+	for _, want := range []string{"**/.env*", "**/*.env*", "deploy/ec2/env*", "demo", ".git"} {
 		if !slices.Contains(di, want) {
 			t.Errorf(".dockerignore %q lacks %s", di, want)
 		}
@@ -1176,6 +1251,10 @@ func TestEC2Guides(t *testing.T) {
 	}
 	if with != 2 || without != 1 || !strings.Contains(before, "AccessDenied") {
 		t.Errorf("SETUP.md, before step 7: %d put-object with --if-none-match and %d without, want 2 and 1, and the word AccessDenied", with, without)
+	}
+	// Old tokens and open invites come over with the rows, and must be closed before the gateway is reachable.
+	if miss := inOrder(guides["DATA-MOVE.md"], "sp stop gateway worker", "DROP SCHEMA", "pg_restore", "echo SAME", "gateway migrate", "ON_ERROR_STOP=1", "after-restore.sql", "sp up -d"); miss != "" {
+		t.Errorf("DATA-MOVE.md: %q is missing or out of order", miss)
 	}
 	if miss := inOrder(guides["BACKUP.md"], "sp stop gateway worker", "pg_dump", "DROP SCHEMA", "pg_restore", "--single-transaction --exit-on-error", "ON_ERROR_STOP=1", "after-restore.sql", "PLANNER=none", "sp up -d"); miss != "" {
 		t.Errorf("BACKUP.md: %q is missing or out of order", miss)
