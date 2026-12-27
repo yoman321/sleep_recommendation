@@ -55,6 +55,12 @@ func LoadPage(dir string) (*Page, error) {
 		return nil, err
 	}
 	folder := filepath.Join(dir, "assets")
+	// ReadDir follows a link, so the folder itself is checked first.
+	if fi, err := os.Lstat(folder); err != nil {
+		return nil, err
+	} else if !fi.IsDir() {
+		return nil, fmt.Errorf("%s: not a plain folder", folder)
+	}
 	entries, err := os.ReadDir(folder)
 	if err != nil {
 		return nil, err

@@ -107,11 +107,11 @@ None open. The user's answers, 2026-12-26, passed on by the main session: **U1 y
 
 ## Build notes
 
-Choices made while building, 2026-12-26. None changes a gate.
+Choices made while building, 2026-12-26.
 
 1. D3 says BuildKit skips the node stage for the default image. True for both compose files (Compose 2.40 builds with BuildKit; no `npm ci` in either log). Plain `docker build` without buildx, as on homeserver, uses the legacy builder, which runs every stage; the image is the same, the build is slower.
 2. G5's bad-folder child has a 20 s limit, not 1 minute.
-3. G6's `web/public` check reads the folder and takes "missing" from the error, because the repo's `node:fs` shim has no `existsSync`.
+3. G6's `web/public` guard changed after the gates commit, for types only: the repo's `node:fs` shim has no `existsSync`, so it reads the folder and takes "missing" from the error's `ENOENT`. Any other error still fails it. G2 gained one case in the build review: `assets` itself a symlink.
 4. `retryAfter` and `invite_code` were not stubbed: tests run without types, so they failed on values.
 
 ## Review round 1

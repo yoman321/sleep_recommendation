@@ -176,6 +176,15 @@ func TestLoadPageRefuses(t *testing.T) {
 		{"only a dotfile", map[string]string{"index.html": pageHTML, "assets/.DS_Store": "x"}, nil, "assets"},
 		{"a source map", map[string]string{"index.html": pageHTML, "assets/a.js": pageJS, "assets/a.js.map": "{}"}, nil, "a.js.map"},
 		{"an asset symlink", ok, func(t *testing.T, dir string) { link(t, dir, "assets/x.js") }, "x.js"},
+		{"assets a symlink", ok, func(t *testing.T, dir string) {
+			real := filepath.Join(t.TempDir(), "elsewhere")
+			if err := os.Rename(filepath.Join(dir, "assets"), real); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(real, filepath.Join(dir, "assets")); err != nil {
+				t.Fatal(err)
+			}
+		}, "assets"},
 		{"a sub-folder", map[string]string{"index.html": pageHTML, "assets/a.js": pageJS, "assets/sub/b.js": pageJS}, nil, "sub"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -34,8 +34,8 @@ test("G6 guard: only index.html, scripts and styles, with nothing inline and not
   let inPublic: string[] = [];
   try {
     inPublic = readdirSync(join(root, "public"), { recursive: true });
-  } catch {
-    // no such folder: what we want
+  } catch (e) {
+    if ((e as { code?: string }).code !== "ENOENT") throw e; // no such folder is what we want
   }
   assert.deepEqual(inPublic, [], "web/public is copied as is, and LoadPage does not serve it");
 

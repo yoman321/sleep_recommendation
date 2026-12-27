@@ -38,7 +38,7 @@ Three `feature` tasks, one after another:
 - `PLANNER_BATCH` on by default: the night's first plan goes in a batch (stored by ~90 min after `PLAN_AT_LOCAL` at worst).
 - `sleep_planner` holds the user's real Oura data; tests use `sleep_planner_test`. A paid test run uses its own scratch database (`sleep_planner_try`).
 - Phone app: Expo; others get an Android APK, iPhone users the web page from a link (no paid Apple account).
-- Auto-merge is on for the repo, with the `checks` job required on `main` (`docs/project.md`, "Auto-merge").
+- Auto-merge: the repo setting is on, with the `checks` job required on `main` (`docs/project.md`, "Auto-merge"). Agents keep it off until `AGENTS.md` has the line that allows it (Needs the user, 10).
 - Shared skills and agents live in the agent kit, not this repo. A change to them is made there, never by PR here.
 - homeserver has no Go or Node: run the toolchain in Docker (`docs/gotchas.md`, last entry). The Mac's sandbox notes are there too.
 
@@ -60,8 +60,10 @@ Three `feature` tasks, one after another:
 7. On or after 2026-12-22: claim the Max plan's API credits.
 8. Old merged branches on GitHub may be deleted.
 9. The phone app was never tried on a real phone: Expo Go (README, "Phone app"), and check its clock times there.
+10. Auto-merge: `cp /home/dev/agent-kit/AGENTS.md AGENTS.md` on a branch, then merge it (agents are denied that file). Until that line is on `main`, auto-merge stays off.
 
 ## Open work
 
+- Add `Auto-merge` to the "read this file by heading" line in `docs/project.md`, "Agents and skills".
 - `BACKLOG.md`. Phase 4 of `plans/day-plan.md`: the real run against the real calendar.
 - The worker checks once a minute (`TICK_SECONDS = 60`); a direct model call takes ~80 s.
