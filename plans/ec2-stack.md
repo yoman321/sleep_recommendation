@@ -402,3 +402,21 @@ Decided by the building session, not the planner: four small fixes that do not o
 ## Defect found while building (graded in round 4)
 
 B3 and B6 ran the guide's commands with Ubuntu 26.04's own `aws` (2.31.35, on Python 3.14.4). Every paged `s3api` command stops with "badly formed help string" and exit 255 before it asks AWS: Python 3.14 checks the help texts of the arguments, and one has a bare `%`. So step 6's `list-objects-v2` would never say `AccessDenied`. `put-object`, `get-object`, `delete-object` and `aws s3 ls` work. The change: D4 step 6 and G9 use `aws s3 ls s3://$B/db/`, which needs the same right (`s3:ListBucket`), and G9 refuses any `s3api list-` command before step 7. `aws-create.sh` and "Turn it all off" run in CloudShell, which has AWS's own build; both ran whole in B5 on `amazon/aws-cli` 2.44.8.
+
+## Review round 4
+
+The defect fix above only. invariants: no findings. gates: no findings (it had no shell to read the old test; the change swaps one required string and adds one refusal, `git show a0a1a37 -- gateway/cmd/gateway/ec2_test.go`). scope: no findings.
+
+## Decisions round 4
+
+Nothing to decide. The changed gate was seen failing on the old guide, then passing.
+
+## Build check results (2026-12-26, dev's rootless Docker, made-up data)
+
+- **B1** pass: real Caddy 2.11.9 with its own test certificate. One HSTS on page, asset, API and 502; http gives 308; asset gzipped, API not; sign-up without a code refused; 12 logins with a false `X-Forwarded-For` give ten 400 and two 429, a second address gets 400; the 502 log holds no path and no caller address.
+- **B2** pass: from an empty folder the database is healthy before the gateway starts; migrations 0001 to 0012 applied; a worker pass exits 0.
+- **B3** pass: 1229 of 2400 `manual_logs` rows were in the copy taken mid-write, and the restored copy matched its counts (`SAME`). Failed `pg_dump`: non-zero, 0 uploads, 18 of 18 old files left. After the real restore: old tokens 401, reset code 400, used and open invites 403, 0 live `oauth_states`, old password signs in, new one does not, only the deleted user listed, their rows 0, the lost user's 300 rows back.
+- **B4** pass: a source at 0011, equal counts, then the gateway applied 0012.
+- **B5** pass against moto (`amazon/aws-cli` 2.44.8): with the fixed address refused, the 10 printed lines left only the other machine; the whole run made every piece; a second run was refused; "Turn it all off" left only the other machine.
+- **B6** pass: the guide's install steps in `ubuntu:26.04` (Docker 29.1.3, Compose 2.40.3, Caddy 2.11.9), `caddy validate`, `systemd-analyze verify`; the `.env` marker is in no image, build stage or log.
+- **Not checked, no AWS here:** S3 really refusing the machine (`SETUP.md` step 6 does it before the data moves), the arm64 build on the machine, Let's Encrypt, real mail, Oura and Google consent.

@@ -2,7 +2,7 @@
 
 Work not yet started. Roughly in build-plan order.
 
-- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs the public HTTPS URL (`deploy/homeserver`, `plans/public-api.md`).
+- Oura webhooks: subscriptions, GET challenge, `x-oura-signature` check. Needs the public HTTPS URL (`deploy/ec2`, `plans/ec2-stack.md`).
 - Scheduled sync phase 5 (`plans/oura-scheduled-sync.md`): check a real `daily` run on the user's ring. Needs a human.
 - Web app: show Oura permission errors and notices, with their `action_url` as a button.
 - Disconnect that also revokes the token at Oura.
@@ -112,6 +112,11 @@ Work not yet started. Roughly in build-plan order.
   - Account lockout used as a DoS: a caller on many IPs can keep a known email's login locked.
   - A healthcheck for the distroless gateway container (it has no shell or curl).
   - An OAuth return deep link for the phone: the Oura and Google callbacks end on the web page (or JSON with no page), not in the app. The phone opens no consent link today.
-  - Deleting the Mac's copy of the data, once the homeserver copy has run a while (`deploy/homeserver/DATA-MOVE.md`).
   - TLS inside the gateway; Tailscale Funnel or Cloudflare Tunnel instead of Caddy (not chosen, U2).
+- Out of `plans/ec2-stack.md`:
+  - Android APK, built with `EXPO_PUBLIC_API_URL=https://<name>.duckdns.org`. Next task, once the address is live.
+  - Soft delete (the user, 2026-12-26): "mark as delete insted (tombstone), and every 2 months we will run a script to delete tombstone data". Its own task: it changes the delete rule under Invariants and the phone's Privacy words with it. Those words say "at once" today, but backups already keep a deleted person's rows for up to about 30 days.
+  - An alert when a nightly backup fails. Until then `deploy/ec2/BACKUP.md` says how to look.
+  - Deleting the Mac's copy of the data, once the EC2 copy has run a while (`deploy/ec2/DATA-MOVE.md`).
+  - Removing `deploy/homeserver/` and its tests, once EC2 is live.
 - Out of `plans/public-web.md`: gzip in the gateway (until then the HTTPS edge compresses `/assets/*`); a favicon (needs `LoadPage` and its gate changed too).
