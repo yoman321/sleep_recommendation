@@ -1,6 +1,6 @@
 # ec2-stack
 
-_Status: draft 2026-12-26. Risk: high._
+_Status: frozen 2026-12-26. Risk: high._
 
 Asked by the user, 2026-12-26: "I plan to run this as an ec2 instance, normally fe and be can be on the instance, but the phone app might not be able to be there"; "EC2 replaces homeserver. I start the build for EC2. Real data goes there, not to homeserver"; "Start EC2 setup. I start it now, and it also makes git ignore copies like .env.swp".
 
@@ -78,7 +78,7 @@ The user runs it in AWS CloudShell.
   1. The AWS account, check or make: the **Paid plan** (the free plan closes itself after 6 months and the data is lost), MFA, a free budget alert.
   2. `aws-create.sh`; the DuckDNS name pointed at the Elastic IP, once.
   3. 2 GB swap, updates, the apt packages (`docker.io docker-compose-v2 docker-buildx awscli`), Caddy's repo, a root-owned checkout in `/opt/sleep-planner`.
-  4. The two settings files: `/etc/sleep-planner/env`, and `/etc/sleep-planner/backup.env` (0600) with its two lines, `BACKUP_BUCKET=` and `BACKUP_REGION=`. The Oura and Google return addresses, build, start, Caddy.
+  4. The two settings files: `/etc/sleep-planner/env`, and `/etc/sleep-planner/backup.env` (0600) with its two lines, `BACKUP_BUCKET=` and `BACKUP_REGION=`. The `SMTP_*` values come from the Mac's `.env`: without them sign-up and Forgot password answer 503, and the user could not sign in after the move. The Oura and Google return addresses, build, start, Caddy.
   5. Checks from outside: headers, http 308, 403 without an invite, the 12-call limit test, `GET /v1/demo` says `false`.
   6. The backup: link the two units into `/etc/systemd/system`, `systemctl daemon-reload`, `systemctl enable --now sleep-backup.timer`; a first run with `systemctl start sleep-backup.service`; `restore-check.sh`; then the permission check from the machine, with a scratch object under `db/`: `put-object --if-none-match '*'` works; the same again is refused, as the name exists; `put-object` on that name **without** the header must say `AccessDenied` (only this proves the role's condition); so must `get-object`, `list-objects-v2` and `delete-object`. End with `systemctl list-timers sleep-backup.timer`.
   7. `DATA-MOVE.md`, then a backup and `restore-check.sh` again.
@@ -87,10 +87,10 @@ The user runs it in AWS CloudShell.
   A table gives each piece's reason, cost and who can reach it, dated, with AWS's URLs and D2's two prices, plus cents for S3. The first build is slow: standard credits start at zero.
 - **`DATA-MOVE.md`**: homeserver's steps with `sudo sp` and the new `rowcounts.sql` on both sides. The Mac's gateway and worker stop for good; the server's still-empty schema is dropped; `pg_restore --single-transaction --exit-on-error`, so a failure leaves nothing half in. Same `TOKEN_ENC_KEY`. Last, `demo/snapshot.jsonl` (real health data, staged in a 0700 folder) goes to `/var/lib/sleep-planner/demo/`: folder 0755, file 0644, as the gateway runs as uid 65532. Restart the gateway; `GET /v1/demo` says `true`. Then the user's own way in: `gateway user list`, `gateway user set-email --user <id> --email <address>`, Forgot password.
 - **`BACKUP.md`**: see that last night's ran; restore for real, here or on a new machine (new `NAME` and `BUCKET`), fetching from S3 with the user's own sign-in. `TOKEN_ENC_KEY` is not in a backup: keep it in a password manager. The order of a real restore:
-  1. Stop the gateway and the worker. If the live database answers, save a safety `pg_dump` and, with `psql`, `SELECT id, created_at FROM users` (`user list` stops at 1000), both 0600 in a 0700 folder outside `BACKUP_DIR`. Go on only if both worked.
+  1. Stop the gateway and the worker. If the live database answers, save a safety `pg_dump` and, with `psql`, `SELECT id, created_at FROM users` (`user list` stops at 1000), both 0600 in a 0700 folder outside `BACKUP_DIR`. If the dump fails (a damaged database), stop `db` and copy `/var/lib/sleep-planner/pg` there instead; the guide says how to put it back.
   2. Drop and create `public`; `pg_restore --single-transaction --exit-on-error`; `psql -v ON_ERROR_STOP=1` with `after-restore.sql`. Go on only if each exits 0; if not, the safety dump goes back in the same way.
   3. Show the restored ids the saved list lacks. They were deleted since, or lost: maybe the reason for the restore. Run `DELETE FROM users WHERE id = '<id>';` only for those the user knows were deleted on purpose. With no saved list, later deletions cannot be known, and the guide says so.
-  4. Set `PLANNER=none`, then start. An AI opt-out made after the copy is lost: `claude` goes back on only once people have checked that setting.
+  4. Set `PLANNER=none`, then `sudo sp up -d` (never `sp start`, which keeps the old settings), and see that `sudo sp exec worker printenv PLANNER` prints `none`. An AI opt-out made after the copy is lost: `claude` goes back on only once people have checked that setting.
   5. Tell people: sign in again; a password changed after the copy is the old one again, so reset it. A user with no email needs `user set-email` or `token create`. Oura or Google may need connecting again.
   6. On a new machine, copy the demo file as in `DATA-MOVE.md`. Once all is well, delete the safety folder: it is health data.
 
@@ -134,16 +134,16 @@ The user runs it in AWS CloudShell.
   - It never names `/etc/sleep-planner/env`; both scripts' default is `/var/backups/sleep-planner`, and no unit names `BACKUP_DIR`. Units: `OnCalendar=*-*-* 08:30:00 UTC`, `Persistent=true`, `Type=oneshot`, `EnvironmentFile=/etc/sleep-planner/backup.env`.
 - **G7 `restore-check.sh`:** equal counts: 0 and `SAME`. One count off, a failed restore, no dump or no `.counts`: non-zero. Each started container gets 1 `rm -f -v`. `--network none`; no call names `sleep-planner-db-1`.
 - **G8 ignore files:** `git -c core.excludesFile=/dev/null check-ignore --no-index` exits 0 (and with `-v` names `.gitignore` as the source, not the machine's own ignore files) for `.env`, `.env.swp`, `.env.bak`, `.env~`, `web/.env.local`, `gateway/.env.swp`, `deploy/ec2/env`, `deploy/ec2/backup.env`; 1 for `.env.example`, `deploy/ec2/env.example`. `.dockerignore` has `**/.env*` and `demo`, and no `!` line.
-- **G9 guides:** every `deploy/ec2/` file the 3 guides name exists; homeserver's 3 guides name `deploy/ec2/SETUP.md` in their first 3 lines. `SETUP.md` holds, before the step that runs `DATA-MOVE.md`: `enable --now sleep-backup.timer`, two `put-object` commands with `--if-none-match` and one without, `AccessDenied`, `get-object`, `list-objects-v2`, `delete-object`. `BACKUP.md` holds, in this order: the stop, `pg_dump`, `DROP SCHEMA`, `pg_restore` with both flags, `ON_ERROR_STOP=1` with `after-restore.sql`, `PLANNER=none`, the start.
+- **G9 guides:** every `deploy/ec2/` file the 3 guides name exists; homeserver's 3 guides name `deploy/ec2/SETUP.md` in their first 3 lines. `SETUP.md` holds, before the step that runs `DATA-MOVE.md`: `enable --now sleep-backup.timer`, two `put-object` commands with `--if-none-match` and one without, `AccessDenied`, `get-object`, `list-objects-v2`, `delete-object`. `BACKUP.md` holds, in this order: the stop, `pg_dump`, `DROP SCHEMA`, `pg_restore` with both flags, `ON_ERROR_STOP=1` with `after-restore.sql`, `PLANNER=none`, `sp up -d`.
 - *Guard* `TestEC2Scanners`: a good copy passes G1-G3's checks; one broken copy per rule fails. homeserver's tests pass unchanged.
 
 **Build checks**, local Docker, made-up data. An override file in scratch changes the data paths and takes a free 127.0.0.1 port, never 8080.
 - **B1** The stack behind real Caddy 2.11 (`tls internal`): page 200; assets gzipped, API answers not; 1 HSTS header on page, API and 502; http 308; 12 logins with fake `X-Forwarded-For` give ten 400, two 429, and a second address 400. With the gateway stopped, a call from a named address that is not loopback, with a marker id, query and header, gives 502; Caddy's output holds `502` but none of the three markers, nor that address.
 - **B2** From an empty data folder: the gateway starts only once `db` is healthy, and a worker pass finishes.
 - **B3** `backup.sh` while rows are being written, then `restore-check.sh`: `SAME`. With real Postgres, 9 old pairs and a `pg_dump` that fails: non-zero, 0 uploads, all 9 left.
-  The restore in `BACKUP.md`: a reset code is asked for before the copy. After it, that code is used, one user logs out, one invite is used, one user deletes the account, and one user's rows are lost by mistake. After the restore: both old tokens give 401, the reset code the bad-code 400, the used invite and an open one 403; 0 live rows in `oauth_states`; the password from before the copy signs in, as the guide warns; the deleted user, once chosen, has 0 rows; the lost user's rows are back.
+  The restore in `BACKUP.md`: before the copy there are two tokens, two open invites, a reset code and an `oauth_states` row good for a day. After it, that code is used, one user logs out, one invite is used, one user deletes the account, and one user's rows are lost by mistake. After the restore: both old tokens give 401, the reset code the bad-code 400, the used invite and an open one 403; 0 live rows in `oauth_states`; the password from before the copy signs in, as the guide warns; the deleted user, once chosen, has 0 rows; the lost user's rows are back.
 - **B4** Data move from a second Postgres at migration 0011: equal counts, then the gateway applies 0012.
-- **B5** `aws-create.sh` against moto, next to another instance. Then once more with the Elastic IP call forced to fail: running the printed undo lines leaves only that other instance.
+- **B5** `aws-create.sh` against moto, next to another instance (a shim answers the Ubuntu 26.04 image look-up, which moto does not have). Then once more with the Elastic IP call forced to fail: running the printed undo lines leaves only that other instance.
 - **B6** In `ubuntu:26.04`: the apt packages and Caddy 2.11 install, `systemd-analyze verify` passes. A marker in `gateway/.env` is in no image, build stage or log.
 
 ## Assumptions
@@ -369,3 +369,32 @@ All 17 applied, 2 of them another way. No new Stop-and-ask item: nothing is eras
 3. **Applied.** See invariants #3. The safety folder is deleted once all is well.
 4. **Applied.** `BACKUP.md` step 6.
 5. **Applied.** `DATA-MOVE.md` ends with `user list`, `user set-email` and Forgot password.
+
+## Review round 3
+
+### invariants
+
+1. **Medium.** D4 `BACKUP.md`, restore order, step 4 ("Set `PLANNER=none`, then start").
+   Why: step 1 stops the gateway and the worker but keeps their containers, and "start" names no command. `sp start` (`docker compose start`) restarts the old containers with the environment they were made with, so editing `/etc/sleep-planner/env` changes nothing. The worker then runs with `PLANNER=claude` and can send a person whose opt-out was lost to a model. That breaks "A person whose `settings.ai_advice` is not missing or `true` is never sent to a model", the case `PLANNER=none` was added for. G9 asks only for "`PLANNER=none`, the start".
+   Smallest fix: step 4 names `sudo sp up -d` (which recreates a container whose settings changed), never `sp start`, and checks `sudo sp exec worker printenv PLANNER` prints `none`. G9 requires `up -d` as the start.
+
+### gates
+
+1. **Medium. B3, D3 `after-restore.sql`: two of the closing statements can be missing and B3 still passes.**
+   Why: only the reset code is said to exist before the copy. No `oauth_states` row is ever made, so "0 live rows in `oauth_states`" holds with no `UPDATE oauth_states` at all. The invites are listed under "After it" ("one invite is used"; "an open one" has no time). An invite made after the copy is not in the restored database, so it gets 403 with no `UPDATE invite_codes`. A token made after the copy gets 401 the same way.
+   Smallest fix: B3 makes both tokens, both invites and one `oauth_states` row with `expires_at` well after the end of the run before the copy. After the copy it only logs out, uses one invite and uses the code. The checks after the restore stay as written.
+
+### scope
+
+1. **low** | D4 `BACKUP.md`, restore order, step 1 | "Go on only if both worked" blocks the restore when the live database answers but cannot be dumped (a damaged table or page makes `pg_dump` fail). That is one of the cases a restore is for, and the guide gives no other way on. | Add one line: if either fails, stop `db`, copy `/var/lib/sleep-planner/pg` into the safety folder as the safety copy (and say how to put it back), then go on. Say there is then no saved list unless the `SELECT` worked.
+
+2. **low** | D4 `SETUP.md` step 4, `DATA-MOVE.md` last step | The new login step ends with Forgot password, which answers 503 without SMTP (`deploy/homeserver/DEPLOY.md` step 4). `compose.yaml` does not require the `SMTP_*` values (G1's `:?` list), and no step of D4 says to fill them or checks that mail arrives. The user can finish the move and have no way to sign in to their own data. | In `SETUP.md` step 4, say to copy the `SMTP_*` values from the Mac's `.env`, and that without them sign-up and Forgot password answer 503.
+
+## Decisions round 3
+
+Decided by the building session, not the planner: four small fixes that do not overlap, so no cross-check round either. Round 3 is the last.
+
+- invariants #1 **Applied.** Step 4 names `sudo sp up -d` and the `printenv` check; G9 wants `sp up -d`.
+- gates #1 **Applied.** B3 makes the tokens, invites, code and `oauth_states` row before the copy.
+- scope #1 **Applied.** A failed safety dump falls back to a copy of the data folder.
+- scope #2 **Applied.** `SETUP.md` step 4 fills `SMTP_*` and says why.
