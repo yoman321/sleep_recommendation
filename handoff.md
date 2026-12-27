@@ -11,6 +11,11 @@ Three `feature` tasks, one after another:
 2. **EC2 stack and guide**: `deploy/ec2/`, Caddy, moving the data. Starts from the list below.
 3. **Android APK**, once the address is live. iPhone users open the web page.
 
+## In progress: ec2-stack (branch `claude/ec2-stack-372e5b`, plan `plans/ec2-stack.md`, risk high)
+
+- User answers U1-U4 are in the plan. #50 is merged; this branch is on `main`.
+- Grading round 1 graders: invariants `ae2e9982e10f1d84f`, gates `a241e65ff154e2fb1`, scope `a111008b9deee21f9`; planner `ad4bdb8ca7a61d8eb`.
+
 ## Current work: public-web (branch `public-web`, plan `plans/public-web.md`, risk high)
 
 - The gateway serves the built page itself when `WEB_DIR` names a build. Oura and Google consent then return to `PUBLIC_URL`. Both sign-up forms have "Invite code". A 429 says how long to wait.

@@ -17,7 +17,7 @@ Asked by the user, 2026-12-26: "I plan to run this as an ec2 instance, normally 
 1. No stack runs page, API, worker and Postgres on one small machine, so the planner works only near the Mac.
 2. A hand-clicked AWS setup is easy to get wrong (open SSH, public bucket, surprise bill), and clicks cannot be tested.
 3. EC2 has no backup: a lost disk loses the health data for good.
-4. No guide goes from an empty AWS account to a working page with the real data.
+4. No guide goes from the user's AWS account to a working page with the real data. That account already runs another app, phonetic chess, which must not be touched.
 5. `.env.swp` and other copies of `.env` can be committed to this public repo or sent into an image build.
 
 **Done when** G1-G9 and B1-B6 pass, verify exits 0, and the D6 docs are updated. Agents create nothing in AWS.
@@ -29,59 +29,76 @@ New files go in `deploy/ec2/`. Scripts are `#!/bin/bash` and work in bash 3.2 (t
 ### D1 The stack (goal 1)
 - **`compose.yaml`**, project `sleep-planner`: `gateway` (`target: with-web`), `worker`, `db`. Settings by name, no `env_file`, split as on homeserver: no `ANTHROPIC_API_KEY` in the gateway; no SMTP, OAuth secret or `TOKEN_ENC_KEY` in the worker. `TRUSTED_PROXIES` is left out: its default covers Docker's bridge.
   - One fixed port, `127.0.0.1:18471:8080`, so it cannot drift from the Caddyfile.
-  - Data in `/var/lib/sleep-planner/pg`, and `/var/lib/sleep-planner/demo` read-only.
+  - Data mounts, exactly two: `/var/lib/sleep-planner/pg:/var/lib/postgresql/data` and `/var/lib/sleep-planner/demo:/demo:ro`, with `DEMO_SNAPSHOT: /demo/snapshot.jsonl` in the gateway. No file there: the demo is off.
+  - `restart: unless-stopped` on all 3, so a reboot brings the app back. The gateway and the worker wait for `db` to be `service_healthy`.
   - gateway 256m / 0.5 cpu, worker 768m / 1.0, db 512m / 0.5: 1536m and 2.0 in all, leaving the system about 0.5 GB.
   - `json-file` logs, 3 files of 10m. Healthcheck `pg_isready -h 127.0.0.1`: Postgres's first-start server listens on the socket only and must not count as ready.
 - **`env.example`** is copied to `/etc/sleep-planner/env` (root, 0600), outside the checkout, so never in git or a build. It says: `openssl rand -hex 24` for `DB_PASSWORD` (base64's `/` and `+` break the URL); single quotes around a value with `$` or `#`, which Compose would change.
 - **`sp`** sets `COMPOSE_PARALLEL_LIMIT=1` (one image build at a time on 2 GB) and runs `docker compose --env-file /etc/sleep-planner/env -f /opt/sleep-planner/deploy/ec2/compose.yaml "$@"`. `SP_ENV` and `SP_DIR` move both paths for tests. Linked from `/usr/local/bin/sp`.
 - **`Caddyfile`**: site `PUBLIC_HOST`, `encode /assets/* gzip`, the HSTS `header`, one `reverse_proxy 127.0.0.1:18471` with `header_down -Strict-Transport-Security` inside. Caddy adds the gateway's HSTS to its own; dropping the gateway's leaves exactly one, on Caddy's own 502 too. `protocols h1 h2`, since UDP 443 is closed. No `trusted_proxies`, access log, CSP or `Cache-Control`.
+  - Caddy also logs each failed proxy call (every 502 during an update) with its path, query, headers and address: user ids and OAuth codes. So the global options hold `log default { output stderr` and `format filter { wrap json`, `fields { request delete } } }`. It drops the whole request and keeps the status and the cause (tested on 2.11.9, 2026-12-26).
 
 ### D2 `aws-create.sh` (goal 2)
 The user runs it in AWS CloudShell.
-- **Inputs:** `HOME_IP`, `SSH_PUBLIC_KEY` (file), `BUCKET`, `REGION` (`ca-central-1`, or `us-east-1`), `SIZE` (`t4g.small`, or `t4g.medium`), `NAME` (`sleep-planner`). Only regions and sizes whose price was checked. Bad input stops before any AWS call.
-- **First** it stops if a piece named `NAME` or the bucket exists, or there is no default VPC. Then it prints the monthly cost and needs a typed `yes`.
+- **Inputs:** `SSH_FROM` (1 to 5 different public IPv4 addresses, commas between), `SSH_PUBLIC_KEY` (file), `BUCKET`, `REGION` (`ca-central-1`, or `us-east-1`), `SIZE` (`t4g.small`, or `t4g.medium`), `NAME` (`sleep-planner`). Only regions and sizes whose price was checked. Bad input stops before any AWS call.
+- **First** it stops if a piece named `NAME` or the bucket exists, or there is no default VPC. Then it prints the monthly cost and needs a typed `yes`. For a `t4g.small` it prints both prices, since AWS's 750 free hours are shared by the whole account and phonetic chess's `t4g.small` likely uses them up: about $19.70 in Canada or $18.30 in US East; about $6.30 or $6.05 until 2027-12-31 only if no other `t4g.small` runs. A `t4g.medium`: about $33.20 or $30.60.
+- **It touches nothing it did not make.** Every piece is new, named and tagged `NAME`. A writing call names only an id this run got back, `NAME` or `BUCKET`.
 - **Makes**, the paid pieces last:
-  1. Security group: TCP 80 and 443 from `0.0.0.0/0`, TCP 22 from `HOME_IP/32`, nothing else.
+  1. Security group: TCP 80 and 443 from `0.0.0.0/0`, TCP 22 from each `SSH_FROM` address as `/32` (U6), nothing else.
   2. Key pair, from the public key.
-  3. Bucket: public access blocked, SSE-S3, TLS-only policy, lifecycle (D3). No versioning.
-  4. Role and instance profile: only `s3:PutObject` on `arn:aws:s3:::<bucket>/db/*`, and only with the `s3:if-none-match` header (D3).
-  5. Instance: Ubuntu 26.04 arm64 from its SSM parameter; encrypted 30 GB gp3 on the image's own root device name; IMDSv2 required, hop limit 1, so containers cannot take the role's keys; `CpuCredits=standard`, as T4g's default can bill extra; termination protection. A new profile takes seconds to appear: only that error is retried, 6 tries in all, with one `--client-token` so two machines can never start.
-  6. Elastic IP.
-- **On failure** it stops and prints the undo command for each piece made, newest first, so nothing bills unnoticed.
+  3. Bucket: public access blocked, SSE-S3, TLS-only policy (only a `Deny`), lifecycle (D3). No versioning.
+  4. Role, for `ec2.amazonaws.com` only, and instance profile: one inline policy, `s3:PutObject` on `arn:aws:s3:::<bucket>/db/*`, only with the `s3:if-none-match` header (D3). No attached policy.
+  5. Instance: Ubuntu 26.04 arm64 from its SSM parameter (phonetic chess uses Amazon Linux; Ubuntu stays, as U1's apt repo and the package checks rest on it); encrypted 30 GB gp3 on the image's own root device name; IMDSv2 required, hop limit 1, so containers cannot take the role's keys; `CpuCredits=standard`, as T4g's default can bill extra; termination protection. A new profile takes seconds to appear: only that error is retried, 6 tries in all, with one `--client-token` so two machines can never start.
+  6. Elastic IP, attached to that instance.
+- **On failure** it stops and prints the undo command for each piece made, newest first, so nothing bills unnoticed. The instance's undo turns termination protection off first, or AWS refuses it.
 
 ### D3 Backups (goal 3)
-- **`backup.sh`**, run by `sleep-backup.service` from `sleep-backup.timer` (08:30 UTC daily). systemd passes `BACKUP_BUCKET` and `BACKUP_REGION` from `/etc/sleep-planner/backup.env`. The script never opens the secrets file: it uses `docker exec sleep-planner-db-1` and the database's own socket.
-  1. One `docker exec -i ... psql -v ON_ERROR_STOP=1` reads one SQL text: `BEGIN` (`REPEATABLE READ READ ONLY`), `pg_export_snapshot()` into a variable, then psql's `\!` runs `pg_dump -Fc --snapshot=<id>` into a 0600 temp file in the container, `:SHELL_ERROR` stops on a failed dump, then `rowcounts.sql`, then `COMMIT`. The transaction stays open while `pg_dump` runs, so both see the same moment and a restore must match exactly. No background process, so nothing can hang.
+- **`backup.sh`**, run by `sleep-backup.service` from `sleep-backup.timer` (08:30 UTC daily). systemd passes `BACKUP_BUCKET` and `BACKUP_REGION` from `/etc/sleep-planner/backup.env`. The script never opens the secrets file: it uses `docker exec sleep-planner-db-1` and the database's own socket. Copies live in `BACKUP_DIR`, default `/var/backups/sleep-planner`; `restore-check.sh` reads it too. Only tests set it, never the units.
+  1. One `docker exec -i ... psql -v ON_ERROR_STOP=1` reads one SQL text: `BEGIN` (`REPEATABLE READ READ ONLY`); `SELECT pg_export_snapshot() AS snap \gset`; `\setenv SNAP :snap`, as `\!` fills in no psql variable; `\!` runs `pg_dump -Fc --snapshot="$SNAP"` into a 0600 temp file in the container; `\if :SHELL_ERROR`, `SELECT 1/0;`, `\endif`, as `\q` would exit 0 after a failed dump; then `rowcounts.sql`; then `COMMIT`. The transaction stays open while `pg_dump` runs, so both see the same moment and a restore must match exactly. No background process, so nothing can hang.
   2. The dump is copied out to a temp file on the host, and removed from the container, always.
-  3. `pg_restore --list` must read the dump. Both files are renamed to `/var/backups/sleep-planner/<UTC stamp>.dump` and `.counts` (0600, folder 0700).
-  4. Both are uploaded to `s3://<bucket>/db/` with `aws s3api put-object --if-none-match '*'` (one request, up to 5 GB).
-  5. Only then, all but the 7 newest pairs are deleted.
+  3. `pg_restore --list` must read the dump. Both files are renamed to `<UTC stamp>.dump` and `.counts` (0600, folder 0700).
+  4. Now that a good new pair is on disk, all but the 7 newest pairs are deleted. This comes before the upload, so a broken S3 cannot make old health data pile up past U3's 7 days.
+  5. Both are uploaded to `s3://<bucket>/db/` with `aws s3api put-object --if-none-match '*'` (one request, up to 5 GB).
 
-  Any failure exits non-zero, removes temp files and deletes no older copy. No count or value is printed.
+  Any failure exits non-zero and removes temp files, in the container too. A failure before step 4 deletes no older copy. No count or value is printed.
 - **S3 life:** a copy expires at 30 days (S3 deletes it within a day or so), unfinished uploads at 7 days. `s3:PutObject` alone also allows overwriting, so an intruder on the machine could blank every copy. The role's condition `Null: {"s3:if-none-match": "false"}` makes S3 refuse a write to a name that exists (https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html). Versioning was not chosen: old versions would keep health data past U3's 30 days. Object Lock was not chosen: the user could not easily empty their own bucket.
 - **`rowcounts.sql`** builds its list from `pg_tables` with `\gexec`, sorted `COLLATE "C"`, plus the newest migration. homeserver's hand-written list misses `invite_codes`.
 - **`restore-check.sh [dump]`** (default: the newest) restores into a throwaway `postgres:16-alpine` with `--network none`, compares counts, prints `SAME` or the tables that differ, and always runs `docker rm -f -v` (`-v` drops the volume with the data).
+- **`after-restore.sql`**, only for a real restore, run before the gateway starts. An old copy would bring back signed-out tokens, used codes and old passwords, and nobody can tell which changed since. In one transaction:
+  ```sql
+  DELETE FROM api_tokens;
+  DELETE FROM oauth_states;
+  UPDATE auth_emails SET used_at = now() WHERE code_hash IS NOT NULL AND used_at IS NULL;
+  UPDATE invite_codes SET expires_at = now() WHERE used_at IS NULL AND expires_at > now();
+  UPDATE user_logins SET password_hash = NULL, password_salt = NULL, password_iter = NULL, failed_logins = 0, locked_until = NULL;
+  ```
+  Everyone then signs in once through Forgot password, and open invites are made again.
 
 ### D4 Guides (goal 4)
 - **`SETUP.md`** proves everything on an empty database before the real data moves in:
-  1. AWS account on the **Paid plan** (the free plan closes itself after 6 months and the data is lost), MFA, a free budget alert.
+  1. The AWS account, check or make: the **Paid plan** (the free plan closes itself after 6 months and the data is lost), MFA, a free budget alert.
   2. `aws-create.sh`; the DuckDNS name pointed at the Elastic IP, once.
   3. 2 GB swap, updates, the apt packages (`docker.io docker-compose-v2 docker-buildx awscli`), Caddy's repo, a root-owned checkout in `/opt/sleep-planner`.
-  4. The two settings files, the Oura and Google return addresses, build, start, Caddy.
-  5. Checks from outside: headers, http 308, 403 without an invite, the 12-call limit test.
-  6. First backup and `restore-check.sh`. Then `DATA-MOVE.md`, then both again.
-  7. Invite codes, updating (backup first), a new SSH IP, turning it off (the address bills until released; ending the instance deletes its disk; empty and delete the bucket).
+  4. The two settings files: `/etc/sleep-planner/env`, and `/etc/sleep-planner/backup.env` (0600) with its two lines, `BACKUP_BUCKET=` and `BACKUP_REGION=`. The Oura and Google return addresses, build, start, Caddy.
+  5. Checks from outside: headers, http 308, 403 without an invite, the 12-call limit test, `GET /v1/demo` says `false`.
+  6. The backup: link the two units into `/etc/systemd/system`, `systemctl daemon-reload`, `systemctl enable --now sleep-backup.timer`; a first run with `systemctl start sleep-backup.service`; `restore-check.sh`; then the permission check from the machine, with a scratch object: the first `put-object --if-none-match '*'` works; the same again, `get-object`, `list-objects-v2` and `delete-object` are refused. End with `systemctl list-timers sleep-backup.timer`.
+  7. `DATA-MOVE.md`, then a backup and `restore-check.sh` again.
+  8. Invite codes, updating (backup first), changing the SSH addresses, turning it off (termination protection off, then end the instance, which deletes its disk; release the address, which bills until then; empty and delete the bucket).
 
-  A table gives each piece's reason, cost and who can reach it, dated, with AWS's URLs: about $6.30 a month in Canada until 2027-12-31, about $20 after. The first build is slow: standard credits start at zero.
-- **`DATA-MOVE.md`**: homeserver's steps with `sudo sp` and the new `rowcounts.sql` on both sides. The Mac's gateway and worker stop for good; the server's still-empty schema is dropped; `pg_restore --single-transaction --exit-on-error`, so a failure leaves nothing half in. Same `TOKEN_ENC_KEY`.
-- **`BACKUP.md`**: see that last night's ran; restore for real, here or on a new machine (new `NAME` and `BUCKET`), fetching from S3 with the user's own sign-in. `TOKEN_ENC_KEY` is not in a backup: keep it in a password manager. Accounts deleted after the copy was made must be deleted again.
+  A table gives each piece's reason, cost and who can reach it, dated, with AWS's URLs and D2's two prices, plus cents for S3. The first build is slow: standard credits start at zero.
+- **`DATA-MOVE.md`**: homeserver's steps with `sudo sp` and the new `rowcounts.sql` on both sides. The Mac's gateway and worker stop for good; the server's still-empty schema is dropped; `pg_restore --single-transaction --exit-on-error`, so a failure leaves nothing half in. Same `TOKEN_ENC_KEY`. Last, `demo/snapshot.jsonl` (real health data, staged in a 0700 folder) goes to `/var/lib/sleep-planner/demo/`: folder 0755, file 0644, as the gateway runs as uid 65532. Restart the gateway; `GET /v1/demo` says `true`.
+- **`BACKUP.md`**: see that last night's ran; restore for real, here or on a new machine (new `NAME` and `BUCKET`), fetching from S3 with the user's own sign-in. `TOKEN_ENC_KEY` is not in a backup: keep it in a password manager. The order of a real restore:
+  1. If the live database still answers, save `gateway user list`. Stop the gateway and the worker, so nobody can sign up or in.
+  2. Restore, then run `after-restore.sql`.
+  3. Every id in the restored `users` that the saved list lacks was deleted since: `DELETE FROM users WHERE id = '<id>';` takes all its rows along. With no saved list, the guide says plainly that later deletions cannot be known from the backup.
+  4. Start. Oura or Google may ask to be connected again, as their tokens have moved on.
 
 ### D5 Copies of `.env` (goal 5)
 - `.gitignore`: `.env*`, `!.env.example`, `/deploy/ec2/env`, `/deploy/ec2/backup.env`.
 - `.dockerignore`: `**/.env*` and `demo`. Its patterns start at the root, so today `COPY gateway/` takes `gateway/.env`; `demo` leaves `gateway/internal/demo` in.
 
 ### D6 Docs
-- `README.md`: "Run it on EC2 (public)" replaces the homeserver section; Layout, `HTTP_ADDR`, Privacy.
+- `README.md`: "Run it on EC2 (public)" replaces the homeserver section; Layout, `HTTP_ADDR`. Privacy says the truth about deletion: the live rows go at once, backups hold them up to 7 days on the machine and about 30 days in S3 (U5).
 - `docs/project.md`: Stack, Databases, and Invariants, where `deploy/homeserver/EDGE.md` becomes `deploy/ec2/SETUP.md` (U1). One new rule: "The EC2 machine's role may only add new objects (never overwrite, read, list or delete) under the backup bucket's `db/`; backups are private, encrypted, and gone after about 30 days (`plans/ec2-stack.md`)."
 - `docs/architecture.md`, `.env.example` comments, `BACKLOG.md`, `handoff.md`; a "Replaced by EC2" line on top of homeserver's 3 guides.
 
@@ -89,37 +106,42 @@ The user runs it in AWS CloudShell.
 
 - Every port on 127.0.0.1, reached only through the HTTPS edge. Caddy sets `X-Forwarded-For` from the real caller.
 - OAuth tokens are sealed in the dump too, without the key. No secret in git, an image or a log.
-- Deleting a user removes their rows at once; backups keep them until they expire.
+- No id, query or address in a log: Caddy's error lines drop the request.
+- Deleting a user removes their rows at once, as today; backups keep them until they expire (U3, U5).
+- Logout, password reset and used codes stay final after a real restore (`after-restore.sql`).
 - `SIGNUP=invite`. `PLANNER` defaults to `none`, so nothing bills a model.
 
 ## Gates
 
 `gateway/cmd/gateway/ec2_test.go`: unit, standard library, `compose_test.go`'s scanners; no Docker, network or skip. Scripts run under `/bin/bash` with stub `aws`, `docker` and `sleep` first on `PATH`, which log their arguments. The gates commit adds the scripts as stubs that `exit 0`. *Guard* = passes today.
 
-- **G1 compose:** exactly 3 services and 1 port, `127.0.0.1:18471:8080`; `target: with-web`; memory sum ≤ 1536m, cpu sum ≤ 2.0, both on all 3; `max-size: 10m`, `max-file: "3"` on all 3; host paths only under `/var/lib/sleep-planner/`; healthcheck `-h 127.0.0.1`; no `env_file` or `network_mode`; D1's split; `${SIGNUP:-invite}`, `${PLANNER:-none}`; `:?` on `PUBLIC_URL`, `DB_PASSWORD`, `TOKEN_ENC_KEY`.
-- **G2 settings:** `env.example`'s names equal `compose.yaml`'s variables, both ways (19). Blank: `DB_PASSWORD`, `TOKEN_ENC_KEY`, `*_SECRET`, `SMTP_PASSWORD`, `ANTHROPIC_API_KEY`, `PLANNER`. No file in `deploy/ec2` holds `sk-ant-`, `AKIA` + 16, `slp_` + a token, a PEM header, 44-character base64 or 48-character hex. `sp ps` calls `docker` once, with D1's exact arguments.
-- **G3 Caddyfile:** `checkCaddyfile` passes; 1 `reverse_proxy`, 1 HSTS `header`, 1 `header_down -Strict-Transport-Security`, 1 `encode`, exactly `/assets/* gzip`; 0 `log`, `Content-Security-Policy`, `Cache-Control`.
-- **G4 `aws-create.sh` refuses:** exit 2 and 0 `aws` calls for `HOME_IP` empty, `0.0.0.0`, `0.0.0.0/0`, `1.2.3.4/0`, `1.2.3`, `256.1.1.1`, `10.0.0.5`, `192.168.1.4`; `SIZE` `t4g.large`, `t3.small`; `REGION` `eu-west-1`; a private key; bucket `Bad_Name`. Each kind of taken name, and any answer but `yes`: non-zero, 0 writing calls.
+- **G1 compose:** exactly 3 services and 1 port, `127.0.0.1:18471:8080`; `target: with-web`; memory sum ≤ 1536m, cpu sum ≤ 2.0, both on all 3; `max-size: 10m`, `max-file: "3"`, `restart: unless-stopped` on all 3; the volume items are exactly D1's two, and there is no named volume; `DEMO_SNAPSHOT: /demo/snapshot.jsonl`; gateway and worker wait on `db`, `service_healthy`; healthcheck `-h 127.0.0.1`; no `env_file` or `network_mode`; D1's split; `${SIGNUP:-invite}`, `${PLANNER:-none}`; `:?` on `PUBLIC_URL`, `DB_PASSWORD`, `TOKEN_ENC_KEY`.
+- **G2 settings:** `env.example`'s names equal `compose.yaml`'s variables, both ways (19). Blank: `DB_PASSWORD`, `TOKEN_ENC_KEY`, `*_SECRET`, `SMTP_PASSWORD`, `ANTHROPIC_API_KEY`, `PLANNER`. `SIGNUP` is blank or `invite`. No file in `deploy/ec2` holds `sk-ant-`, `AKIA` + 16, `slp_` + a token, a PEM header, 44-character base64 or 48-character hex. `sp ps` calls `docker` once, with D1's exact arguments.
+- **G3 Caddyfile:** `checkCaddyfile` passes; 1 `reverse_proxy`, 1 HSTS `header`, 1 `header_down -Strict-Transport-Security`, 1 `encode`, exactly `/assets/* gzip`; 1 `log`, D1's global block with `request delete`, and none in the site; 0 `Content-Security-Policy`, `Cache-Control`.
+- **G4 `aws-create.sh` refuses:** exit 2 and 0 `aws` calls for `SSH_FROM` empty, `0.0.0.0`, `0.0.0.0/0`, `1.2.3.4/0`, `1.2.3`, `256.1.1.1`, `10.0.0.5`, `192.168.1.4`, each of these also as the second item after a good one, 6 addresses, the same one twice; `SIZE` `t4g.large`, `t3.small`; `REGION` `eu-west-1`; a private key; bucket `Bad_Name`. Each kind of taken name, no default VPC, and any answer but `yes`: non-zero, 0 writing calls. On the last, the output holds `19.70` and `6.30` (Canada, small), `18.30` and `6.05` (US East), `33.20` (Canada, medium).
 - **G5 `aws-create.sh` makes**, from the logged calls:
-  - exactly D2's 3 inbound rules; 1 policy with 1 statement, action exactly `s3:PutObject`, resource exactly `arn:aws:s3:::<bucket>/db/*`, the `s3:if-none-match` condition; 4 of 4 public-access blocks true; lifecycle 30 and 7 days; the TLS-only policy; no versioning call.
-  - 1 instance: encrypted gp3 30, tokens required, hop 1, credits standard, termination protection; then 1 Elastic IP. `us-east-1` sends no `LocationConstraint`.
+  - with 2 addresses, exactly 4 inbound rules: 80 and 443 from `0.0.0.0/0`, 22 from each `/32`.
+  - 1 `put-role-policy`, 0 `attach-role-policy`; 1 statement, `Allow`, action exactly `s3:PutObject`, resource exactly `arn:aws:s3:::<bucket>/db/*`, condition exactly `{"Null":{"s3:if-none-match":"false"}}`; the trust policy names only `ec2.amazonaws.com`.
+  - bucket: 4 of 4 public-access blocks true, `AES256`, lifecycle 30 and 7 days, only `Deny` statements (TLS), no versioning call. `us-east-1` sends no `LocationConstraint`.
+  - 1 instance: type `SIZE`; image from the 26.04 arm64 SSM parameter; this run's group, key and profile; 1 block mapping, on the odd root device name the stub returns, encrypted gp3 30; tokens required, hop 1, credits standard, termination protection. Then 1 Elastic IP, attached to that instance.
+  - The stub account also holds another instance, group and address: no writing call or undo line names them.
   - Profile error twice, then success: 3 tries, one client token. Always: 6 tries, non-zero. Any other error: 1 try.
-  - Each writing call failed in turn: non-zero, no later writing call, an undo line for every piece made before it.
-- **G6 `backup.sh`**, 9 old pairs on disk:
-  - Good run: exit 0; the 7 newest pairs left; files 0600, folder 0700; 2 uploads under `db/`, each with `--if-none-match *`; the SQL text has, in this order, `REPEATABLE READ`, `pg_export_snapshot`, `pg_dump` with `--snapshot`, the `SHELL_ERROR` stop, `rowcounts.sql`'s text, `COMMIT`; the container's temp file is removed; no count in the output.
-  - `pg_dump`, `psql`, the counts or `pg_restore --list` fails: non-zero, 0 `aws` calls, 9 pairs, 0 temp files. Either upload fails: non-zero, 10 pairs. Bucket or region unset: exit 2, 0 `docker` calls.
-  - It never names `/etc/sleep-planner/env`. Units: `OnCalendar=*-*-* 08:30:00 UTC`, `Persistent=true`, `Type=oneshot`, `EnvironmentFile=/etc/sleep-planner/backup.env`.
+  - Each writing call failed in turn: non-zero, no later writing call, an undo line for every piece made before it, newest first. When the address fails, the instance's undo turns protection off, then terminates.
+- **G6 `backup.sh`**, 9 old pairs in a temp `BACKUP_DIR`:
+  - Good run: exit 0; the 7 newest pairs left; files 0600, folder 0700; 2 uploads under `db/`, each with `--if-none-match *`; the SQL text has, in this order, `REPEATABLE READ`, `pg_export_snapshot`, `\gset`, `\setenv SNAP`, `pg_dump` with `--snapshot="$SNAP"`, `\if :SHELL_ERROR`, `1/0`, `rowcounts.sql`'s text, `COMMIT`, and no `\q`; no count in the output.
+  - `psql` (a failed dump or count ends it non-zero), the copy-out or `pg_restore --list` fails: non-zero, 0 `aws` calls, 9 pairs. Either upload fails: non-zero, the 7 newest pairs. In every case, the good one too: the container's temp file is removed, 0 temp files on the host. Bucket or region unset: exit 2, 0 `docker` calls.
+  - It never names `/etc/sleep-planner/env`; both scripts' default is `/var/backups/sleep-planner`, and no unit names `BACKUP_DIR`. Units: `OnCalendar=*-*-* 08:30:00 UTC`, `Persistent=true`, `Type=oneshot`, `EnvironmentFile=/etc/sleep-planner/backup.env`.
 - **G7 `restore-check.sh`:** equal counts: 0 and `SAME`. One count off, a failed restore, no dump or no `.counts`: non-zero. Each started container gets 1 `rm -f -v`. `--network none`; no call names `sleep-planner-db-1`.
-- **G8 ignore files:** `git check-ignore --no-index` exits 0 for `.env`, `.env.swp`, `.env.bak`, `.env~`, `web/.env.local`, `gateway/.env.swp`, `deploy/ec2/env`, `deploy/ec2/backup.env`; 1 for `.env.example`, `deploy/ec2/env.example`. `.dockerignore` has `**/.env*` and `demo`, and no `!` line.
-- **G9 guides:** every `deploy/ec2/` file the 3 guides name exists; homeserver's 3 guides name `deploy/ec2/SETUP.md` in their first 3 lines.
+- **G8 ignore files:** `git -c core.excludesFile=/dev/null check-ignore --no-index` exits 0 (and with `-v` names `.gitignore` as the source, not the machine's own ignore files) for `.env`, `.env.swp`, `.env.bak`, `.env~`, `web/.env.local`, `gateway/.env.swp`, `deploy/ec2/env`, `deploy/ec2/backup.env`; 1 for `.env.example`, `deploy/ec2/env.example`. `.dockerignore` has `**/.env*` and `demo`, and no `!` line.
+- **G9 guides:** every `deploy/ec2/` file the 3 guides name exists; homeserver's 3 guides name `deploy/ec2/SETUP.md` in their first 3 lines. `SETUP.md` holds, before the step that runs `DATA-MOVE.md`: `enable --now sleep-backup.timer`, two `put-object` lines with `--if-none-match`, `get-object`, `list-objects-v2` and `delete-object`. `BACKUP.md` runs `after-restore.sql` before it starts the gateway.
 - *Guard* `TestEC2Scanners`: a good copy passes G1-G3's checks; one broken copy per rule fails. homeserver's tests pass unchanged.
 
 **Build checks**, local Docker, made-up data. An override file in scratch changes the data paths and takes a free 127.0.0.1 port, never 8080.
-- **B1** The stack behind real Caddy 2.11 (`tls internal`): page 200; assets gzipped, API answers not; 1 HSTS header on page, API and 502; http 308; 12 logins with fake `X-Forwarded-For` give ten 400, two 429, and a second address 400.
+- **B1** The stack behind real Caddy 2.11 (`tls internal`): page 200; assets gzipped, API answers not; 1 HSTS header on page, API and 502; http 308; 12 logins with fake `X-Forwarded-For` give ten 400, two 429, and a second address 400. With the gateway stopped, a call with a marker id in its path, a marker query and a marker header gives 502, and Caddy's output holds none of the three, nor the caller's address, but does hold `502`.
 - **B2** From an empty data folder: the gateway starts only once `db` is healthy, and a worker pass finishes.
-- **B3** `backup.sh` while rows are being written, then `restore-check.sh`: `SAME`. The full restore in `BACKUP.md` works.
+- **B3** `backup.sh` while rows are being written, then `restore-check.sh`: `SAME`. With real Postgres and a `pg_dump` that fails: non-zero, 0 uploads, no copy deleted. The full restore in `BACKUP.md`: after the copy, one user logs out, one resets a password, one uses an invite, one is deleted. After the restore and before any new sign-in, the old token gives 401, the old password 401, the used invite and an open one 403, and the deleted user has 0 rows; then Forgot password signs in.
 - **B4** Data move from a second Postgres at migration 0011: equal counts, then the gateway applies 0012.
-- **B5** `aws-create.sh` against moto; its undo lines leave nothing.
+- **B5** `aws-create.sh` against moto, next to another instance. Then once more with the Elastic IP call forced to fail: running the printed undo lines leaves only that other instance.
 - **B6** In `ubuntu:26.04`: the apt packages and Caddy 2.11 install, `systemd-analyze verify` passes. A marker in `gateway/.env` is in no image, build stage or log.
 
 ## Assumptions
@@ -127,12 +149,13 @@ The user runs it in AWS CloudShell.
 - A1 The account has its default VPC, as new ones do.
 - A2 Base images and pinned wheels exist for arm64 (checked 2026-12-26), so no Dockerfile changes. The arm64 run is first seen on the real machine.
 - A3 S3 enforces the `s3:if-none-match` condition as its docs say, and Ubuntu 26.04's `aws` (2.31.35) sends the header. moto does not check policies; `SETUP.md` step 6 does it for real before the data moves: the first upload works, and the same upload again, a read, a list and a delete from the machine are all refused.
-- A4 Dumps are small, so nights of failed uploads do not fill 30 GB.
+- A4 Eight dumps at once (7 kept and a new one) fit in 30 GB. The real size is not known here (agents never read that data); `SETUP.md` step 7 shows it with `df -h`.
+- A5 After a real restore, asking everyone to set a new password is right: the copy cannot show whose password changed. It needs `SMTP_*`, as sign-up does.
 
 ## Out of scope
 
 To `BACKLOG.md`:
-- The phone's Privacy text says deletion is "at once"; backups keep deleted data up to about 30 days. It needs one line (`mobile/src/lib/privacy.ts`, pinned by the phone app's G13).
+- "Soft delete" (U5), its own task: mark an account as deleted, remove marked data every 2 months, and change the delete Invariant and the phone's Privacy words with it. Those words say "at once" today, which backups already make untrue.
 - An alert when a backup fails; until then `BACKUP.md` says how to look.
 - The Android APK with the new address (next task); deleting the Mac's copy of the data.
 
@@ -207,3 +230,45 @@ None.
 ## Cross-check
 
 DISPUTE invariants #5: the use of SSH is not the plan's own decision. The task it was given asks for safe SSH, and D2 step 1 does the narrow form of that: port 22 from `HOME_IP/32` only, with a key pair made from the user's public key, and G4 refuses `0.0.0.0/0`. Replacing it with browser or Session Manager access would change what was asked and add AWS pieces.
+
+## Decisions round 1
+
+22 of 23 applied (3 of them another way), 1 rejected. invariants #3 and #5 were Stop-and-ask items; the user answered both (U5, U6).
+
+### invariants
+
+1. **Applied.** D1 has the global `log` filter, tested by the main session on Caddy 2.11.9. G3 wants exactly that block; B1 looks for marker values in Caddy's output.
+2. **Applied another way.** D3's `after-restore.sql` runs before the gateway starts. It also closes open email codes and clears every password, because the copy cannot show whose password changed (A5). B3 proves it.
+3. **Applied another way.** Asked: the user wants soft delete, as its own task (U5), and the phone's words change there. Here deletion stays as it is, README Privacy states the backup delay, and `BACKLOG.md` gets the soft-delete line.
+4. **Applied.** Old local copies are deleted once the new pair is verified, before the upload. G6: 7 pairs after a failed upload. The old A4 is gone.
+5. **Applied.** Asked: U6. `SSH_FROM` takes 1 to 5 public addresses, each opened as `/32`; G4 refuses a bad one anywhere in the list.
+   - DISPUTE (`## Cross-check`): settled by the user's answer, which keeps port 22 from named addresses.
+
+### gates
+
+1. **Applied.** `BACKUP_DIR`, read by both scripts, default checked, never set by a unit.
+2. **Applied.** D3 names `\gset`, `\setenv`, `\if :SHELL_ERROR` and the failing `SELECT 1/0;`. G6 checks each; B3 forces a failed dump on real Postgres.
+3. **Applied.** G5 pins the effect, the whole condition, the trust policy, 0 attached policies and a `Deny`-only bucket policy.
+4. **Applied.** The stub returns an odd root device name; the one block mapping must use it.
+5. **Applied.** G2: `SIGNUP` blank or `invite`.
+6. **Applied.** G1 pins the exact volume items and the `service_healthy` waits.
+7. **Applied.** G5 checks `AES256`, type, image, group, key, profile and the address's instance.
+8. **Applied.** G4 has the no-VPC case and the printed prices.
+9. **Applied.** D2 and G5: protection off, then terminate, newest first. B5 runs the printed lines.
+10. **Applied.** Every G6 case, with a failed copy-out added, wants the container's temp file removed.
+11. **Applied.** G8 turns the global excludes off and wants `.gitignore` as the source.
+12. **Applied.** G9 wants the five commands ahead of `DATA-MOVE.md`.
+
+### scope
+
+1. **Applied another way.** `DEMO_SNAPSHOT` is in D1 and G1. The copy step is in `DATA-MOVE.md`, not `SETUP.md` step 5, because the file is real health data; `GET /v1/demo` is checked before (`false`) and after (`true`).
+2. **Applied.** D4 step 6 installs and starts the timer, step 4 gives `backup.env`'s two lines, and G9 wants the `enable --now` line.
+3. **Applied.** `BACKUP.md` has the order, the saved `user list` and the exact `DELETE`, with the gateway stopped. It says plainly when later deletions cannot be known.
+4. **Applied.** `restart: unless-stopped` on all 3, in D1 and G1.
+5. **Applied.** D4 step 8 turns protection off first.
+6. **Rejected.** The user already runs phonetic chess in AWS in a region we do not know (its docs show us-east-1), so the region stays an input. The cost is one branch, with its own check in G5.
+
+### Also changed, not from a finding
+
+- D2 and D4 print both prices: the account's 750 free `t4g.small` hours are likely used by phonetic chess.
+- D2 and G5: the script names only pieces it made, so phonetic chess's are never touched.
