@@ -1,6 +1,6 @@
 # Handoff
 
-_Last updated: 2026-12-26 (public-web built). Older detail: `git show 7aea873:handoff.md` (phone-section-tabs, mobile-app, public-api, auto-merge, and pointers to everything before)._
+_Last updated: 2026-12-26 (public-web built, reviewed, pull request open). Older detail: `git show 7aea873:handoff.md` (phone-section-tabs, mobile-app, public-api, auto-merge, and pointers to everything before)._
 
 ## Direction: EC2 replaces homeserver
 
@@ -18,7 +18,10 @@ Three `feature` tasks, one after another:
 - Plan: three grading rounds (13 findings, then 1, then 0; all applied). Gates G1–G8 committed red, then built.
 - B1 (Docker) and B2 (Chromium against the real gateway, 390 and 1280 px) passed: 0 CSP violations, every call to the gateway's own address, wrong and real invite codes, the wait text, the day line, the return banner, `make web-dev`.
 - Not checked: the phone form on a real phone or simulator; real Oura or Google consent on a public host (no host yet).
-- Next: build review, then the pull request.
+- Build review: round 1 had 7 low or medium findings, all fixed; round 2 had one low note, done (`plans/public-web.impl-review.md`, `.r2.md`).
+- Verified 2026-12-26 in Docker: `make test-full`, `vet`, `lint`, `build` all 0. Go 223 passed and none skipped, worker 283, web 128, phone 51.
+- Pull request open from `public-web` to `main`. The user checks and merges. Auto-merge: off (the diff touches `gateway/`, sign-in screens and Invariants, and Stop-and-ask items came up).
+- After merge: nothing to migrate or install. A running gateway needs a restart.
 
 ### What the EC2 task needs from here
 
