@@ -9,6 +9,8 @@ Asked by the user, 2026-12-26: "I plan to run this as an ec2 instance, normally 
 - **U2** A free DuckDNS name, left blank in the guide.
 - **U3** A nightly copy to a private, encrypted S3 bucket. The machine may add copies, not read, list or delete them. S3 copies expire after 30 days; 7 days stay on the encrypted disk.
 - **U4** `deploy/homeserver/` stays, each guide marked as replaced. Its tests stay.
+- **U5** Asked what the phone should say about deleted data that backups still hold: "mark as delete insted (tombstone), and every 2 months we will run a script to delete tombstone data". That changes the delete behaviour, the schema and an Invariant, so it is its own task (proposed to the user as "Soft delete"), and the phone's words change there. This task leaves deletion as it is.
+- **U6** Asked how to log in: "do what we're doing for phonetic chess, we open specific ports for specific addresses". Read as: port 22 only from the addresses the user lists, 80 and 443 from anyone (phones and Let's Encrypt need them), like phonetic chess's EC2 machine.
 
 ## Goal
 
@@ -137,3 +139,71 @@ To `BACKLOG.md`:
 ## Open questions
 
 None.
+
+## Review round 1
+
+### invariants
+
+1. **High.** D1 `Caddyfile`, G3, B1.
+   Why: "no access log" does not stop Caddy's error log. By default, a failed `reverse_proxy` (every 502 while the gateway is down or updating) is logged with the request's URI and caller address. The URI holds user ids (`/v1/users/{userID}`) and query strings, including the OAuth callback's `code` and `state`, and goes to the machine's journal. This breaks the Invariant "Request logs hold method, route pattern, status and duration. Never bodies, IDs, query strings or health values."
+   Smallest fix: in D1, add a global log filter that drops the request's URI, address and headers (or excludes `http.log.error`), checked against Caddy 2.11's docs. Change G3's "0 `log`" to require exactly that block. In B1, call the 502 with a marker id and query string and assert neither appears in Caddy's output.
+
+2. **Medium.** D3 `BACKUP.md` in D4, restore for real.
+   Why: a restore brings back more than deleted accounts. Tokens revoked by logout or password reset work again, old passwords return, and used or revoked invite codes become usable. This undoes the Invariants "`POST /v1/me/logout` revokes exactly the calling token", "A password reset revokes every other token of that user" and "verify uses the code up". The guide only says to delete accounts again.
+   Smallest fix: the real-restore steps delete all `api_tokens` rows and revoke all open invite codes before the gateway starts, and say that a password changed after the copy must be reset again. Check this in B3.
+
+3. **Medium.** "Invariants this keeps" (deletion bullet), D6, Out of scope (phone Privacy line).
+   Why: the plan decides on its own that backups keep a deleted person's data for up to 30 days while the app keeps promising "removes your account and every row linked to it at once" (`mobile/src/lib/privacy.ts:69`). That narrows what the Invariant "Deleting a user deletes every row they own" tells people, and it is a change a user would notice. U3 sets the expiry, but does not settle what people are told. Both are on "Stop and ask" (Invariants, product direction). A `BACKLOG.md` line lets real data reach backups while the text is false.
+   Smallest fix: ask the user. Then either change that line (and its G13 pin) in this task, citing the new backup rule, or record the user's yes to ship it later, before real data moves.
+
+4. **Medium.** D3 step 5 and "Any failure ... deletes no older copy", A4, G6, D6 new rule.
+   Why: old local dumps are deleted only after both uploads succeed. If S3 keeps refusing (A3 wrong, role or bucket changed), every night adds a dump and none is ever removed, so deleted accounts' health data stays on the disk with no time limit and no alert. This contradicts U3 ("7 days stay on the encrypted disk") and the new rule's "gone after about 30 days".
+   Smallest fix: once step 3 has verified the new local pair, prune to the 7 newest, then upload (an upload failure still exits non-zero). Change G6's "Either upload fails: 10 pairs" to 7 pairs.
+
+5. **Low.** D2 step 1 and 2 (TCP 22 from `HOME_IP/32`, key pair).
+   Why: opening a remote shell on the machine that holds the health data and `TOKEN_ENC_KEY` is a security choice (access, keys), on "Stop and ask". U1-U4 cover ports 80 and 443 and the backup permission, not SSH. The plan decides it on its own.
+   Smallest fix: ask the user (SSH from one home address, or no port 22 and AWS's browser or Session Manager access) and record the answer as a U item.
+
+### gates
+
+1. **High. D3, G6, G7: no way to point the scripts at test folders.** `backup.sh` writes `/var/backups/sleep-planner/`, and `restore-check.sh` takes its newest dump from there. Only `sp` has overrides (`SP_ENV`, `SP_DIR`). "9 old pairs on disk" cannot be set up by a test with no root, so G6 and G7 cannot be written, or would fail on permissions before and after the work. Fix: name an override in D3 (for example `BACKUP_DIR`) that both scripts read. G6 also checks that the units do not set it, and that the script text holds the default path.
+
+2. **High. G6 (D3 step 1): the backup's core is checked only as text.** Two broken scripts pass it. (a) psql does no variable interpolation in `\!` arguments, so `\! pg_dump ... --snapshot=:snap` passes the literal `:snap`; the id has to go through `\setenv`. (b) A `SHELL_ERROR` stop written with `\q` leaves psql with exit 0, so a failed dump goes on to upload. The stub `docker` cannot see either, and B3 runs only the good path. Fix: say in D3 how the id reaches `pg_dump` and how the stop exits non-zero (`\if :SHELL_ERROR`, then a failing SQL statement under `ON_ERROR_STOP`). Add to B3: a forced `pg_dump` failure against real Postgres gives non-zero, no upload and no deleted copy.
+
+3. **High. G5, the new "may only add" invariant: the gate passes with a role that can do more.** "1 policy with 1 statement" says nothing about `attach-role-policy` (a managed S3 or admin policy) or an `Allow` in the bucket policy. "the `s3:if-none-match` condition" can be met by the key alone, so `Null: "true"` passes, which allows exactly the overwrites it should stop. moto checks no policy. Fix: G5 asserts `Effect: Allow` and the whole condition equal to `{"Null":{"s3:if-none-match":"false"}}`, 0 `attach-role-policy` calls, 1 `put-role-policy`, only `Deny` statements in the bucket policy, and a trust policy naming only `ec2.amazonaws.com`.
+
+4. **High. G5: "encrypted gp3 30" passes while the root disk is unencrypted.** D2.5 needs the image's own root device name, but G5 does not check it. A hard-coded wrong name adds a second encrypted disk and leaves the root, which holds the database and dumps, as the image has it. Fix: the stub image lookup returns an unusual root device name; G5 asserts the one block mapping uses it.
+
+5. **High. G2: `SIGNUP=invite` can be undone by `env.example`.** G1 checks only the compose default `${SIGNUP:-invite}`. G2 lists which names must be blank, and `SIGNUP` is not one, so `env.example` with `SIGNUP=open` passes every gate and opens a public sign-up. Fix: G2 asserts `SIGNUP` in `env.example` is blank or `invite`.
+
+6. **Medium. G1: the data mounts are an absence check.** "host paths only under `/var/lib/sleep-planner/`" passes with no `volumes:` at all, or with a named volume. Both move the data off the path D1 names. The demo mount's `:ro` is not checked. homeserver's scanner demands the exact list and a non-empty path set (`compose_test.go`, lines 247-257). Fix: assert the exact volume items (`/var/lib/sleep-planner/pg:/var/lib/postgresql/data`, `/var/lib/sleep-planner/demo:/demo:ro`), and `depends_on` db `service_healthy` for gateway and worker, which only B2 covers now.
+
+7. **Medium. G5: parts of D2 have no assert.** Not checked: SSE-S3 on the bucket (U3 and the new invariant say encrypted); the instance's type equals `SIZE`, its image comes from the 26.04 arm64 SSM parameter, and it gets the new security group, key and instance profile; the Elastic IP is associated with that instance, not only allocated. A script that leaves these out passes. Fix: add each to G5.
+
+8. **Medium. G4: two of D2's "First" steps have no gate.** No case for "no default VPC", and nothing checks that the monthly cost is printed before the `yes` (the money step). Fix: G4 adds a no-VPC stub giving non-zero and 0 writing calls, and asserts the cost figure is on output when the answer is not `yes`.
+
+9. **Medium. G5: an undo line that cannot work passes.** The instance has termination protection, so a plain `terminate-instances` undo is refused and the machine keeps billing. G5 asks only for "an undo line", newest-first order (D2) is not asserted, and B5 does not say it forces a failure with the instance made. Fix: when the Elastic IP call fails, G5 asserts the instance's undo turns protection off before it terminates, and checks the order; B5 runs those printed lines.
+
+10. **Medium. G6: temp-file cleanup in the container is gated only on a good run.** D3 says the container's dump is removed "always"; the failure cases count only host temp files. A full health-data dump could stay in the container after a failed copy. A failed copy-out is not a case at all. Fix: every failure case, plus a failed copy-out, asserts the container removal call.
+
+11. **Low. G8: can pass before the work on the user's machine.** `git check-ignore --no-index` also reads the global excludes file and `.git/info/exclude`, which often hold `*.swp`, `*~` or `*.bak`. Fix: run it with `-c core.excludesFile=/dev/null` and `-v`, and assert the matching source is `.gitignore`.
+
+12. **Low. G9, A3: the only real check of the backup permission has no gate.** moto checks no policy, so `SETUP.md` step 6 (the first upload works; a second upload of the same name, a read, a list and a delete are refused) is the one proof of the new invariant before real data moves. G9 checks only file names, so a guide without those checks, or with `DATA-MOVE.md` before them, passes. Fix: G9 asserts `SETUP.md` holds the five commands (`put-object` with `--if-none-match` run twice, `get-object`, `list-objects-v2`, `delete-object`) ahead of its step that names `DATA-MOVE.md`.
+
+### scope
+
+1. **medium** | D4 (`SETUP.md`, `DATA-MOVE.md`), D1 | Nothing says to copy `demo/snapshot.jsonl` to `/var/lib/sleep-planner/demo/`, or that the gateway sets `DEMO_SNAPSHOT=/demo/snapshot.jsonl`. Homeserver does both (`DEPLOY.md` step 3, `compose.yaml` line 38), and `DATA-MOVE.md` alone, whose steps the plan reuses, has neither. Without them the demo is silently off: the image has no file at the default path. | Add the setting to D1 and G1. Add the copy step to `SETUP.md` (folder 0755, file 0644, since the gateway runs as uid 65532; staged through a 0700 folder) and a `GET /v1/demo` check to step 5.
+
+2. **medium** | D3, D4 steps 4 and 6 | No step installs `sleep-backup.service` and `.timer`, runs `systemctl daemon-reload` and `enable --now sleep-backup.timer`, or writes `/etc/sleep-planner/backup.env`. No example of that file is listed, and "The two settings files" does not say what goes in it. Step 6's first backup can pass by hand while no nightly one ever runs. G9 only checks that named files exist. | Name these steps in D4, with the contents of `backup.env`, and end step 6 with `systemctl list-timers sleep-backup.timer`. Have G9 require the `enable --now` line in `SETUP.md`.
+
+3. **medium** | D4 `BACKUP.md`, "Accounts deleted after the copy was made must be deleted again" | The operator cannot do this. `internal/cli` has `user create|list|set-email` and no delete, request logs hold no IDs, and the restored database does not show who had left. A restore brings deleted health data back with no stated way to remove it. | State the procedure in `BACKUP.md`: before restoring, save `user list` from the live database if it is readable; afterwards delete each missing account with exact SQL (`DELETE FROM users WHERE id = ...`, which cascades), with invites and sign-ups paused. If the live database is lost, say plainly that the deletions cannot be known from the backup. No new CLI command is needed.
+
+4. **low** | D1 `compose.yaml`, G1 | No restart policy is stated. Homeserver has `restart: unless-stopped` on all three services. Without it the app stays down after a reboot of the machine, and G1 would still pass. | Add `restart: unless-stopped` on all 3 to D1 and G1.
+
+5. **low** | D4 step 7, "turning it off" | D2 turns termination protection on, but the turn-off steps do not say to turn it off first, so ending the instance is refused and it keeps billing. | Add that step before "end the instance" in `SETUP.md`.
+
+6. **low** | D2 `REGION` (`ca-central-1`, or `us-east-1`) | The task needs one region, and the user was given the Canada price. The second adds a `LocationConstraint` branch, cases in G4 and G5, and a second set of prices to keep dated. | Fix the region to `ca-central-1` and drop `us-east-1`.
+
+## Cross-check
+
+DISPUTE invariants #5: the use of SSH is not the plan's own decision. The task it was given asks for safe SSH, and D2 step 1 does the narrow form of that: port 22 from `HOME_IP/32` only, with a key pair made from the user's public key, and G4 refuses `0.0.0.0/0`. Replacing it with browser or Session Manager access would change what was asked and add AWS pieces.
