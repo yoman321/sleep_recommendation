@@ -16,6 +16,7 @@ Three `feature` tasks, one after another:
 - `deploy/ec2/`: compose stack, Caddyfile, `sp`, `env.example`, `aws-create.sh`, nightly backup to disk and S3, restore check, and three guides: `SETUP.md`, `DATA-MOVE.md`, `BACKUP.md`. No Dockerfile and no app code changed.
 - User answers: Caddy on the machine; a free DuckDNS name; S3 backups the machine may only add to; `deploy/homeserver/` kept and marked replaced; SSH only from listed addresses, like phonetic chess; soft delete is its own later task (`BACKLOG.md`).
 - Gates G1-G9 seen red, then green (`gateway/cmd/gateway/ec2_test.go`). Local checks B1-B6 pass; results at the end of the plan.
+- Build review: three rounds, 0 high; every finding fixed (`plans/ec2-stack.impl-review.md`, `.r2.md`, `.r3.md`). No fresh reviewer read the last fix: the folder rename in `BACKUP.md` step 4.
 - Never run on real AWS: S3 refusing the machine (`SETUP.md` step 6 proves it before data moves), the arm64 build, the Let's Encrypt certificate, real mail, Oura and Google consent.
 - Auto-merge: off (Invariants, `gateway/`, `deploy/`, and Stop-and-ask items). The user merges.
 

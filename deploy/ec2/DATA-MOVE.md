@@ -109,7 +109,7 @@ ssh -i ~/.ssh/sleep-planner ubuntu@ADDRESS 'install -d -m 0700 ~/sp-move' && scp
 On the machine (the gateway is not root, so it must be able to read the file):
 
 ```bash
-sudo install -m 0644 ~/sp-move/snapshot.jsonl /var/lib/sleep-planner/demo/snapshot.jsonl && sudo sp restart gateway
+sudo install -m 0644 /home/ubuntu/sp-move/snapshot.jsonl /var/lib/sleep-planner/demo/snapshot.jsonl && sudo sp restart gateway
 ```
 
 `curl -s https://NAME.duckdns.org/v1/demo` now says `{"available":true}`.

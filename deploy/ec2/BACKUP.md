@@ -62,8 +62,14 @@ sudo -i
 ```
 
 ```bash
-umask 077; mkdir -p /root/sleep-restore && cd /root/sleep-restore
+umask 077; mkdir -p /root/sleep-restore && cd /root/sleep-restore && ls -l
 ```
+
+Want `total 0`. Files there are the safety copy of a restore that did not finish.
+
+- Trying that same restore again? Leave them alone: they are your way back.
+- That restore did end well, and only its last part of step 4 was forgotten? Then they are old, and must not pass for
+  today's. Run that `mv` now, then the command above again.
 
 Name your copy. One from this machine:
 
@@ -90,7 +96,7 @@ sp stop gateway worker
 ```
 
 A safety copy of the database as it is now. It gets its name only when it is whole, and a second try never writes over
-it. Want a line with today's date that ends in `safety.dump` (an old date is from an old restore: see step 6 first):
+it. Want a line that ends in `safety.dump`:
 
 ```bash
 [ -e safety.dump ] || [ -e pg ] || { sp exec -T db pg_dump -Fc --no-owner --no-acl -U sleep -d sleep_planner > safety.part && mv safety.part safety.dump; }; ls -l safety.dump
@@ -178,6 +184,13 @@ This must print `none`:
 sp exec worker printenv PLANNER
 ```
 
+Sign in on the page and look at your last nights. All there? Then this restore is finished: rename its folder, so that its
+safety copy can never pass for a newer one:
+
+```bash
+cd /root && mv sleep-restore sleep-restore-done-$(date +%s)
+```
+
 ### 5. Tell people
 
 - Everyone signs in again. Open invites are closed: make new ones.
@@ -190,10 +203,10 @@ sp exec worker printenv PLANNER
 On a new machine, do `DATA-MOVE.md` part 6 again: the demo's file is in no backup. Then
 `rm -r /home/ubuntu/sp-move`.
 
-When all is well for a day, delete the private folder. It is health data:
+When all is well for a day, delete the folder with the safety copy. It is health data:
 
 ```bash
-rm -r /root/sleep-restore
+rm -r /root/sleep-restore-done-*
 ```
 
 If you sent a copy from the Mac, delete it here, and the two files on your Mac too:
