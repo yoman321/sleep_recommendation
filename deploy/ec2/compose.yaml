@@ -1,0 +1,99 @@
+# The sleep planner on one EC2 machine: page and API, worker, Postgres (plans/ec2-stack.md).
+# Run it with ./sp, which feeds it /etc/sleep-planner/env. SETUP.md has the steps.
+#
+# Rules this file keeps (gateway/cmd/gateway/ec2_test.go checks them):
+#  - One published port, the gateway's, on 127.0.0.1. Caddy on the machine is the HTTPS edge (Caddyfile).
+#  - The database port is never published.
+#  - Every service has memory and CPU limits; together they fit a 2 GB, 2 CPU machine.
+#  - Each service gets only the settings it needs, listed by name: no env_file.
+#  - Data lives under /var/lib/sleep-planner/, on the machine's encrypted disk.
+name: sleep-planner
+
+services:
+  gateway:
+    build:
+      context: ../..
+      dockerfile: gateway/Dockerfile
+      target: with-web
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://sleep:${DB_PASSWORD:?set DB_PASSWORD in /etc/sleep-planner/env}@db:5432/sleep_planner?sslmode=disable
+      MIGRATE_ON_START: "true"
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in /etc/sleep-planner/env, e.g. https://name.duckdns.org}
+      SIGNUP: ${SIGNUP:-invite}
+      TOKEN_ENC_KEY: ${TOKEN_ENC_KEY:?set TOKEN_ENC_KEY in /etc/sleep-planner/env, the same key as the Mac}
+      OURA_CLIENT_ID: ${OURA_CLIENT_ID:-}
+      OURA_CLIENT_SECRET: ${OURA_CLIENT_SECRET:-}
+      GCAL_CLIENT_ID: ${GCAL_CLIENT_ID:-}
+      GCAL_CLIENT_SECRET: ${GCAL_CLIENT_SECRET:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      PLAN_AT_LOCAL: ${PLAN_AT_LOCAL:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DEMO_SNAPSHOT: /demo/snapshot.jsonl
+    ports:
+      - "127.0.0.1:18471:8080" # Caddy only; the Caddyfile names the same port
+    volumes:
+      - /var/lib/sleep-planner/demo:/demo:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 256m
+    cpus: 0.5
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://sleep:${DB_PASSWORD:?set DB_PASSWORD in /etc/sleep-planner/env}@db:5432/sleep_planner?sslmode=disable
+      PLAN_AT_LOCAL: ${PLAN_AT_LOCAL:-}
+      PLANNER: ${PLANNER:-none}
+      PLANNER_MODEL: ${PLANNER_MODEL:-}
+      PLANNER_BATCH: ${PLANNER_BATCH:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 768m
+    cpus: 1.0
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: sleep
+      POSTGRES_DB: sleep_planner
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in /etc/sleep-planner/env}
+    volumes:
+      - /var/lib/sleep-planner/pg:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: on an empty folder Postgres first runs a short-lived server that
+      # listens on the socket only, and that one must not count as ready.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sleep -d sleep_planner"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    mem_limit: 512m
+    cpus: 0.5

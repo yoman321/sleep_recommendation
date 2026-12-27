@@ -1,3 +1,6 @@
-.env
+# Patterns start at the repo root, so **/ is needed: gateway/.env would go into a build stage.
+**/.env*
 .git
 **/.DS_Store
+# The demo snapshot: one person's health data.
+demo

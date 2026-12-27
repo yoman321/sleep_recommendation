@@ -1,5 +1,10 @@
-.env
+# .env holds secrets, and so does any copy of it: .env.swp, .env.bak, .env~, .env.production.
+.env*
 *.env.local
+!.env.example
+# The EC2 settings belong in /etc/sleep-planner/, never here (deploy/ec2/SETUP.md).
+/deploy/ec2/env
+/deploy/ec2/backup.env
 /gateway/bin/
 .DS_Store
 worker/.venv/

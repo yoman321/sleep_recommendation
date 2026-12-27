@@ -1,0 +1,13 @@
+# The nightly database backup (BACKUP.md). Started by sleep-backup.timer.
+[Unit]
+Description=Sleep planner database backup
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Only the bucket's name and region. The secrets file is not read.
+EnvironmentFile=/etc/sleep-planner/backup.env
+ExecStart=/opt/sleep-planner/deploy/ec2/backup.sh
+UMask=0077
