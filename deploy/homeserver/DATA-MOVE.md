@@ -1,5 +1,7 @@
 # Move the real data from the Mac to homeserver
 
+**Replaced by EC2 (2026-12-26): use `deploy/ec2/SETUP.md`. Do not run this for real data.**
+
 You run this, not an agent. It copies the `sleep_planner` database (your real Oura data) from the Mac
 into the stack's database on homeserver. Agents never read `sleep_planner`, on either machine.
 

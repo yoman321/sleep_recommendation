@@ -1,5 +1,7 @@
 # The HTTPS edge: Caddy on a DuckDNS name
 
+**Replaced by EC2 (2026-12-26): use `deploy/ec2/SETUP.md`. Do not run this for real data.**
+
 You run this once, as `failingengine` on homeserver (it needs `sudo`). It puts the sleep planner on
 `https://<name>.duckdns.org`. Caddy ends TLS on homeserver and passes each request to the gateway,
 which listens only on `127.0.0.1:18471` (`compose.yaml`). Nothing else on the machine is opened.
