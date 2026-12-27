@@ -1155,8 +1155,13 @@ func TestEC2Guides(t *testing.T) {
 	if !ok || !strings.Contains(setup[len(before):], "DATA-MOVE.md") {
 		t.Fatal("SETUP.md has no step 7 that runs DATA-MOVE.md")
 	}
-	if miss := inOrder(before, "enable --now sleep-backup.timer", "restore-check.sh", "put-object", "get-object", "list-objects-v2", "delete-object"); miss != "" {
+	if miss := inOrder(before, "enable --now sleep-backup.timer", "restore-check.sh", "put-object", "get-object", "aws s3 ls s3://$B/db/", "delete-object"); miss != "" {
 		t.Errorf("SETUP.md, before step 7: %q is missing or out of order", miss)
+	}
+	// Ubuntu 26.04's aws (2.31.35 on Python 3.14) stops on every paged s3api command with "badly formed
+	// help string", before it asks AWS, so such a check would prove nothing.
+	if strings.Contains(before, "s3api list-") {
+		t.Error("SETUP.md, before step 7: an s3api list command, which Ubuntu 26.04's aws cannot run; use aws s3 ls")
 	}
 	with, without := 0, 0
 	for _, l := range strings.Split(strings.ReplaceAll(before, "\\\n", " "), "\n") {

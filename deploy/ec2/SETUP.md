@@ -333,7 +333,7 @@ aws s3api get-object --bucket $B --key db/check /tmp/check
 ```
 
 ```bash
-aws s3api list-objects-v2 --bucket $B
+aws s3 ls s3://$B/db/
 ```
 
 ```bash
