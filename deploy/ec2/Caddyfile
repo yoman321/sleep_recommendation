@@ -1,0 +1,33 @@
+# The HTTPS edge for the sleep planner on EC2 (SETUP.md step 4). Copy to /etc/caddy/Caddyfile and
+# replace PUBLIC_HOST with your DuckDNS name. Caddy gets the Let's Encrypt certificate itself
+# (ports 80 and 443 are open) and sends plain http to https.
+#
+# No trusted_proxies: Caddy then ignores any X-Forwarded-For a caller sends and sets it to the
+# caller's real address, which the gateway keys its rate limits on.
+{
+	# No access log. Caddy still logs each failed call to the gateway (a 502 during an update), with
+	# its path, query, headers and address: user ids and sign-in codes. Drop the whole request.
+	log default {
+		output stderr
+		format filter {
+			wrap json
+			fields {
+				request delete
+			}
+		}
+	}
+	# No HTTP/3: its port, UDP 443, is closed.
+	servers {
+		protocols h1 h2
+	}
+}
+
+PUBLIC_HOST {
+	# The page's own files only. API answers hold health data and stay uncompressed.
+	encode /assets/* gzip
+	# Set here so Caddy's own errors carry it too; the gateway's copy is dropped, so there is one.
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:18471 {
+		header_down -Strict-Transport-Security
+	}
+}

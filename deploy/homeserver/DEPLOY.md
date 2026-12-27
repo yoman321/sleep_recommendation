@@ -1,5 +1,7 @@
 # Deploy the sleep planner on homeserver
 
+**Replaced by EC2 (2026-12-26): use `deploy/ec2/SETUP.md`. Do not run this for real data.**
+
 You run this as `failingengine` (it needs `sudo`). Agents cannot deploy. Order:
 
 1. `EDGE.md` steps 1 to 8 (DuckDNS, router, Caddy).

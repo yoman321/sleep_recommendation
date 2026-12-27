@@ -1,0 +1,10 @@
+#!/bin/bash
+# sp <docker compose command>: compose for the EC2 stack, with its settings file.
+# Linked from /usr/local/bin/sp (SETUP.md). Run it with sudo: the settings file is root's.
+# Never `sp config` where others can see: it prints every secret.
+set -eu
+# One image build at a time: the machine has 2 GB.
+export COMPOSE_PARALLEL_LIMIT=1
+# SP_ENV and SP_DIR are for tests.
+exec docker compose --env-file "${SP_ENV:-/etc/sleep-planner/env}" \
+	-f "${SP_DIR:-/opt/sleep-planner}/deploy/ec2/compose.yaml" "$@"

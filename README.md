@@ -28,7 +28,8 @@ gateway/                  Go service
   internal/db/            Postgres pool (UTC everywhere) and the migration runner
   Dockerfile
 deploy/compose.yaml       Postgres + gateway for local use
-deploy/homeserver/        the public stack on homeserver (gateway, worker, Postgres), the Caddy edge, and the runbooks
+deploy/ec2/               the public stack on one EC2 machine: compose, Caddy, the AWS script, backups, and the guides
+deploy/homeserver/        the older homeserver stack, replaced by deploy/ec2/
 scripts/smoke.sh          curl walkthrough of every endpoint
 web/                      the web app (plans/web-app.md): Vite, React, TypeScript
   src/lib/                API client, time and plan logic (tested under node --test)
@@ -143,21 +144,21 @@ To connect Oura, get the link with your token, then open its `authorize_url` in 
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/v1/users/$USER_ID/connections/oura/authorize
 ```
 
-The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. The only way in from outside is the HTTPS edge of the homeserver stack (see "Run it on homeserver"), which forwards to a port on 127.0.0.1. On homeserver, 8080 is the shared LLM: set `HTTP_ADDR=127.0.0.1:18470` in `.env` there for `make run`; the deployed stack uses `127.0.0.1:18471`.
+The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this machine can reach it. The only way in from outside is the HTTPS edge of the EC2 stack (see "Run it on EC2"), which forwards to `127.0.0.1:18471`. On homeserver, 8080 is the shared LLM: set `HTTP_ADDR=127.0.0.1:18470` in `.env` there for `make run`.
 
 **A web page on this machine.** A browser refuses calls from a page on another port unless the gateway allows that page's origin. Set `CORS_ORIGINS` to the page's exact origin, for example `CORS_ORIGINS=http://localhost:5173` (a comma list for more). Only `http` or `https` on `localhost`, `127.0.0.1` or `[::1]` is taken, with no path; anything else stops the gateway at start with an error naming `CORS_ORIGINS`. Unset: no CORS headers. The page sends its token as `Authorization: Bearer`, and `GET /v1/me` tells it which user that token belongs to.
 
 **Back to the page after Oura or Google.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or `PUBLIC_URL` itself when `WEB_DIR` is set; anything else stops the gateway at start naming the var. Unset: `PUBLIC_URL` when `WEB_DIR` is set too, else the callback answers JSON, as below.
 
-## Run it on homeserver (public)
+## Run it on EC2 (public)
 
-**Do not start here.** EC2 replaces homeserver (decided 2026-12-26), and the real data goes there: do not run `DATA-MOVE.md`. Wait for the EC2 guide. This section stays until then.
+The web page and the API run on one AWS machine, at `https://<name>.duckdns.org`; the phone app calls the same address (`plans/ec2-stack.md`). The stack is `deploy/ec2/compose.yaml`: the gateway with the page, the worker and Postgres, with only the gateway published, on `127.0.0.1:18471`. Caddy on the machine ends TLS and forwards to it. About $20 a month. You run three guides yourself; agents create nothing in AWS:
 
-The phone app and the web app reach the gateway at `https://<name>.duckdns.org` (`plans/public-api.md`). The stack is `deploy/homeserver/compose.yaml`: the gateway, the worker and Postgres, with only the gateway published, on `127.0.0.1:18471`. Caddy on the host ends TLS and forwards to it. The person who runs homeserver (as `failingengine`, with `sudo`) follows three runbooks, in this order:
+1. `deploy/ec2/SETUP.md`: from an AWS account to a working page. Costs, the AWS pieces (`deploy/ec2/aws-create.sh`), Docker, the settings file, first start, the checks from outside, updates, and turning it all off.
+2. `deploy/ec2/DATA-MOVE.md`: the real data from the Mac into the machine's database, with row counts on both sides. `SETUP.md` step 7 says when.
+3. `deploy/ec2/BACKUP.md`: the nightly backup to disk and S3, how to check it, and how to restore.
 
-1. `deploy/homeserver/EDGE.md`: the DuckDNS name, the router, the firewall, and Caddy (`deploy/homeserver/Caddyfile`).
-2. `deploy/homeserver/DEPLOY.md`: the stack folder, `.env`, the OAuth return addresses, `sudo deploy-app sleep-planner <ref>`, invite codes, and the checks from outside.
-3. `deploy/homeserver/DATA-MOVE.md`: the real data from the Mac into the stack's database, with row counts on both sides (`deploy/homeserver/rowcounts.sql`).
+`deploy/homeserver/` is the older stack for homeserver. EC2 replaces it (2026-12-26); do not run it for real data.
 
 What a public gateway adds: `PUBLIC_URL` (HSTS on every answer, and the Oura and Google return addresses on the public host), per-IP limits on the five `/v1/auth/` routes (10, then one more every 30 s) and on `POST /v1/demo/start` (3, then one every 20 min), answered with 429 `rate_limited` and `Retry-After`; the caller's address comes from `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`. Every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (the web page's own files, when `WEB_DIR` is set, carry a CSP that lets them run). A body declared over 1 MiB gets 413 `too_large`; headers over 32 KiB get 431. `SIGNUP=invite` there.
 
@@ -397,11 +398,11 @@ Health data and work calendars are both sensitive, so these hold from the first 
 - OAuth tokens are stored only encrypted (AES-256-GCM, key from `TOKEN_ENC_KEY`). The API never returns them; a connection only reports `has_tokens`.
 - Passwords are stored only as PBKDF2-HMAC-SHA256 keys (600000 rounds, a salt each), email codes only as salted hashes. Neither is ever returned or logged, and neither is the email address. Sign-in mail goes only over TLS.
 - Every user route needs that user's API token. Tokens are stored only as SHA-256 hashes, shown once by `gateway token create`, never returned by the API and never logged, and they expire after 90 days.
-- The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it. On homeserver it is public only through the HTTPS edge (Caddy), never over plain HTTP. Invite codes are stored only as SHA-256 hashes and shown once.
+- The gateway listens on `127.0.0.1` by default, so other devices on your network cannot reach it. On EC2 it is public only through the HTTPS edge (Caddy), never over plain HTTP. Invite codes are stored only as SHA-256 hashes and shown once.
 - Request logs record the route pattern, status and duration only: no bodies, IDs, tokens or health values.
-- Deleting a user deletes every row they own, raw payloads included. The phone app's Settings has Delete my account.
+- Deleting a user deletes every row they own from the database at once, raw payloads included. The phone app's Settings has Delete my account. On EC2 the nightly backups made before that still hold those rows until they expire: the 7 newest good copies on the machine, and about 30 days in S3 (private and encrypted, `deploy/ec2/BACKUP.md`).
 - The phone app keeps its sign-in only in the phone's keychain or keystore, has no trackers, analytics or ads, and opens one outside page: the source code link on its Privacy screen.
-- Secrets live in `.env`, which is git-ignored. The compose password `sleep-dev-only` is for local development only.
+- Secrets live in `.env`, which is git-ignored, and so is every copy of it (`.env.swp`, `.env.bak`, ...). On EC2 they live in `/etc/sleep-planner/env`, outside the repo, readable by root only. The compose password `sleep-dev-only` is for local development only.
 
 Still to come: per-source consent screens, export of all data as JSON and Parquet, and webhook verification.
 
