@@ -103,7 +103,7 @@ The demo shows your own data, moved in time, to anyone who presses "Try the demo
 `demo/snapshot.jsonl` on the Mac. Skip this and the demo stays off. On the Mac:
 
 ```bash
-scp -p -i ~/.ssh/sleep-planner demo/snapshot.jsonl ubuntu@ADDRESS:sp-move/
+ssh -i ~/.ssh/sleep-planner ubuntu@ADDRESS 'install -d -m 0700 ~/sp-move' && scp -p -i ~/.ssh/sleep-planner demo/snapshot.jsonl ubuntu@ADDRESS:sp-move/
 ```
 
 On the machine (the gateway is not root, so it must be able to read the file):

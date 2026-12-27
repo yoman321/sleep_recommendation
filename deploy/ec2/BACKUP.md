@@ -55,15 +55,14 @@ your Mac (above), then send both files from the Mac:
 ssh -i ~/.ssh/sleep-planner ubuntu@ADDRESS 'install -d -m 0700 ~/sp-restore' && scp -p -i ~/.ssh/sleep-planner THE.dump THE.counts ubuntu@ADDRESS:sp-restore/
 ```
 
-On the machine, work as root, in a private folder outside the backups. `noclobber` stops a second try from writing over
-your safety copy:
+On the machine, work as root, in a private folder outside the backups:
 
 ```bash
 sudo -i
 ```
 
 ```bash
-umask 077; set -o noclobber; mkdir -p /root/sleep-restore && cd /root/sleep-restore
+umask 077; mkdir -p /root/sleep-restore && cd /root/sleep-restore
 ```
 
 Name your copy. One from this machine:
@@ -86,28 +85,34 @@ Prove the copy first. Want `SAME`:
 
 ### 1. Stop, and keep what is there now
 
-**Is this a second try?** If a command here says `cannot overwrite existing file`, you did this step already. Leave those
-files alone: they are your way back. Run only the `stop`, then go to step 2.
-
 ```bash
 sp stop gateway worker
 ```
 
+A safety copy of the database as it is now. It gets its name only when it is whole, and a second try never writes over
+it. Want a line with today's date that ends in `safety.dump` (an old date is from an old restore: see step 6 first):
+
 ```bash
-sp exec -T db pg_dump -Fc --no-owner --no-acl -U sleep -d sleep_planner > safety.dump && echo SAVED
+[ -e safety.dump ] || [ -e pg ] || { sp exec -T db pg_dump -Fc --no-owner --no-acl -U sleep -d sleep_planner > safety.part && mv safety.part safety.dump; }; ls -l safety.dump
 ```
 
+The list of who has an account now. Want a number and `before.txt`:
+
 ```bash
-sp exec -T db psql -U sleep -d sleep_planner -At -F ' ' -c 'SELECT id, created_at FROM users ORDER BY 1' > before.txt && wc -l before.txt
+[ -e before.txt ] || { sp exec -T db psql -U sleep -d sleep_planner -At -F ' ' -c 'SELECT id, created_at FROM users ORDER BY 1' > before.part && mv before.part before.txt; }; wc -l before.txt
 ```
 
-No `SAVED`, and another error, because the database is damaged? Then keep its folder instead, and go on:
+No `safety.dump`? If the disk is full or `db` is not running, fix that and try again. If the database is damaged, keep
+its folder instead. Want a line that ends in `pg`:
 
 ```bash
-sp stop db && [ ! -e pg ] && cp -a /var/lib/sleep-planner/pg /root/sleep-restore/pg; sp start db
+sp stop db; [ -e pg ] || { rm -rf pg.part; cp -a /var/lib/sleep-planner/pg pg.part && mv pg.part pg; }; sp start db; ls -ld pg
 ```
 
 (To put that folder back: `sp stop db`, move `/var/lib/sleep-planner/pg` aside, `cp -a` the saved one there, `sp start db`.)
+
+**Stop here if you have neither `safety.dump` nor `pg`.** Step 2 empties the database, and one of them is your only way
+back. Only a new machine, with nothing in it yet, needs neither.
 
 ### 2. Put the copy in
 
@@ -130,9 +135,9 @@ sp exec -T db psql -U sleep -d sleep_planner -v ON_ERROR_STOP=1 < /opt/sleep-pla
 
 No `RESTORED` or no `CLOSED`? Do not start the app. To go back to where you were:
 
-- You got `SAVED` in step 1: run the first two again with `COPY=/root/sleep-restore/safety.dump`, leave out
+- You have `safety.dump`: run the first two again with `COPY=/root/sleep-restore/safety.dump`, leave out
   `after-restore.sql`, then `sp up -d`.
-- You kept the folder: put it back, as step 1 says, then `sp up -d`.
+- You have `pg`: put it back, as step 1 says, then `sp up -d`.
 
 ### 3. People who had deleted their account
 
@@ -140,7 +145,7 @@ The copy may bring back someone who left after it was made. This shows the accou
 in the database before:
 
 ```bash
-sp exec -T db psql -U sleep -d sleep_planner -At -F ' ' -c 'SELECT id, created_at FROM users ORDER BY 1' >| after.txt; diff before.txt after.txt | grep '^>'
+sp exec -T db psql -U sleep -d sleep_planner -At -F ' ' -c 'SELECT id, created_at FROM users ORDER BY 1' > after.txt; diff before.txt after.txt | grep '^>'
 ```
 
 Each one was either deleted by its owner, or lost: maybe the very loss you are repairing. **Delete only those you know
@@ -182,8 +187,10 @@ sp exec worker printenv PLANNER
 
 ### 6. Clean up
 
-On a new machine, do `DATA-MOVE.md` part 6 again: the demo's file is in no backup. When all is well for a day, delete the
-private folder. It is health data:
+On a new machine, do `DATA-MOVE.md` part 6 again: the demo's file is in no backup. Then
+`rm -r /home/ubuntu/sp-move`.
+
+When all is well for a day, delete the private folder. It is health data:
 
 ```bash
 rm -r /root/sleep-restore
