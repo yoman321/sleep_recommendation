@@ -32,6 +32,11 @@ fail() {
 
 mkdir -p "$dir" && chmod 700 "$dir" || fail "cannot use $dir"
 
+# A power loss or a kill skips clean. Its half-made copies are health data that nothing else would
+# remove. systemd runs one backup at a time, so none of these is in use.
+rm -f "${dir:?}"/.new-*
+docker exec "$db" sh -c 'rm -f /tmp/sleep-backup-*.dump' >/dev/null 2>&1
+
 # 1. One transaction sees one moment. pg_dump gets that moment by its snapshot id, and the counts
 #    run in it too, so a restored copy must match them exactly. \! fills in no psql variable, hence
 #    \setenv. A failed pg_dump must stop psql with an error: 1/0 does, a psql quit would exit 0.

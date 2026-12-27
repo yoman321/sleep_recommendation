@@ -78,7 +78,16 @@ sudo sp exec -T db psql -X -q -U sleep -d sleep_planner -At -F ' ' < /opt/sleep-
 diff ~/sp-move/mac.counts ~/sp-move/ec2.counts && echo SAME
 ```
 
-Want `SAME`. A line that differs names the table: stop and look. Then start:
+Want `SAME`. A line that differs names the table: stop and look.
+
+The Mac's old sign-ins and open invites came along, and would now work from the whole internet. Bring the database up
+to date, then close them all. This deletes nothing; you sign in fresh in part 7:
+
+```bash
+sudo sp run --rm gateway migrate && sudo sp exec -T db psql -U sleep -d sleep_planner -v ON_ERROR_STOP=1 < /opt/sleep-planner/deploy/ec2/after-restore.sql && echo CLOSED
+```
+
+Only after `CLOSED`, start:
 
 ```bash
 sudo sp up -d

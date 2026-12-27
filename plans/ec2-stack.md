@@ -420,3 +420,13 @@ Nothing to decide. The changed gate was seen failing on the old guide, then pass
 - **B5** pass against moto (`amazon/aws-cli` 2.44.8): with the fixed address refused, the 10 printed lines left only the other machine; the whole run made every piece; a second run was refused; "Turn it all off" left only the other machine.
 - **B6** pass: the guide's install steps in `ubuntu:26.04` (Docker 29.1.3, Compose 2.40.3, Caddy 2.11.9), `caddy validate`, `systemd-analyze verify`; the `.env` marker is in no image, build stage or log.
 - **Not checked, no AWS here:** S3 really refusing the machine (`SETUP.md` step 6 does it before the data moves), the arm64 build on the machine, Let's Encrypt, real mail, Oura and Google consent.
+
+## Changes after build review round 1
+
+`plans/ec2-stack.impl-review.md` has the findings and decisions. What changed against the text above:
+- **D2:** the bucket and the instance profile are tagged too.
+- **D3:** `backup.sh` first removes half-made copies a power loss left, on disk and in the container; the throwaway Postgres runs with `--rm`.
+- **D4:** `DATA-MOVE.md` runs `gateway migrate` and `after-restore.sql` before the first start, so the Mac's old tokens and open invites never work on the public address. `BACKUP.md` has a private folder and a path for a copy sent from the Mac, `noclobber`, a way back for each kind of safety copy, and what to do with the old machine's pieces.
+- **D5:** `*.env*` in place of `.env*` and `*.env.local`; `/deploy/ec2/env*` but `env.example`; the same in `.dockerignore`.
+- **Gates, only tighter:** G2 the build limit as `docker` sees it; G5 tags, the disk going with the machine, whole undo lines; G6 what each upload sends, leftovers; G7 which copy is restored; G8 nine more names; G9 the order in `DATA-MOVE.md`. Red before the fix where behaviour was missing; the rest shown by 13 mutations, all caught.
+- B3, B4 and B5 ran again on the fixed files and pass; in B4 a token made on the Mac gives 401 after the move.

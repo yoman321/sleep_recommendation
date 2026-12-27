@@ -24,7 +24,7 @@ got=$(mktemp) || fail "no temp file"
 started=""
 clean() {
 	rm -f "${got:?}"
-	# -v: the restored health data goes with the container.
+	# -v: the restored health data goes with the container. (--rm does the same after a power loss.)
 	[ -z "$started" ] || docker rm -f -v "$box" >/dev/null 2>&1
 }
 trap clean EXIT
@@ -32,7 +32,7 @@ trap 'exit 1' HUP INT TERM
 
 echo "restore-check: $(basename "$dump")"
 started=1
-docker run -d --name "$box" --network none --memory 512m -e POSTGRES_HOST_AUTH_METHOD=trust \
+docker run -d --rm --name "$box" --network none --memory 512m -e POSTGRES_HOST_AUTH_METHOD=trust \
 	-e POSTGRES_USER=sleep -e POSTGRES_DB=sleep_planner postgres:16-alpine >/dev/null || fail "could not start the throwaway Postgres"
 tries=0
 # Over TCP: the first-start server listens on the socket only.

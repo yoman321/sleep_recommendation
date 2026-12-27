@@ -4,7 +4,8 @@ You do this yourself; agents create nothing in AWS. It goes from your AWS accoun
 `https://<name>.duckdns.org`. Do the steps in order. Nothing real is on the machine until step 7: steps 1 to 6
 prove the page, the locks and the backup on an empty database first.
 
-Words in capitals are yours to fill in: `NAME.duckdns.org`, `ADDRESS`, `BUCKET`, and so on.
+Words in capitals are yours to fill in: `NAME.duckdns.org`, `ADDRESS`, `BUCKET`, and so on. The commands say
+`ca-central-1` (Canada). If you pick US East in step 2, type `us-east-1` everywhere instead.
 
 **On the machine:** Caddy (the HTTPS door) runs on the machine itself. Behind it, Docker runs the gateway
 (page and API), the worker and Postgres (`deploy/ec2/compose.yaml`). Docker opens nothing to the internet:
@@ -18,10 +19,10 @@ AWS prices read on 2026-12-26, before tax. Prices change: the links have today's
 |---|---|---|---|
 | Machine, `t4g.small`, 2 GB | runs everything | $13.43 ([prices](https://aws.amazon.com/ec2/pricing/on-demand/)) | web: everyone, on 80 and 443. SSH: only your addresses, on 22 |
 | Disk, 30 GB gp3, encrypted | system, database, 7 backups | $2.64 ([prices](https://aws.amazon.com/ebs/pricing/)) | only the machine |
-| Fixed address (Elastic IP) | the name always finds the machine | $3.65 ([prices](https://aws.amazon.com/vpc/pricing/)) | |
+| Fixed address (Elastic IP) | the name always finds the machine | $3.65 ([prices](https://aws.amazon.com/vpc/pricing/)) | everyone, but the firewall decides what gets in |
 | Backup bucket (S3) | nightly copies, 30 days | cents: $0.025 per GB ([prices](https://aws.amazon.com/s3/pricing/)) | only your AWS sign-in; the machine may only add |
-| Firewall, role, key pair, budget alert | | free | |
-| DuckDNS name, Let's Encrypt certificate | | free | |
+| Firewall, role, key pair, budget alert | locks and a warning | free | only your AWS sign-in |
+| DuckDNS name, Let's Encrypt certificate | the address and its https | free | everyone can look them up |
 
 **About $19.70 a month** in Canada, or $18.30 in US East (N. Virginia).
 
@@ -79,8 +80,8 @@ random letters. Then run `deploy/ec2/aws-create.sh`:
 SSH_FROM=YOUR.HOME.IP SSH_PUBLIC_KEY=~/sleep-planner.pub BUCKET=sleep-planner-XXXXXX ~/sleep_recommendation/deploy/ec2/aws-create.sh
 ```
 
-More than one address may log in: `SSH_FROM=1.2.3.4,5.6.7.8` (up to 5). For US East add `REGION=us-east-1`; for
-4 GB add `SIZE=t4g.medium`.
+More than one address may log in: `SSH_FROM=1.2.3.4,5.6.7.8` (up to 5). For US East add `REGION=us-east-1`
+(and use it in every later command too); for 4 GB add `SIZE=t4g.medium`.
 
 It shows what it will make and the cost, and does nothing until you type `yes`. It only makes new pieces named
 `sleep-planner`; it does not touch phonetic chess. If it stops half way, it prints the commands that remove what it
@@ -291,7 +292,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now sleep-backup.timer
 A first one now, then its last lines. Want `stored here and in S3`:
 
 ```bash
-sudo systemctl start sleep-backup.service; sudo journalctl -u sleep-backup.service -n 5 --no-pager
+sudo systemctl start sleep-backup.service; sudo journalctl -u sleep-backup.service -n 10 --no-pager
 ```
 
 Prove it can be restored. Want `SAME`:
@@ -359,7 +360,7 @@ systemctl list-timers sleep-backup.timer
 Do `DATA-MOVE.md`, all of it. Then make a backup of the real data and prove it, and look at the disk:
 
 ```bash
-sudo systemctl start sleep-backup.service; sudo journalctl -u sleep-backup.service -n 3 --no-pager
+sudo systemctl start sleep-backup.service; sudo journalctl -u sleep-backup.service -n 10 --no-pager
 ```
 
 ```bash
@@ -417,7 +418,8 @@ aws ec2 revoke-security-group-ingress --group-id FIREWALL --protocol tcp --port 
 **For a while:** in the console, stop the instance. You still pay for the disk and the address, about $6.30 a month.
 
 **For good.** This deletes the database and every backup. First get a last copy off the machine if you want to keep
-the data (`BACKUP.md`, "Get a copy to your Mac"). Then, in CloudShell, with the ids from step 2, in this order:
+the data (`BACKUP.md`, "Get a copy to your Mac"). Then, in CloudShell, with the ids from step 2, in this order.
+The commands say `sleep-planner`: if you gave the script another `NAME`, type that one (key pair and role).
 
 ```bash
 export AWS_REGION=ca-central-1

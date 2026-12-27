@@ -180,6 +180,8 @@ else
 		--create-bucket-configuration "LocationConstraint=$REGION" >/dev/null || fail "make the bucket"
 fi
 made "aws s3api delete-bucket --bucket $BUCKET --region $REGION"
+aws s3api put-bucket-tagging --bucket "$BUCKET" --region "$REGION" --tagging "TagSet=[{Key=Name,Value=$NAME}]" ||
+	fail "tag the bucket"
 aws s3api put-public-access-block --bucket "$BUCKET" --region "$REGION" --public-access-block-configuration \
 	BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true || fail "close the bucket to the public"
 aws s3api put-bucket-encryption --bucket "$BUCKET" --region "$REGION" --server-side-encryption-configuration \
@@ -203,7 +205,7 @@ aws iam put-role-policy --role-name "$NAME" --policy-name add-backups --policy-d
 	"{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"s3:PutObject\",\"Resource\":\"arn:aws:s3:::$BUCKET/db/*\",\"Condition\":{\"Null\":{\"s3:if-none-match\":\"false\"}}}]}" ||
 	fail "limit the role"
 made "aws iam delete-role-policy --role-name $NAME --policy-name add-backups"
-aws iam create-instance-profile --instance-profile-name "$NAME" >/dev/null || fail "make the instance profile"
+aws iam create-instance-profile --instance-profile-name "$NAME" --tags "Key=Name,Value=$NAME" >/dev/null || fail "make the instance profile"
 made "aws iam delete-instance-profile --instance-profile-name $NAME"
 aws iam add-role-to-instance-profile --instance-profile-name "$NAME" --role-name "$NAME" || fail "fill the instance profile"
 made "aws iam remove-role-from-instance-profile --instance-profile-name $NAME --role-name $NAME"
