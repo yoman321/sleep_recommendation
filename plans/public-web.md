@@ -105,6 +105,15 @@ None open. The user's answers, 2026-12-26, passed on by the main session: **U1 y
 - **U2 Where consent returns.** May the Oura and Google callbacks send the browser to `PUBLIC_URL` itself, by default when the page is served? Other public addresses stay refused; `CORS_ORIGINS` stays local only. Recommended: yes.
 - **U3 Build image.** May `gateway/Dockerfile` build the page with `node:26-bookworm-slim`? Nothing of Node ships, and no package is added. Recommended: yes.
 
+## Build notes
+
+Choices made while building, 2026-12-26. None changes a gate.
+
+1. D3 says BuildKit skips the node stage for the default image. True for both compose files (Compose 2.40 builds with BuildKit; no `npm ci` in either log). Plain `docker build` without buildx, as on homeserver, uses the legacy builder, which runs every stage; the image is the same, the build is slower.
+2. G5's bad-folder child has a 20 s limit, not 1 minute.
+3. G6's `web/public` check reads the folder and takes "missing" from the error, because the repo's `node:fs` shim has no `existsSync`.
+4. `retryAfter` and `invite_code` were not stubbed: tests run without types, so they failed on values.
+
 ## Review round 1
 
 ### invariants

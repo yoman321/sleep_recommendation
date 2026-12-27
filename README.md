@@ -96,7 +96,15 @@ The page shows only what can change sleep (`plans/sleep-focus-page.md`): no step
 
 Settings has a Google Calendar card; after Google's allow page the gateway sends the browser back with `?gcal=<word>` and the page shows a banner.
 
-The page keeps its token in the tab's `sessionStorage` only: closing the tab signs out. `make build` also builds `web/dist`; nothing serves it yet. The dev server does not reload by itself inside a Claude session (`docs/gotchas.md`).
+The page keeps its token in the tab's `sessionStorage` only: closing the tab signs out. `make build` also builds `web/dist`. The dev server does not reload by itself inside a Claude session (`docs/gotchas.md`).
+
+**The page and the API on one address** (`plans/public-web.md`). The gateway can serve the built page itself: run `make build`, set `WEB_DIR=../web/dist` in `.env`, start the gateway, and open its own address. The page then calls the address it came from, so it needs no `CORS_ORIGINS` and ignores `VITE_API_URL`. The build is read once at start: restart the gateway after a new one. A folder with no page in it stops the gateway with an error naming `WEB_DIR`. For a server, build the image with the page in it:
+
+```bash
+docker build -f gateway/Dockerfile --target with-web -t sleep-planner-web .
+```
+
+It listens on port 8080 inside the container: publish that on `127.0.0.1` only, behind the HTTPS edge, and give it `PUBLIC_URL`. Without `--target`, the image is the API alone, as before.
 
 `make setup` makes `.env` from `.env.example` if it's missing, downloads Go modules, installs the web app's packages and makes the worker venv. `make test-unit` runs the unit tests only (Go, the worker's pytest, and the web app's `node --test`). `make test-full` also runs the database tests (it applies migrations to `TEST_DATABASE_URL` first, never to `DATABASE_URL`), and fails if `TEST_DATABASE_URL` is not set rather than skipping them. `make test-one RUN=TestCRUD PKG=./internal/api` runs one test. `make vet` typechecks (Go, the worker, and `tsc` over `web/`), `make lint` checks gofmt formatting and the web app's banned calls and outside URLs. The database tests create their own user and delete it afterwards, but keep them on their own database once real data is in the dev one. A `TEST_DATABASE_URL` set in the shell does not beat `.env`; pass it as `make test-full TEST_DATABASE_URL=...`. Run tests through `make`: a bare `go test` doesn't load `.env`. `make help` lists every target.
 
@@ -125,7 +133,7 @@ A code works for 15 minutes and dies after 5 wrong tries; only the newest one co
 
 Signed in, a person can see their own login email (`GET /v1/me/login`), sign out (`POST /v1/me/logout`, which ends only that token) and change their password (`POST /v1/me/password`, which ends every token they have and answers a new one). Five wrong current passwords lock the login for 15 minutes, as at sign-in.
 
-**Invite codes** (`plans/public-api.md`). With `SIGNUP=invite`, sign-up needs a code: `make admin ARGS='invite create'` prints one line, the id, the code (`XXXX-XXXX-XXXX-XXXX`) and its expiry. Each code makes one account and works for 7 days; only its SHA-256 hash is stored, so it is shown once. `invite list` shows id, made, expires and used, never the code; `invite revoke --id <id>` stops an open code now. A missing, wrong, used or expired code gets one 403 `invalid_invite` for everyone, and no mail. The person types the code on the sign-up form; dashes, spaces and case do not matter, and `O`, `I`, `L` read as `0`, `1`, `1`. `SIGNUP` unset or `open`: anyone may sign up, as before.
+**Invite codes** (`plans/public-api.md`). With `SIGNUP=invite`, sign-up needs a code: `make admin ARGS='invite create'` prints one line, the id, the code (`XXXX-XXXX-XXXX-XXXX`) and its expiry. Each code makes one account and works for 7 days; only its SHA-256 hash is stored, so it is shown once. `invite list` shows id, made, expires and used, never the code; `invite revoke --id <id>` stops an open code now. A missing, wrong, used or expired code gets one 403 `invalid_invite` for everyone, and no mail. The person types the code on the sign-up form (web or phone), under "Invite code"; dashes, spaces and case do not matter, and `O`, `I`, `L` read as `0`, `1`, `1`. `SIGNUP` unset or `open`: anyone may sign up, as before.
 
 A user made with `make admin` gets a login email with `make admin ARGS='user set-email --user <user id> --email you@example.com'` (it prints nothing and sends no mail), then sets a password with forgot and reset.
 
@@ -139,7 +147,7 @@ The gateway listens on `127.0.0.1:8080` by default (`HTTP_ADDR`), so only this m
 
 **A web page on this machine.** A browser refuses calls from a page on another port unless the gateway allows that page's origin. Set `CORS_ORIGINS` to the page's exact origin, for example `CORS_ORIGINS=http://localhost:5173` (a comma list for more). Only `http` or `https` on `localhost`, `127.0.0.1` or `[::1]` is taken, with no path; anything else stops the gateway at start with an error naming `CORS_ORIGINS`. Unset: no CORS headers. The page sends its token as `Authorization: Bearer`, and `GET /v1/me` tells it which user that token belongs to.
 
-**Back to the page after Oura.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the Oura callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or the gateway stops at start naming the var. Unset: the callback answers JSON, as below.
+**Back to the page after Oura or Google.** Set `WEB_APP_URL` (for example `http://localhost:5173`) and the callback sends the browser back to `<WEB_APP_URL>/?oura=<word>` with a 303, where the word is `connected` or the error code. It must be a local origin and also in `CORS_ORIGINS`, or `PUBLIC_URL` itself when `WEB_DIR` is set; anything else stops the gateway at start naming the var. Unset: `PUBLIC_URL` when `WEB_DIR` is set too, else the callback answers JSON, as below.
 
 ## Run it on homeserver (public)
 
@@ -149,7 +157,7 @@ The phone app and the web app reach the gateway at `https://<name>.duckdns.org` 
 2. `deploy/homeserver/DEPLOY.md`: the stack folder, `.env`, the OAuth return addresses, `sudo deploy-app sleep-planner <ref>`, invite codes, and the checks from outside.
 3. `deploy/homeserver/DATA-MOVE.md`: the real data from the Mac into the stack's database, with row counts on both sides (`deploy/homeserver/rowcounts.sql`).
 
-What a public gateway adds: `PUBLIC_URL` (HSTS on every answer, and the Oura and Google return addresses on the public host), per-IP limits on the five `/v1/auth/` routes (10, then one more every 30 s) and on `POST /v1/demo/start` (3, then one every 20 min), answered with 429 `rate_limited` and `Retry-After`; the caller's address comes from `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`. Every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`. A body declared over 1 MiB gets 413 `too_large`; headers over 32 KiB get 431. `SIGNUP=invite` there.
+What a public gateway adds: `PUBLIC_URL` (HSTS on every answer, and the Oura and Google return addresses on the public host), per-IP limits on the five `/v1/auth/` routes (10, then one more every 30 s) and on `POST /v1/demo/start` (3, then one every 20 min), answered with 429 `rate_limited` and `Retry-After`; the caller's address comes from `X-Forwarded-For` only when the peer is in `TRUSTED_PROXIES`. Every answer carries `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (the web page's own files, when `WEB_DIR` is set, carry a CSP that lets them run). A body declared over 1 MiB gets 413 `too_large`; headers over 32 KiB get 431. `SIGNUP=invite` there.
 
 ## Demo
 
@@ -176,6 +184,7 @@ Every route except `GET /healthz`, the Oura and Google Calendar callbacks, the f
 | Route | What it does |
 | --- | --- |
 | `GET /healthz` | 200 when the database is reachable |
+| `GET /`, `GET /assets/{file}` | Public. The built web page and its script and style files, only with `WEB_DIR` set. Else, and for any other name: 404 `not_found`. |
 | `POST /v1/auth/signup` | Public. `{"email", "display_name"?, "timezone"?, "invite_code"?}`. Mails a sign-up code, or a notice if the email has an account. Always 202 `{"status":"accepted"}`. With `SIGNUP=invite`, a missing, wrong, used or expired `invite_code`: 403 `invalid_invite`, no mail (checked first). No mail set up: 503 `not_configured`. |
 | `POST /v1/auth/verify` | Public. `{"email", "code", "password"}`. Makes the user and its login: 200 `{"token", "user_id", "expires_at"}`. Any bad code: 400 `invalid_code`. |
 | `POST /v1/auth/login` | Public. `{"email", "password"}`: 200 with a new token, as verify. Anything wrong, or locked: 401 `invalid_login`. |

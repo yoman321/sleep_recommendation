@@ -25,7 +25,6 @@ Work not yet started. Roughly in build-plan order.
 - Parquet export of nights.
 - Write the plan back into the person's calendar.
 - Webhooks from providers, with verification.
-- A public web app: serve `web/` from the public host and add its exact origin to `CORS_ORIGINS`. TLS, the public URL and the edge exist (`plans/public-api.md`, D6 kept CORS as it was).
 - Rate limits on failed tokens (401s), per IP, on the token routes. Tokens are 256-bit random, so guessing is hopeless; this is only about load. Out of `plans/public-api.md`.
 - `CORS_ORIGINS` takes any 1 to 5 digit port, so `http://localhost:0` or `:99999` is accepted (it never matches a real `Origin`). Check 1..65535 (`plans/fe-ready.impl-review.md` 1).
 - CORS for origins beyond this machine, once there is TLS (`plans/fe-ready.md` A1).
@@ -39,7 +38,7 @@ Work not yet started. Roughly in build-plan order.
 - Out of `plans/worker-scale.md`: batch the re-plans too, if real runs show most nights re-plan; `plan_due` reads every active person each minute (skip people before their `PLAN_AT_LOCAL` first); plans made only when the page is opened; webhooks instead of polling.
 
 - Email sign-in follow-ups (out of `plans/email-auth.md`): a mail queue, so a slow SMTP server never holds a request.
-- Web app follow-ups (out of `plans/web-app.md`): serve `web/dist` from the gateway; a "sync now" button and sync notices; deleting one's account from the page; themes.
+- Web app follow-ups (out of `plans/web-app.md`): a "sync now" button and sync notices; deleting one's account from the page; themes.
 
 ## Found while working
 
@@ -109,10 +108,10 @@ Work not yet started. Roughly in build-plan order.
 - Demo follow-ups (out of `plans/demo-account.md`): refresh the snapshot by itself; email sign-up inside the demo; a busy-block editor; model plans for demo users; hosting the demo beyond this machine.
 
 - Public API follow-ups (out of `plans/public-api.md`):
-  - Hand-over: the web sign-up form (`web/`) and the phone app (`mobile/`) need an "Invite code" field, sent as `invite_code`. A 403 `invalid_invite` shows its `message` as plain text. A 429 `rate_limited` says to wait `Retry-After` seconds. This session could not edit `web/` or `mobile/`.
   - An invite life other than 7 days (`invite create --days`).
   - Account lockout used as a DoS: a caller on many IPs can keep a known email's login locked.
   - A healthcheck for the distroless gateway container (it has no shell or curl).
-  - An OAuth return deep link for the phone: the Oura and Google callbacks end on a gateway page, not in the app.
+  - An OAuth return deep link for the phone: the Oura and Google callbacks end on the web page (or JSON with no page), not in the app. The phone opens no consent link today.
   - Deleting the Mac's copy of the data, once the homeserver copy has run a while (`deploy/homeserver/DATA-MOVE.md`).
   - TLS inside the gateway; Tailscale Funnel or Cloudflare Tunnel instead of Caddy (not chosen, U2).
+- Out of `plans/public-web.md`: gzip in the gateway (until then the HTTPS edge compresses `/assets/*`); a favicon (needs `LoadPage` and its gate changed too).
