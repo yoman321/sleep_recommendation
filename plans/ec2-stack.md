@@ -272,3 +272,70 @@ DISPUTE invariants #5: the use of SSH is not the plan's own decision. The task i
 
 - D2 and D4 print both prices: the account's 750 free `t4g.small` hours are likely used by phonetic chess.
 - D2 and G5: the script names only pieces it made, so phonetic chess's are never touched.
+
+## Review round 2
+
+### invariants
+
+Round 1 invariants fixes #1 to #5 are all in the plan body.
+
+1. **Medium.** D3 `after-restore.sql`, A5.
+   Why: on its own, the plan deletes every `api_tokens` and `oauth_states` row and erases every password. Deleting data, passwords and sessions are all on "Stop and ask". U1 to U6 do not cover it, and round 1 #2 did not ask to clear passwords. The user would notice: everyone needs a working `SMTP_*` to get back in, and a user with no `user_logins` email loses every token with no Forgot password path.
+   Smallest fix: ask the user and record the answer as a U item. In `BACKUP.md`, say that a user with no email needs `user set-email` or `token create`.
+
+2. **Medium.** D4 `BACKUP.md`, restore order, steps 1 and 3.
+   Why: "Every id in the restored `users` that the saved list lacks was deleted since" is not true. A restore is often done because rows were lost by mistake or by an intruder. The saved list lacks those users too, so the guide's `DELETE` removes again, with all their rows, the data the restore brought back. `gateway user list` also stops at 1000 rows, oldest first (`cli.go` `userList`, `users.go` `List`), so newer users would look deleted. The list is saved before the gateway stops, so an account deleted in between comes back.
+   Smallest fix: stop the gateway and the worker first, then save the ids. Show the missing ids, and delete only those the user knows were deleted on purpose. Say not to do step 3 from a list that hits 1000 rows.
+   SAME AS scope #2.
+
+3. **Medium.** D3 `after-restore.sql`, D4 `BACKUP.md`, restore order, step 2.
+   Why: "Restore, then run `after-restore.sql`" names no command. `psql` exits 0 after a failed, rolled back transaction unless `ON_ERROR_STOP` is set, and step 4 then starts the gateway with old tokens, codes and passwords live. That breaks "`POST /v1/me/logout` revokes exactly the calling token" and the reset and invite rules. A `pg_restore` over the existing schema also fails part way. Only `DATA-MOVE.md` says to drop the schema and use `--single-transaction --exit-on-error`.
+   Smallest fix: name the steps in D4: empty schema `public`, `pg_restore --single-transaction --exit-on-error`, `psql -v ON_ERROR_STOP=1` for `after-restore.sql`, and start only if both exit 0.
+   SAME AS scope #3. Cross-check adds to the fix: emptying `public` deletes the only current copy, which is on "Stop and ask" (data loss). If the live database answers, dump it to a separate 0600 file first, and delete that file when the restore is checked.
+
+4. **Low.** D3 `after-restore.sql`.
+   Why: the restore also rewinds `users.settings`. A person who turned `ai_advice` off after the copy has it on again, and with `PLANNER=claude` is sent to a model. This goes against "A person whose `settings.ai_advice` is not missing or `true` is never sent to a model".
+   Smallest fix: the restore guide keeps `PLANNER=none` until people have checked that setting, or says plainly that opt-outs made after the copy are lost and must be set again before `claude` is turned back on.
+
+5. **Low.** D3 step 4, D6 README Privacy.
+   Why: pruning keeps 7 pairs, not 7 days, and runs only after a good dump. If the dump fails every night (database down, disk full), the old pairs, with deleted accounts' health data, stay with no time limit. U3 and the planned Privacy line say 7 days.
+   Smallest fix: at the start of each run, also delete pairs older than 7 days except the newest one. Or have README say "the last 7 good copies".
+
+### gates
+
+1. **Medium. B3, D3 `after-restore.sql`: nothing checks that old email codes are closed.** B3 looks at tokens, passwords, invites and the deleted user. Drop `UPDATE auth_emails SET used_at = now() ...` and every check still passes, G9 included, while a reset code that was used after the copy works again. This breaks the plan's own "used codes stay final after a real restore". B3's password reset can also pass with the code requested after the copy, so the restored table never holds it.
+   Smallest fix: in B3, request the reset code before the copy and use it after. After the restore, that code gets the bad-code 400. Also assert 0 rows in `oauth_states`.
+
+2. **Medium. G5, bucket lifecycle: "30 and 7 days" passes on a rule that deletes nothing.** A rule with `Status: Disabled`, or with a filter prefix other than `db/`, has both numbers. S3 then keeps the health data for good, which breaks the new rule "gone after about 30 days". moto expires nothing and `SETUP.md` does not check it.
+   Smallest fix: G5 asserts one rule with `Status: Enabled`, a filter that covers `db/`, `Expiration.Days` 30 and `AbortIncompleteMultipartUpload.DaysAfterInitiation` 7.
+
+3. **Medium. D2 "On failure", G5, B5: the undo lines can pass the gates and fail on AWS.** `terminate-instances` returns while the instance is still shutting down, and AWS refuses `delete-security-group` until it is gone. G5 asks only for protection off, then terminate, newest first. moto in B5 terminates at once, so it cannot show this. The user is then left with pieces the printed lines did not remove.
+   Smallest fix: D2 prints `aws ec2 wait instance-terminated` after the terminate line. G5 asserts it comes before the security group's delete line.
+
+4. **Low. G5, bucket policy: "only `Deny` statements (TLS)" is an absence check.** It passes with no `put-bucket-policy` call, or with a `Deny` that has nothing to do with TLS.
+   Smallest fix: G5 asserts 1 `put-bucket-policy` whose `Deny` has the condition `{"Bool":{"aws:SecureTransport":"false"}}`, and no `Allow`.
+
+5. **Low. B1, "nor the caller's address": it depends on where the call comes from.** Caddy's 502 line keeps the cause, `dial tcp 127.0.0.1:<port>`. A caller on 127.0.0.1 makes the check fail with a correct Caddyfile, and the builder may then weaken it.
+   Smallest fix: B1 makes the marker call from a named non-loopback address and asserts that address is absent.
+
+6. **Low. B3, failed `pg_dump`: "no copy deleted" can pass with nothing to delete.** Only pairs past the 7 newest are ever deleted. With the one or two copies B3 has made, a script that prunes before it checks the dump deletes nothing either.
+   Smallest fix: B3 puts 9 old pairs in `BACKUP_DIR` before the forced failure and wants all of them left.
+
+7. **Medium. D4 step 6, A3, G9: the live permission check passes on a role with no `s3:if-none-match` condition.** SAME AS scope #1. G9 asks for two `put-object` lines that both carry `--if-none-match`. The second is refused because the name exists, whatever the role allows. The write the condition must stop, one without the header, is never tried, so A3 stays unproven before the real data moves.
+   Smallest fix: `SETUP.md` adds a `put-object` on the same name without `--if-none-match` that must answer `AccessDenied`. G9 requires that line ahead of `DATA-MOVE.md`.
+
+### scope
+
+1. **high** | D4 step 6 (the permission check), A3, G9 | The second upload carries `--if-none-match '*'` on a name that exists, so S3 refuses it whatever the role's policy says. The overwrite the condition must stop is a `put-object` without the header, and it is never tried. A role with no condition passes all five checks, and an intruder can blank every copy. | Add a `put-object` on the same name without `--if-none-match` that must answer `AccessDenied`. Say so in A3, and have G9 require that line.
+
+2. **medium** | D4 `BACKUP.md`, restore steps 1 and 3 | Step 3 deletes every restored id that the saved list lacks, and calls each one deleted since the copy. A restore is often made because the live database lost rows. It still answers, with a short or empty list, and step 3 then deletes the recovered accounts and all their rows. `user list` also stops at 1000 rows (`store.MaxLimit`), and it is saved while sign-ups are still open. | Stop the gateway and the worker first, then save the ids with `psql` (`SELECT id, created_at FROM users`). In step 3, show the missing ids and delete only those the person knows were deleted by their owner. Never delete them all when the list is empty or the loss is what is being repaired.
+
+   SAME AS invariants #2
+
+3. **medium** | D4 `BACKUP.md`, restore step 2 | "Restore" does not say how to restore over a database that already holds the schema and data. `pg_restore` clashes with them. The obvious way, dropping the schema as `DATA-MOVE.md` does for an empty one, destroys the only current copy, including everything since last night, before the old dump is known to load. | In step 1, after stopping the gateway and the worker, dump the live database to a separate 0600 file if it answers. Then name the commands: drop and create `public`, `pg_restore --single-transaction --exit-on-error`, `after-restore.sql`. Delete the separate file when done, as it holds health data.
+
+   SAME AS invariants #3 (which adds `ON_ERROR_STOP`; the copy of the live database is only here)
+
+4. **low** | D4 `BACKUP.md`, restore on a new machine; `DATA-MOVE.md` demo copy | The demo snapshot is copied only during the data move and is in no backup. After a restore on a new machine the demo is silently off. | One line in `BACKUP.md`: copy `demo/snapshot.jsonl` again as `DATA-MOVE.md` says, or make a new one, and check `GET /v1/demo`.
+
+5. **medium** | D4 `SETUP.md` steps 7 and 8, `DATA-MOVE.md` (seen through invariants #1) | No step gives the moved account a login email. That step is in homeserver's `DEPLOY.md` step 7, not in its `DATA-MOVE.md`, whose steps the plan reuses. Without it the user cannot sign in to their own data on EC2, and after a real restore a user with no email has no way back in. | After the move, `sudo sp exec gateway /gateway user list`, then `user set-email --user <id> --email <address>`, then Forgot password.

@@ -14,7 +14,7 @@ Three `feature` tasks, one after another:
 ## In progress: ec2-stack (branch `claude/ec2-stack-372e5b`, plan `plans/ec2-stack.md`, risk high)
 
 - User answers U1-U4 are in the plan. #50 is merged; this branch is on `main`.
-- Grading round 1 graders: invariants `ae2e9982e10f1d84f`, gates `a241e65ff154e2fb1`, scope `a111008b9deee21f9`; planner `ad4bdb8ca7a61d8eb`.
+- Round 1 graded and decided. Round 2 graders: invariants `a191c45c43d04fd5d`, gates `a30b8199974e99105`, scope `a13c5a9afdc3fe37d`; planner `ad4bdb8ca7a61d8eb`.
 
 ## Current work: public-web (branch `public-web`, plan `plans/public-web.md`, risk high)
 
